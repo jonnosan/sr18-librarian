@@ -6,6 +6,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "preact";
 import { App } from "../src/ui/App";
+import { isXr20 } from "../src/ui/product";
+import { productOf } from "../src/core/monitor";
 
 let root: HTMLElement;
 
@@ -118,5 +120,19 @@ describe("F1 page with the Demo units", () => {
     expect(root.textContent).toContain("3 packets, count matches");
     expect(root.textContent).toContain("V1.02, V1.06d");
     button("Download .syx");
+  });
+});
+
+describe("the XR20 notes", () => {
+  const found = (byte: number) => {
+    const [key, product] = productOf(byte);
+    return { ok: true as const, id: { byte, key, product, header: "sr18" as const, warning: null } };
+  };
+  it("apply to an XR20 and to an unknown byte (the firmware treats any non-zero byte as an XR20), not to an SR-18", () => {
+    expect(isXr20(found(0))).toBe(false);
+    expect(isXr20(found(1))).toBe(true);
+    expect(isXr20(found(7))).toBe(true);
+    expect(isXr20({ ok: false, message: "no peek reply" })).toBe(false);
+    expect(isXr20(null)).toBe(false);
   });
 });

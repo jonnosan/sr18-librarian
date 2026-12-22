@@ -366,8 +366,8 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     expect(main().textContent).toContain(
       "the built-in factory table (SOUNDROM V1.06d, an SR-18's) won't match — the check uses this unit's own ROM backup",
     );
-    (main().querySelector("label.check input") as HTMLInputElement).click(); // as an XR20's ROM: not V1.06d
-    await settle();
+    // the XR20 Demo compares with SOUNDROM V1.06d by default (an XR20's sounds are not it): no tick needed
+    expect((main().querySelector("label.check input") as HTMLInputElement).checked).toBe(true);
     button("Check the sound ROM").click();
     await until(() => root.textContent!.includes("Compare with this unit's backup in this browser"));
     button("Compare with this unit's backup in this browser").click();

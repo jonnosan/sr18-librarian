@@ -81,6 +81,9 @@ export function StockCheck(props: {
     setTyped("");
     setTicked(false);
     setLastOwn(false);
+    // An XR20's factory sounds are not the built-in set: its Demo unit compares with SOUNDROM V1.06d by default, so
+    // the check comes out unknown and falls to the unit's own backup, as on a real XR20.
+    setDemoV106D(conn.sim?.product === "xr20");
     setDemoEdited(conn.sim ? conn.sim.nor.read(DEMO_EDIT_AT, 1)[0] !== demoRom()[DEMO_EDIT_AT] : false);
   }, [conn]);
 
