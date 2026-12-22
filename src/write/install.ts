@@ -1,7 +1,8 @@
 /**
- * The sample bank into the sound ROM (`install`), and back to the factory sound ROM (`factoryRom`). Port of
- * jtx-remote `sr18_writer.plan_install`, `known_images`, `install`, `factory_rom` with the foreign-dump guard
- * (`_explained`, `ForeignDump`); vectors/install.json holds their frames, logs and final NOR to the Python's for
+ * The sample bank into the sound ROM (`install`), back to the factory sound ROM (`factoryRom`), and the check that it
+ * is factory with no backup at hand (`checkFactory`). Port of jtx-remote `sr18_writer.plan_install`, `known_images`,
+ * `install`, `factory_rom`, `check_factory` with the foreign-dump guard (`_explained`, `ForeignDump`);
+ * vectors/factory.json holds check_factory's; vectors/install.json holds their frames, logs and final NOR to the Python's for
  * both stubs, an earlier song with and without `was`, a stopped run run again, a foreign sector, a note arriving
  * mid-write, and factoryRom.
  *
@@ -15,6 +16,7 @@
  * An upload set is what `sr18 install BUILD --dump D` reads: slots.tsv, the WAVs it names and keymaps_nor.tsv.
  */
 import { readTsv } from "../plan/bank";
+import type { FactorySet } from "../rom/factory";
 import { sampleBlob } from "../formats/wavread";
 import { SoundRom, type Reader } from "../rom/soundrom";
 import { hash16 } from "./hash";
@@ -287,6 +289,71 @@ export async function install(d: StubHost, read: Reader, up: UploadSet, opts: In
   log(`done in ${(clock() - t0).toFixed(0)} s. The unit plays the new samples after a power-cycle.`);
 }
 
+/**
+ * sector base -> the unit's hash16 of it, for every sound-ROM sector (SOUNDROM_LO up to `norEnd`), the stub loaded
+ * already: what `factoryRom` compares with a backup and `checkFactory` with a known factory set. jtx-remote
+ * `sound_rom_hashes`. `each(sector, k, n)` after each sector (k from 1).
+ */
+export async function soundRomHashes(
+  d: StubHost,
+  stub: Stub,
+  norEnd: number,
+  each?: (sector: number, k: number, n: number) => Promise<void> | void,
+): Promise<Map<number, number>> {
+  const hashes = new Map<number, number>();
+  const all = range(SOUNDROM_LO, norEnd, SECTOR);
+  for (const [i, s] of all.entries()) {
+    hashes.set(s, await norHash(d, s, SECTOR, stub));
+    await each?.(s, i + 1, all.length);
+  }
+  return hashes;
+}
+
+/** What `checkFactory` found: every sector the set's; the ones that are not; most differ (another sound ROM). */
+export interface FactoryReport {
+  matches: boolean;
+  differ: number[];
+  unknown: boolean;
+}
+
+export interface CheckFactoryOptions {
+  stub?: Stub;
+  log?: (line: string) => void;
+  /** The end of the sound ROM swept (the tests' small ROMs); NOR_END by default. */
+  norEnd?: number;
+  clock?: () => number;
+  /** After each sector: k of n (k from 1). */
+  progress?: (k: number, n: number) => Promise<void> | void;
+}
+
+/**
+ * Is the unit's sound ROM factory? Each sound-ROM sector hashed on the unit (as `factoryRom` does) against a known
+ * factory set's hashes (`table`: SOUNDROM_V104 for a real unit, or the unit's own backup), so no backup is needed.
+ * Read only. The check before going back to stock 1.02, which has no monitor: after it the sound ROM can no longer be
+ * put back. `unknown`: most sectors differ, so this is another sound ROM (another version, or another unit's banks),
+ * not edits to this one. jtx-remote `check_factory`.
+ */
+export async function checkFactory(d: StubHost, table: FactorySet, opts: CheckFactoryOptions = {}): Promise<FactoryReport> {
+  const stub = opts.stub ?? V1;
+  const log = opts.log ?? (() => {});
+  const clock = opts.clock ?? wallClock;
+  const all = range(SOUNDROM_LO, opts.norEnd ?? NOR_END, SECTOR);
+  if (table.hashes.length !== all.length) {
+    throw new WriteError(`${table.name}: ${table.hashes.length} sector hashes, the sound ROM has ${all.length}`);
+  }
+  await loadWriter(d, stub);
+  const t0 = clock();
+  const hashes = await soundRomHashes(d, stub, opts.norEnd ?? NOR_END, (_s, k, n) => opts.progress?.(k, n));
+  if (stub === V1) await d.selectBank(0);
+  const differ = all.filter((s, i) => hashes.get(s) !== table.hashes[i]);
+  const unknown = 2 * differ.length > all.length;
+  log(
+    `${all.length - differ.length} of ${all.length} sound-ROM sectors match ${table.name}` +
+      `${unknown ? "; most differ: not this sound ROM" : ""} (${(clock() - t0).toFixed(0)} s)`,
+  );
+  return { matches: differ.length === 0, differ, unknown };
+}
+
 export interface FactoryOptions extends InstallOptions {
   go?: boolean;
 }
@@ -310,12 +377,7 @@ export async function factoryRom(d: StubHost, read: Reader, opts: FactoryOptions
   const dump = dumpSectors(read);
   await loadWriter(d, stub);
   const t0 = clock();
-  const hashes = new Map<number, number>();
-  const all = range(SOUNDROM_LO, norEnd, SECTOR);
-  for (const s of all) {
-    hashes.set(s, await norHash(d, s, SECTOR, stub));
-    await opts.progress?.({ kind: "scan", sector: s, of: all.length });
-  }
+  const hashes = await soundRomHashes(d, stub, norEnd, (s, _k, n) => opts.progress?.({ kind: "scan", sector: s, of: n }));
   const bad: number[] = [];
   for (const [s, h] of hashes) if (h !== (await dump(s))[1]) bad.push(s);
   log(`${bad.length} sound-ROM sector(s) differ from the dump (${(clock() - t0).toFixed(0)} s)`);

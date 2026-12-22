@@ -5,12 +5,16 @@
  *   a power cycle, and goes silent again after "Send stock 1.02 instead";
  * - a file that is neither firmware is refused; a real unit (a fake Web MIDI port) refuses the demo file and
  *   nothing is sent to it;
- * - a recovery from a complete backup rewrites a blanked sector of the Demo unit; with no backup it is refused.
+ * - a recovery from a complete backup rewrites a blanked sector of the Demo unit; with no backup it is refused;
+ * - going back to stock 1.02 is offered only after "Check the sound ROM is factory": all match (send enabled), a
+ *   changed sector (listed, Restore offered, no send), an unknown sound ROM (the backup in this browser compared
+ *   instead, or STOCK typed), a silent unit (a tick).
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "preact";
 import { App } from "../src/ui/App";
-import { DEMO_LABEL, demoConnection, demoRom } from "../src/ui/connection";
+import { DEMO_LABEL, demoConnection, demoRom, resetDemos } from "../src/ui/connection";
+import { DEMO_EDIT_AT } from "../src/ui/StockCheck";
 import { BANK_BYTES, MemoryStores, SUMS, binName } from "../src/rom/dumpstore";
 import { sumsText } from "../src/rom/sums";
 import { demoStockFile } from "../src/loader/firmware";
@@ -101,7 +105,12 @@ describe("step 2 with the Demo unit", () => {
     await until(() => root.textContent!.includes("The V2.07 monitor answers (1,77)"));
     expect(sim.os).toBe("V2.07");
 
-    button("Send stock 1.02 instead").click();
+    // back to stock: only after the sound ROM is checked factory
+    expect(button("Send stock 1.02", main()).disabled).toBe(true);
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("the sound ROM is factory"));
+    await until(() => !button("Send stock 1.02", main()).disabled);
+    button("Send stock 1.02", main()).click();
     await flash("stock 1.02");
     button("Demo: power-cycle the unit").click();
     expect(sim.os).toBe("1.02");
@@ -249,4 +258,93 @@ describe("Recovery with the Demo unit", () => {
     button("Demo: compare the sector").click();
     await until(() => root.textContent!.includes("now matches your backup byte for byte"));
   }, 60000);
+});
+
+describe("going back to stock 1.02: the sound-ROM check first", () => {
+  async function stockStep(stores = new MemoryStores(), unitId = "demo-v207") {
+    resetDemos();
+    mount(stores);
+    await choose(unitId);
+    button("2 Firmware").click();
+    await until(() => root.textContent!.includes("Your stock update file"));
+    button("Demo: use the Demo unit's made-up stock file").click();
+    await until(() => root.textContent!.includes("Check the sound ROM is factory"));
+    expect(root.textContent).toContain("SOUNDROM V1.04, from one unit's dump. Other sound-ROM versions are untested");
+    expect(button("Send stock 1.02", main()).disabled).toBe(true);
+    return demoConnection(unitId).sim!;
+  }
+
+  const sendable = () => !button("Send stock 1.02", main()).disabled;
+  /** Let Preact render what a click changed, so the next handler sees it. */
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+
+  it("all sectors match: the stock send is enabled", async () => {
+    await stockStep();
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("All 252 sectors match the Demo unit's factory set"));
+    await until(sendable);
+  }, 30000);
+
+  it("a changed sector is listed, Restore offered, and nothing can be sent until it is back", async () => {
+    const sim = await stockStep();
+    const before = sim.nor.read(DEMO_EDIT_AT, 1)[0];
+    button("Demo: change a byte in sector 0x0080000").click();
+    expect(sim.nor.read(DEMO_EDIT_AT, 1)[0]).not.toBe(before);
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("1 sector differs from the Demo unit's factory set"));
+    expect(root.textContent).toContain("0x0080000");
+    expect(root.textContent).toContain("can't be put back (stock has no monitor)");
+    button("Restore → Factory sound ROM");
+    expect(button("Send stock 1.02", main()).disabled).toBe(true);
+    expect(root.querySelector("input[aria-label='Type STOCK']")).toBeNull(); // no override for edits
+    button("Demo: put that byte back").click();
+    await settle();
+    button("Check again").click();
+    await until(() => root.textContent!.includes("All 252 sectors match"));
+    await until(sendable);
+  }, 30000);
+
+  it("an unknown sound ROM with no backup: sent only after STOCK is typed", async () => {
+    await stockStep();
+    (main().querySelector("label.check input") as HTMLInputElement).click(); // Demo: compare with SOUNDROM V1.04
+    await settle();
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("isn't the SOUNDROM V1.04 set this page knows"));
+    expect(root.textContent).toContain("they stay in the sound ROM after going back to stock 1.02");
+    expect(button("Send stock 1.02", main()).disabled).toBe(true);
+    const typed = main().querySelector("input[aria-label='Type STOCK']") as HTMLInputElement;
+    typed.value = "stok";
+    typed.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(button("Send stock 1.02", main()).disabled).toBe(true);
+    typed.value = "STOCK";
+    typed.dispatchEvent(new Event("input", { bubbles: true }));
+    await until(sendable);
+    expect(root.textContent).toContain("without a passed check");
+  }, 30000);
+
+  it("an unknown sound ROM with this unit's backup in the browser: compared with that instead", async () => {
+    const stores = new MemoryStores();
+    await demoBackup(stores, DEMO_LABEL);
+    await stockStep(stores);
+    (main().querySelector("label.check input") as HTMLInputElement).click();
+    await settle();
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("Compare with this unit's backup in this browser"));
+    expect(root.querySelector("input[aria-label='Type STOCK']")).toBeNull(); // the backup first
+    button("Compare with this unit's backup in this browser").click();
+    await until(() => root.textContent!.includes("All 252 sectors match this unit's own backup in this browser"));
+    await until(sendable);
+  }, 60000);
+
+  it("a silent unit (already stock): sent only with the tick", async () => {
+    await stockStep(new MemoryStores(), "demo-stock");
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("doesn't answer as V2.07"), 20000);
+    expect(root.textContent).toContain("already runs stock 1.02");
+    expect(button("Send stock 1.02", main()).disabled).toBe(true);
+    const tick = [...main().querySelectorAll("label.check")].find((l) => l.textContent!.includes("I accept"))!;
+    (tick.querySelector("input") as HTMLInputElement).click();
+    await until(sendable);
+  }, 30000);
 });

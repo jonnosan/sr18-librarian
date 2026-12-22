@@ -303,7 +303,14 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
         )}
         {(view === "firmware" || flashing) && (
           <div hidden={view !== "firmware"}>
-            <FirmwareView conn={conn} demoSpeed={demoSpeed} onRunning={setFlashing} />
+            <FirmwareView
+              conn={conn}
+              demoSpeed={demoSpeed}
+              stores={stores}
+              label={label}
+              onRunning={setFlashing}
+              goRestore={() => setView("restore")}
+            />
           </div>
         )}
         {(view === "recovery" || recovering) && (

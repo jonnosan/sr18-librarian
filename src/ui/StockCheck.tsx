@@ -1,0 +1,283 @@
+/**
+ * Going back to stock 1.02, its first step: "Check the sound ROM is factory". Stock 1.02 has no monitor, so after
+ * the revert the sound ROM can't be checked or rewritten over MIDI: a bank's samples would stay there for good (until
+ * the unit runs V2.07 again). So before the stock send is offered, the unit (answering as V2.07) hashes each of its
+ * 252 sound-ROM sectors and the page compares them with the factory hashes it carries (`checkFactory` against
+ * SOUNDROM_V104: one unit's SOUNDROM V1.04 dump; other versions untested). No ROM backup is needed for that.
+ *
+ * Outcomes: all match (the send is enabled); some differ (listed; put back through Restore first, then check again);
+ * an unknown sound ROM (most differ: compare with this unit's own backup if the browser has it, else a typed
+ * override); the unit silent (already stock, the cables, or Download Ready already: a tick to send anyway).
+ *
+ * The Demo unit is checked against its own made-up factory set, so every outcome can be tried: a Demo button
+ * changes a byte of one sector, and another compares it with SOUNDROM V1.04 instead (which it isn't).
+ */
+import { useEffect, useState } from "preact/hooks";
+import { DumpReader, type Stores } from "../rom/dumpstore";
+import { OpfsStore } from "../rom/opfs";
+import { SOUNDROM_V104, tableFromDump, tableFromImage, type FactorySet } from "../rom/factory";
+import { safetyCopy, safetyText } from "../rom/sums";
+import { checkFactory, type FactoryReport } from "../write/install";
+import { DEFAULT_STUB, NOR_END, SECTOR, SOUNDROM_LO } from "../write/stub";
+import { DEMO_BACKUP_REFUSED, isDemoBackup } from "./bankflow";
+import { demoRom, type Connection } from "./connection";
+import { withUnitLock, yieldToPage } from "./guards";
+import { Bar, Untested, hx7 } from "./WriteParts";
+
+const SECTORS = (NOR_END - SOUNDROM_LO) / SECTOR;
+/** What has to be typed to send stock over a sound ROM the page can't vouch for. */
+export const OVERRIDE_WORD = "STOCK";
+/** The sector the Demo button changes (it holds the Demo unit's first samples), and the byte in it. */
+export const DEMO_EDIT_AT = 0x90000 + 0x40;
+
+let demoSet: FactorySet | null = null;
+/** The Demo unit's factory set: its made-up ROM's sector hashes (no Alesis bytes). */
+export function demoFactorySet(): FactorySet {
+  return (demoSet ??= tableFromImage(demoRom(), "the Demo unit's factory set"));
+}
+
+type Run =
+  | { r: "idle" }
+  | { r: "pinging" }
+  | { r: "hashing"; k: number; n: number; against: string }
+  | { r: "done"; rep: FactoryReport; set: FactorySet; own: boolean }
+  | { r: "silent"; error: boolean }
+  | { r: "failed"; message: string };
+
+/** Whether the stock send may be offered, and how it was let through. */
+export type StockGate = { ok: false } | { ok: true; how: "factory" | "override" | "silent" };
+
+export function StockCheck(props: {
+  conn: Connection;
+  stores: Stores;
+  label: string;
+  onGate: (g: StockGate) => void;
+  onRunning?: (on: boolean) => void;
+  goRestore?: () => void;
+}) {
+  const { conn } = props;
+  const demo = conn.kind === "demo";
+  const [run, setRun] = useState<Run>({ r: "idle" });
+  const [typed, setTyped] = useState("");
+  const [ticked, setTicked] = useState(false);
+  const [backupOk, setBackupOk] = useState<boolean | null>(null);
+  const [backupNote, setBackupNote] = useState<string | null>(null);
+  const [demoV104, setDemoV104] = useState(false);
+  const [demoEdited, setDemoEdited] = useState(false);
+  const [lastOwn, setLastOwn] = useState(false);
+  const busy = run.r === "pinging" || run.r === "hashing";
+
+  useEffect(() => {
+    props.onRunning?.(busy);
+  }, [busy]);
+  useEffect(() => () => props.onRunning?.(false), []);
+
+  // A different unit starts over.
+  useEffect(() => {
+    setRun({ r: "idle" });
+    setTyped("");
+    setTicked(false);
+    setLastOwn(false);
+    setDemoEdited(conn.sim ? conn.sim.nor.read(DEMO_EDIT_AT, 1)[0] !== demoRom()[DEMO_EDIT_AT] : false);
+  }, [conn]);
+
+  // Is there a complete ROM backup of this unit in the browser (the set to compare with when the unit's isn't V1.04)?
+  useEffect(() => {
+    let live = true;
+    safetyCopy(props.stores.open(props.label))
+      .then((s) => live && (setBackupOk(s.ok), setBackupNote(s.ok ? null : safetyText(s))))
+      .catch(() => live && setBackupOk(false));
+    return () => {
+      live = false;
+    };
+  }, [props.stores, props.label, run.r]);
+
+  const overrideAllowed =
+    (run.r === "done" && run.rep.unknown && (run.own || backupOk !== true)) || run.r === "silent";
+  const gate: StockGate =
+    run.r === "done" && run.rep.matches
+      ? { ok: true, how: "factory" }
+      : run.r === "done" && overrideAllowed && typed.trim().toUpperCase() === OVERRIDE_WORD
+        ? { ok: true, how: "override" }
+        : run.r === "silent" && ticked
+          ? { ok: true, how: "silent" }
+          : { ok: false };
+  useEffect(() => props.onGate(gate), [gate.ok, gate.ok && gate.how]);
+
+  async function check(own: boolean) {
+    setTyped("");
+    setTicked(false);
+    setLastOwn(own);
+    setRun({ r: "pinging" });
+    const out = await withUnitLock(async () => {
+      let set: FactorySet;
+      if (own) {
+        const store = props.stores.open(props.label);
+        try {
+          const gate = await safetyCopy(store);
+          if (!gate.ok) return { r: "failed", message: `No complete backup to compare with: ${safetyText(gate)}` } as Run;
+          const reader = await DumpReader.open(store);
+          if (!demo && (await isDemoBackup(reader.read))) return { r: "failed", message: DEMO_BACKUP_REFUSED } as Run;
+          set = await tableFromDump(reader.read, "this unit's own backup in this browser");
+        } finally {
+          if (store instanceof OpfsStore) await store.release().catch(() => undefined);
+        }
+      } else set = demo && !demoV104 ? demoFactorySet() : SOUNDROM_V104;
+      let ping = await conn.unit.pingState();
+      for (let i = 1; i < 3 && ping.state !== "ok"; i++) ping = await conn.unit.pingState();
+      if (ping.state !== "ok") return { r: "silent", error: ping.state === "error" } as Run;
+      setRun({ r: "hashing", k: 0, n: SECTORS, against: set.name });
+      const rep = await checkFactory(conn.unit, set, {
+        stub: DEFAULT_STUB,
+        progress: async (k, n) => {
+          if (k % 4 === 0 || k === n) setRun({ r: "hashing", k, n, against: set.name });
+          await yieldToPage();
+        },
+      });
+      return { r: "done", rep, set, own } as Run;
+    }).catch((e) => ({ r: "failed", message: e instanceof Error ? e.message : String(e) }) as Run);
+    setRun(out === "busy" ? { r: "failed", message: "Something else is using the unit (on this page or in another tab). Let it finish first." } : out);
+  }
+
+  function demoEdit() {
+    const sim = conn.sim;
+    if (!sim) return;
+    const b = sim.nor.read(DEMO_EDIT_AT, 1)[0] as number;
+    sim.writeNor(DEMO_EDIT_AT, [b ^ 0x5a]);
+    setDemoEdited(!demoEdited);
+  }
+
+  return (
+    <div class="stock-check">
+      <h3>
+        Going back to stock 1.02 <Untested />
+      </h3>
+      <p>
+        Stock 1.02 has no memory monitor, so once the unit runs it the page can no longer check or rewrite the sound
+        ROM. Any samples a bank put there would stay until the unit runs V2.07 again. So first:
+      </p>
+      <h4>Check the sound ROM is factory</h4>
+      <p class="muted small">
+        The unit must be switched on normally and answer as V2.07 (not in Download Ready), and stay stopped. It hashes
+        each of its {SECTORS} sound-ROM sectors and the page compares them with the factory hashes it carries:{" "}
+        {SOUNDROM_V104.name}, from one unit's dump. Other sound-ROM versions are untested. No ROM backup is needed.
+      </p>
+      {demo && (
+        <div class="row">
+          <button disabled={busy} onClick={demoEdit}>
+            {demoEdited ? "Demo: put that byte back" : `Demo: change a byte in sector ${hx7(DEMO_EDIT_AT - (DEMO_EDIT_AT % SECTOR))}`}
+          </button>
+          <label class="check">
+            <input type="checkbox" checked={demoV104} disabled={busy} onChange={(e) => setDemoV104((e.target as HTMLInputElement).checked)} />
+            Demo: compare with {SOUNDROM_V104.name} instead of the Demo unit's own made-up set
+          </label>
+        </div>
+      )}
+      <div class="row">
+        <button class={run.r === "idle" ? "primary" : ""} disabled={busy} onClick={() => check(lastOwn && run.r === "done")}>
+          {run.r === "idle" ? "Check the sound ROM" : "Check again"}
+        </button>
+      </div>
+      {run.r === "pinging" && <p class="busy">Asking the unit for the V2.07 monitor…</p>}
+      {run.r === "hashing" && (
+        <p class="stats">
+          Hashing on the unit <Bar done={run.k} total={run.n} /> {run.k} / {run.n} sectors (against {run.against})
+        </p>
+      )}
+      {run.r === "failed" && <p class="bad">✗ {run.message}</p>}
+      {run.r === "done" && <Outcome run={run} backupOk={backupOk} backupNote={backupNote} busy={busy} compareOwn={() => check(true)} goRestore={props.goRestore} />}
+      {run.r === "silent" && (
+        <>
+          <p class="warn">
+            ! The unit doesn't answer as V2.07{run.error ? " (it answers the ping with an error: power-cycle it and check again)" : ""}.
+            Either it already runs stock 1.02 (then there is nothing to check, and its sound ROM can no longer be changed
+            over MIDI), or it is in Download Ready already (switch it on normally and check again), or the cables or ports
+            are wrong (step 1's cable self-test).
+          </p>
+          <label class="check">
+            <input type="checkbox" checked={ticked} onChange={(e) => setTicked((e.target as HTMLInputElement).checked)} />
+            The unit already runs stock 1.02, or I accept sending stock 1.02 without the check: any changed samples stay
+            in the sound ROM until the unit runs V2.07 again.
+          </label>
+        </>
+      )}
+      {run.r === "done" && overrideAllowed && (
+        <div class="row">
+          <label>
+            Type {OVERRIDE_WORD} to send stock 1.02 anyway{" "}
+            <input class="mono" value={typed} aria-label={`Type ${OVERRIDE_WORD}`} onInput={(e) => setTyped((e.target as HTMLInputElement).value)} size={8} />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Outcome(props: {
+  run: Extract<Run, { r: "done" }>;
+  backupOk: boolean | null;
+  backupNote: string | null;
+  busy: boolean;
+  compareOwn: () => void;
+  goRestore?: () => void;
+}) {
+  const { rep, set, own } = props.run;
+  const n = rep.differ.length;
+  if (rep.matches) {
+    return <p class="ok">✓ All {SECTORS} sectors match {set.name}: the sound ROM is factory. Stock 1.02 can be sent.</p>;
+  }
+  if (rep.unknown) {
+    if (own) {
+      return (
+        <>
+          <p class="bad">
+            ✗ {n} of {SECTORS} sectors differ from the backup in this browser too: it is not this unit's backup, so the page
+            can't tell what changed.
+          </p>
+          <p>
+            If a bank changed any samples, they stay in the sound ROM after going back to stock 1.02, until the unit runs
+            V2.07 again and they are put back from this unit's own backup.
+          </p>
+        </>
+      );
+    }
+    return (
+      <>
+        <p class="warn">
+          ! This unit's sound ROM isn't the {set.name} set this page knows ({n} of {SECTORS} sectors differ): another
+          sound-ROM version (hold SYSTEM SETUP at power-on: the screen shows SOUNDROM), or banks that differ between
+          units. That is not a sign of edits.
+        </p>
+        {props.backupOk ? (
+          <div class="row">
+            <button class="primary" disabled={props.busy} onClick={props.compareOwn}>
+              Compare with this unit's backup in this browser
+            </button>
+          </div>
+        ) : (
+          <p>
+            Without this unit's own complete ROM backup in this browser ({props.backupNote ?? "none"}) the page can't tell
+            whether a bank changed any samples. If one did, they stay in the sound ROM after going back to stock 1.02,
+            until the unit runs V2.07 again and they are put back.
+          </p>
+        )}
+      </>
+    );
+  }
+  return (
+    <>
+      <p class="bad">
+        ✗ {n} sector{n === 1 ? "" : "s"} differ{n === 1 ? "s" : ""} from {set.name}:
+      </p>
+      <p class="mono small">{rep.differ.map(hx7).join(" ")}</p>
+      <p>
+        A bank or a song changed {n === 1 ? "it" : "them"}. After going back to stock 1.02 {n === 1 ? "it" : "they"} can't
+        be put back (stock has no monitor). Put {n === 1 ? "it" : "them"} back first, while the unit runs V2.07:{" "}
+        <button class="link" onClick={props.goRestore}>
+          Restore → Factory sound ROM
+        </button>{" "}
+        (it needs this unit's own ROM backup, step 3). Then check again.
+      </p>
+    </>
+  );
+}

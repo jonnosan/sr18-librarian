@@ -9,8 +9,8 @@ checkout (env JTX_REMOTE, default ../jtx-remote next to this repo), runs the cod
 driver against the real wire-level simulator (`jtxremote.devices.sr18_sim`), the boot loader's update and recovery
 formats with their pacing (on a SYNTHETIC update file and a synthetic dump: no Alesis bytes, only jtx-remote's own
 EDITS and the SHA-256s of the stock bytes they replace), the writer with both RAM stubs, install, factory_rom,
-restore and the bank builder (on a SYNTHETIC sound ROM and synthetic WAVs made by rule), and writes what came back as
-JSON into vectors/. vectors/manifest.json records the jtx-remote commit the vectors came from; CI checks that commit out,
+check_factory (and the embedded factory sector hashes: hashes only), restore and the bank builder (on a SYNTHETIC
+sound ROM and synthetic WAVs made by rule), and writes what came back as JSON into vectors/. vectors/manifest.json records the jtx-remote commit the vectors came from; CI checks that commit out,
 runs this again and fails on any difference.
 
     uv run vectors/gen_vectors.py                  # or: npm run vectors
@@ -37,7 +37,7 @@ import wave
 
 HERE = pathlib.Path(__file__).resolve().parent
 JTX = pathlib.Path(os.environ.get("JTX_REMOTE") or (HERE.parent.parent / "jtx-remote")).resolve()
-GENERATOR = 4                     # bump when the vector format changes
+GENERATOR = 5                     # bump when the vector format changes
 
 
 def _git(*args) -> str:
@@ -1706,6 +1706,54 @@ def install() -> dict:
         shutil.rmtree(tmp)
 
 
+# ---- check_factory: the sound ROM against a known factory set's sector hashes ----------------------------------
+FACTORY_CASES = [
+    {"name": "factory_v1", "stub": "v1", "table": "sim"},
+    {"name": "factory_v2", "stub": "v2", "table": "sim"},
+    {"name": "one_sector_v1", "stub": "v1", "table": "sim", "poke_nor": [[0xA0010, "00"]]},
+    {"name": "one_sector_v2", "stub": "v2", "table": "sim", "poke_nor": [[0xA0010, "00"]]},
+    {"name": "two_sectors", "stub": "v1", "table": "sim", "poke_nor": [[0x80000, "00"], [0xE0000, "00"]]},
+    {"name": "three_sectors_unknown", "stub": "v1", "table": "sim",
+     "poke_nor": [[0x80000, "00"], [0xA0000, "00"], [0xE0000, "00"]]},
+    {"name": "another_sound_rom", "stub": "v1", "table": "other"},
+    {"name": "the_embedded_set_on_a_small_rom", "stub": "v1", "table": "v104"},
+]
+
+
+def factory() -> dict:
+    """jtx-remote `check_factory` against the simulator: the bank builder's ROM as the unit's, checked against a
+    set made from that ROM ("sim"), from another image ("other": pattern(0x100000, 7, 3)) and the embedded SOUNDROM
+    V1.04 set (refused: 252 hashes for a 4-sector sweep). Also the embedded set itself (hashes only, no ROM bytes),
+    for the page's copy of it."""
+    from jtxremote.devices import sr18_factory as FT
+    img = build_rom(BANK_ROM)
+    with _Patched(M.SimClock(), BANK_NOR_END):
+        tables = {"sim": FT.table_from_image(img, "sim"),
+                  "other": FT.table_from_image(pattern(BANK_NOR_END, 7, 3), "other"),
+                  "v104": FT.SOUNDROM_V104}
+    out = []
+    for c in FACTORY_CASES:
+        sim = WriteSim(nor=img, record=True)
+        for at, h in c.get("poke_nor", []):
+            sim.nor[at:at + len(bytes.fromhex(h))] = bytes.fromhex(h)
+        d = S.SR18(sim, reply_timeout=0.2)
+        logs, seen, res = [], [], {}
+        with _Patched(sim.clock, BANK_NOR_END):
+            try:
+                res["report"] = W.check_factory(d, tables[c["table"]], stub=W.STUBS[c["stub"]], log=logs.append,
+                                                progress=lambda k, n: seen.append([k, n]))
+            except (W.WriteError, S.SR18Error) as e:
+                res.update(_err_of(e))
+        res.update(_tr(sim, 0), logs=logs, progress=seen, bank=sim.bank, nor_sha256=sim.nor_sha256(),
+                   violations=len(sim.violations))
+        out.append({**c, **res})
+    v = FT.SOUNDROM_V104
+    return {"nor_end": BANK_NOR_END, "dump_sha256": sha(img),
+            "tables": {k: {"name": t.name, "hashes": list(t.hashes)} for k, t in tables.items() if k != "v104"},
+            "v104": {"name": v.name, "provenance": v.provenance, "sha256": v.sha256, "hashes": list(v.hashes)},
+            "cases": out}
+
+
 # ---- restore (the serial flash) ----------------------------------------------------------------------------------
 def restore() -> dict:
     img = build_rom(BANK_ROM)
@@ -1781,6 +1829,7 @@ def main() -> None:
         "write_stub.json": stub_ops(),
         "rmw.json": rmw(),
         "install.json": install(),
+        "factory.json": factory(),
         "restore.json": restore(),
         "bank.json": bank(),
         "wav_in.json": wav_in(),

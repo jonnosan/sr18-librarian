@@ -1,7 +1,8 @@
 /**
  * Step 2: V2.07 from the user's own stock 1.02 update file, built in this browser and checked by SHA-256, then
  * sent to the unit in Download Ready; afterwards the monitor is pinged for up to 60 s. The same screen sends the
- * user's stock 1.02 file to go back. Nothing is uploaded: the file is read with FileReader and stays in the tab.
+ * user's stock 1.02 file to go back, once the sound ROM has been checked factory (`StockCheck`): stock 1.02 has no
+ * monitor, so the sound ROM can't be put back after it. Nothing is uploaded: the file is read with FileReader and stays in the tab.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import { waitForMonitor, type PingState } from "../core/monitor";
@@ -19,6 +20,8 @@ import type { Connection } from "./connection";
 import { download } from "./download";
 import { UnitLock } from "./guards";
 import { DemoScreen, LoaderSend, type SendOutcome } from "./LoaderSend";
+import type { Stores } from "../rom/dumpstore";
+import { StockCheck, type StockGate } from "./StockCheck";
 
 type Target = { what: "V2.07" | "stock 1.02"; bytes: Uint8Array; name: string };
 
@@ -61,8 +64,12 @@ function kindText(f: FirmwareFile): string {
 export function FirmwareView(props: {
   conn: Connection | null;
   demoSpeed: number;
+  /** Where this unit's ROM backup is kept: the stock check compares with it when the unit's sound ROM isn't V1.04. */
+  stores: Stores;
+  label: string;
   onRunning?: (on: boolean) => void;
   goCheck?: () => void;
+  goRestore?: () => void;
 }) {
   const { conn } = props;
   const demo = conn?.kind === "demo";
@@ -73,6 +80,8 @@ export function FirmwareView(props: {
   const [stage, setStage] = useState<Stage>({ s: "choose" });
   const [check, setCheck] = useState<Check>({ c: "idle" });
   const [sending, setSending] = useState(false);
+  const [stockGate, setStockGate] = useState<StockGate>({ ok: false });
+  const [checkingRom, setCheckingRom] = useState(false);
   const lock = useRef(new UnitLock());
   const input = useRef<HTMLInputElement>(null);
   const checkAbort = useRef<AbortController | null>(null);
@@ -87,7 +96,7 @@ export function FirmwareView(props: {
 
   // From "put it in Download Ready" until the stream and the check are over, nothing else on the page may talk to
   // the unit (the header's Check unit, the unit and port choices) and this view stays mounted.
-  const holding = stage.s === "ready" || stage.s === "stopped" || sending || check.c === "running";
+  const holding = stage.s === "ready" || stage.s === "stopped" || sending || check.c === "running" || checkingRom;
   useEffect(() => {
     props.onRunning?.(holding);
   }, [holding]);
@@ -152,6 +161,8 @@ export function FirmwareView(props: {
   async function ready(what: Target["what"]) {
     const bytes = what === "V2.07" ? v207 : stock;
     if (!bytes || !conn) return;
+    // Stock only after the sound-ROM check (or its override): after stock 1.02 the sound ROM can't be put back.
+    if (what === "stock 1.02" && !stockGate.ok && stage.s !== "stopped") return;
     const why = await refuseToSend(bytes, demo);
     if (why) {
       setFileNote(why);
@@ -328,14 +339,29 @@ export function FirmwareView(props: {
         </>
       )}
 
-      {file && !refusal && stock && conn && stage.s !== "ready" && !sendingNow && (
-        <p class="muted">
-          Going back:{" "}
-          <button class="link" onClick={() => ready("stock 1.02")}>
-            Send stock 1.02 instead
-          </button>{" "}
-          (your own file, as it is).
-        </p>
+      {file && !refusal && stock && conn && stage.s !== "ready" && !sendingNow && !(stage.s === "sent" && stage.target.what === "stock 1.02") && (
+        <>
+          <StockCheck
+            conn={conn}
+            stores={props.stores}
+            label={props.label}
+            onGate={setStockGate}
+            onRunning={setCheckingRom}
+            goRestore={props.goRestore}
+          />
+          <div class="row">
+            <button class={stockGate.ok ? "primary" : ""} disabled={!stockGate.ok || checkingRom} onClick={() => ready("stock 1.02")}>
+              Send stock 1.02
+            </button>
+            <span class="muted small">
+              {stockGate.ok
+                ? stockGate.how === "factory"
+                  ? "your own file, as it is"
+                  : "your own file, as it is: without a passed check"
+                : "after the check above"}
+            </span>
+          </div>
+        </>
       )}
       {file && !refusal && !stock && (
         <p class="muted small">To go back to stock 1.02 later, choose Alesis' ld32-app-1.02.syx here and send it as it is.</p>

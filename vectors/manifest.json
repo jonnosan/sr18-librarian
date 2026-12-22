@@ -81,6 +81,7 @@
   "download.json": "f6c1eddd61b2176e99db975065c34ef68a324eebdb726f4ef6c28c66ac40d1ee",
   "dump.json": "df6c5865acd2c9da2905a225f6dfe66f17ac3c351e14c53c7774cfc95ad7c2b4",
   "dumpstore.json": "45f8701f80da72e3de83bbf7cf378908de1ec48a2cda465a4472d60a1fcc6099",
+  "factory.json": "a07592d619aba2b96770443997961206db808473bf997ae854c553b182ea5a45",
   "firmware.json": "1f173483703721864f13390edb7a363c115d0c3441e1f23ccc80ee488f52219a",
   "hash16.json": "2e5e657cbda7ed674ba785999d940dd9f4ecfa40de095ed3a4f80cf4627c6c2a",
   "install.json": "982bba3454f4a4aeef6b5d15f770f39dd1f938fe148fe3927e81791f5f6fd150",
@@ -96,9 +97,9 @@
   "wav_in.json": "57dae478f4951c90167b48707ca1e2ec42b86de657daebea52d179054db56d7d",
   "write_stub.json": "a8c494850a9c09a58cd353780680fb14b89f71b54d2fe49b59a3a2c8b09749cc"
  },
- "generator": 4,
+ "generator": 5,
  "jtx_remote": {
-  "commit": "e8de8e8a037906cbb0fa3e7e7f707ec5cef51aa8",
+  "commit": "f4128ac5615638d579b5065f5285b988fc6c8a0b",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }
