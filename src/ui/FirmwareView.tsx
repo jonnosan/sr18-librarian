@@ -365,7 +365,18 @@ function CheckResult({ check, want }: { check: Check; want: Target["what"] }) {
       </p>
     );
   }
-  if (r.state === "ok") return <p class="ok">✓ The V2.07 monitor answers ({r.ver},{r.sig}). The update took.</p>;
+  if (r.state === "ok") {
+    return (
+      <div>
+        <p class="ok">✓ The V2.07 monitor answers ({r.ver},{r.sig}).</p>
+        <p>
+          Confirm on the unit: switch it off, then hold SYSTEM SETUP while switching it on. The screen should say
+          VERSION V2.07. If the unit's screen never showed "Download …k" while the page was sending, it was not in
+          Download Ready and already ran V2.07: the send did nothing, and nothing was changed.
+        </p>
+      </div>
+    );
+  }
   if (r.state === "error") {
     return (
       <p class="warn">

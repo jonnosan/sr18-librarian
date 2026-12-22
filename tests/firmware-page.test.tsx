@@ -62,7 +62,8 @@ async function pickFile(name: string, bytes: Uint8Array) {
 }
 
 async function flash(what: string) {
-  await until(() => root.textContent!.includes("Download Ready"));
+  // wait for the button itself: the check's own text may already mention Download Ready
+  await until(() => [...root.querySelectorAll("button")].some((b) => b.textContent!.includes("Demo: switch off, hold REC")));
   button("Demo: switch off, hold REC").click();
   await until(() => root.textContent!.includes("Demo unit's screen: Download Ready"));
   button(`send ${what}`).click();

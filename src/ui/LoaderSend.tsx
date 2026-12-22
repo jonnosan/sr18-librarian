@@ -54,6 +54,8 @@ export function LoaderSend(props: {
   const [phase, setPhase] = useState<"ready" | "sending" | "stopping">("ready");
   const [sent, setSent] = useState(0);
   const [note, setNote] = useState<string | null>(null);
+  /** Seconds the tab spent hidden while sending (timers slow down there, which stretches the gaps). */
+  const [hiddenS, setHiddenS] = useState(0);
   const abort = useRef<AbortController | null>(null);
   const total = waits.length;
   const totalS = waits.reduce((a, b) => a + b, 0) / speed;
@@ -83,6 +85,23 @@ export function LoaderSend(props: {
     let lastPaint = 0;
     setPhase("sending");
     setSent(0);
+    setHiddenS(0);
+    const title = document.title;
+    let hiddenAt: number | null = null;
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenAt = performance.now();
+        document.title = `⚠ Sending ${props.what}: bring this tab back`;
+      } else {
+        if (hiddenAt !== null) {
+          const s = (performance.now() - hiddenAt) / 1000;
+          setHiddenS((h) => h + s);
+        }
+        hiddenAt = null;
+        document.title = title;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     props.onRunning?.(true);
     warnOnLeave(true);
     await awake.start();
@@ -107,6 +126,8 @@ export function LoaderSend(props: {
       const why = ctl.signal.aborted ? "Cancelled" : `Stopped: ${e instanceof Error ? e.message : String(e)}`;
       props.onDone({ ok: false, sent: done, total, message: why });
     } finally {
+      document.removeEventListener("visibilitychange", onVisibility);
+      document.title = title;
       awake.stop();
       warnOnLeave(false);
       props.onRunning?.(false);
@@ -131,6 +152,13 @@ export function LoaderSend(props: {
           <b>Do not touch the unit or the cable, and keep this tab in front.</b> The unit's counter climbs as it
           writes.
         </p>
+        {hiddenS > 0 && (
+          <p class="warn">
+            ! This tab was in the background for {Math.round(hiddenS)} s. The browser slows a hidden tab's timers,
+            so the gaps between messages grew (messages are never bunched). Whether the boot loader minds long gaps
+            is <Untested />: keep the tab in front until it is done.
+          </p>
+        )}
         {demo && <DemoScreen conn={conn} />}
         <div class="row">
           <button
