@@ -9,7 +9,7 @@ checkout (env JTX_REMOTE, default ../jtx-remote next to this repo), runs the cod
 driver against the real wire-level simulator (`jtxremote.devices.sr18_sim`), the boot loader's update and recovery
 formats with their pacing (on a SYNTHETIC update file and a synthetic dump: no Alesis bytes, only jtx-remote's own
 EDITS and the SHA-256s of the stock bytes they replace), the writer with both RAM stubs, install, factory_rom,
-check_factory (and the embedded factory sector hashes: hashes only), restore and the bank builder (on a SYNTHETIC
+check_factory (and the embedded factory sector hashes: hashes only), restore, the remote panel and the bank builder (on a SYNTHETIC
 sound ROM and synthetic WAVs made by rule), and writes what came back as JSON into vectors/. vectors/manifest.json records the jtx-remote commit the vectors came from; CI checks that commit out,
 runs this again and fails on any difference.
 
@@ -37,7 +37,7 @@ import wave
 
 HERE = pathlib.Path(__file__).resolve().parent
 JTX = pathlib.Path(os.environ.get("JTX_REMOTE") or (HERE.parent.parent / "jtx-remote")).resolve()
-GENERATOR = 5                     # bump when the vector format changes
+GENERATOR = 6                     # bump when the vector format changes
 
 
 def _git(*args) -> str:
@@ -1555,6 +1555,48 @@ def stub_ops() -> dict:
                           "LOCATE": W.LOCATE, "KEYS": dict(W.KEYS)}}
 
 
+# ---- the remote panel: Panel against the simulator (screen, running, keys) -------------------------------------
+def panel() -> dict:
+    """jtx-remote's `Panel` frame by frame against the sim: the writer loaded once, the screen and running reads,
+    keys by name and by code (PLAY and STOP move the sim's running flag and screen), the refused RECORD SETUP (no
+    frames), and the key table with the codes seen to work on a unit."""
+    sim = WriteSim(record=True, screen="PUMP00")
+    d = S.SR18(sim)
+    steps = []
+    p = None
+
+    def step(name, args, fn):
+        at = len(sim.transcript)
+        st = {"op": name, "args": args}
+        try:
+            st["result"] = fn()
+        except (W.WriteError, S.SR18Error) as e:
+            st.update(_err_of(e))
+        st.update(frames=_since(sim, at), running=sim.running())
+        steps.append(st)
+
+    def make():
+        nonlocal p
+        p = W.Panel(d)
+
+    step("panel", [], make)
+    step("screen", [], lambda: p.screen())
+    step("running", [], lambda: p.running())
+    step("press", ["PLAY"], lambda: p.press("PLAY"))
+    step("screen", [], lambda: p.screen())
+    step("running", [], lambda: p.running())
+    step("press", ["stop"], lambda: p.press("stop"))
+    step("screen", [], lambda: p.screen())
+    step("press", [W.KEYS["PAD1"]], lambda: p.press(W.KEYS["PAD1"]))
+    step("press", ["NUM0"], lambda: p.press("NUM0"))
+    step("press", ["RECSET"], lambda: p.press("RECSET"))
+    step("press", [9], lambda: p.press(9))
+    step("peek", [W.SCREEN, 24], lambda: hx(d.peek(W.SCREEN, 24)))
+    return {"steps": steps, "fn_calls": [list(x) for x in sim.fn_calls], "violations": len(sim.violations),
+            "keys": dict(W.KEYS), "tested": sorted(W.TESTED_KEYS), "refused": sorted(W.REFUSED_KEYS),
+            "playing_text": M.PLAYING_TEXT}
+
+
 RMW_AT = 0xA0000
 
 
@@ -1855,6 +1897,7 @@ def main() -> None:
         "download.json": download(),
         "loader_sim.json": loader_sim(),
         "write_stub.json": stub_ops(),
+        "panel.json": panel(),
         "rmw.json": rmw(),
         "install.json": install(),
         "factory.json": factory(),

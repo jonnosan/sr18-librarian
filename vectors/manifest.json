@@ -88,6 +88,7 @@
   "install.json": "982bba3454f4a4aeef6b5d15f770f39dd1f938fe148fe3927e81791f5f6fd150",
   "loader_sim.json": "208dbaf5af3dfb9cd0403c33dfb2db3810dc0fe896fa00fae1a75c601610642b",
   "monitor.json": "88d407587fbf7268da679163ed9ba04ce4535fa907f13411bc0a8df160684bb8",
+  "panel.json": "cf0e61bdaf846e53bdd1ff99d17ab22b9220e52b1fa68fb9bc265a308679486a",
   "restore.json": "57a4b6694b52d021ceff23b0b8d39812ee45a40dc2d247f6f6d7c713f50b60ab",
   "rmw.json": "5745bdb4e380112f875d2bed4fa3415c73a9e67dec5e6c1eb1b2aec0f69df025",
   "sim_raw.json": "35fab514f40d15550d09644b1a69e3251030ea5591ba3b22891461d9aef30f90",
@@ -96,11 +97,11 @@
   "stub.json": "0fdc6ae17d4d467bc98207af6af5e73cd65671bb4bfe5a987285acfce1f9c6ff",
   "wav.json": "6debecbb7313157567ed631a130344f7a0800e39a3e423695105164430ae800a",
   "wav_in.json": "57dae478f4951c90167b48707ca1e2ec42b86de657daebea52d179054db56d7d",
-  "write_stub.json": "a8c494850a9c09a58cd353780680fb14b89f71b54d2fe49b59a3a2c8b09749cc"
+  "write_stub.json": "6a1121317aaf5e047938ae6c09f6a2d930add418826a99a8029b214e11880917"
  },
- "generator": 5,
+ "generator": 6,
  "jtx_remote": {
-  "commit": "9adcd6a76d7ac0118b29cf9b55d1407ff507dea4",
+  "commit": "b6519ee7ef9ac34a4fd454fb700334ce4498d6d0",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }

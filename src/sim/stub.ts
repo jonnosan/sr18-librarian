@@ -32,7 +32,6 @@ import {
   OP_SF_WRITE,
   OP_VERSION,
   REFUSED_KEYS,
-  RUNNING,
   SECTOR,
   SF_PAGE,
   SONG_MGR,
@@ -107,10 +106,12 @@ function firmwareCall(sim: SimSR18, fn: number, a: number, b: number): number | 
       return null;
     }
     if (b === KEYS.SONG) sim.writeRam(CUR_PLAYER, sim.read(SONG_MGR, 4));
+    else if (b === KEYS.PLAY) sim.setRunning(true);
+    else if (b === KEYS.STOP) sim.setRunning(false);
   } else if (fn === START || fn === CONTINUE) {
-    sim.ram[RUNNING] = 1;
+    sim.setRunning(true);
   } else if (fn === STOP) {
-    sim.ram[RUNNING] = 0;
+    sim.setRunning(false);
   } else if (fn === SAVE_SETUP) {
     sim.callOp(SAVE_SETUP);
   }

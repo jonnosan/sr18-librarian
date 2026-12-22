@@ -82,6 +82,8 @@ import { readU32le } from "../core/wire";
 export const NOR_BYTES = FLASH_NUM_BANKS * FLASH_BANK_BYTES; // 32 MB
 export const SF_BYTES = 0x100000; // the serial flash (user memory), 1 MB
 export const RAM_BYTES = 0x600000; // RAM modelled as bytes; above it, a sparse map
+/** The sim's screen while running (jtx-remote `sr18_sim.PLAYING_TEXT`): a model, not the unit's layout. */
+export const PLAYING_TEXT = "BEAT 001";
 export const APP_AT = 0x20000;
 export const VERSION_AT = APP_AT + 0x42af4;
 export const WEDGE_POKES = [0x200210, 0x200240] as const;
@@ -296,8 +298,7 @@ export class SimSR18 implements Port {
     this.putU32(FILESYS_AT + 4, Math.floor(this.sf.length / 64));
     this.putU32(CUR_PLAYER, 1);
     this.putU32(SONG_MGR, 2);
-    const text = this.screenText.slice(0, 24).padEnd(24, " ");
-    for (let i = 0; i < 24; i++) this.ram[SCREEN + i] = text.charCodeAt(i) & 0xff;
+    this.show();
     for (const name of Object.keys(LAYERS) as Layer[]) {
       this.ram[channelAddr(name)] = this.stored[name] ?? this.factory[name];
     }
@@ -468,6 +469,21 @@ export class SimSR18 implements Port {
   // -- for tests and the page
   running(): boolean {
     return this.ram[RUNNING] !== 0;
+  }
+
+  /**
+   * The running flag, and the screen buffer with it (jtx-remote `SimSR18._run`): the PLAY and STOP keys and the
+   * transport routines come here, as does the page's Demo PLAY/STOP button.
+   */
+  setRunning(on: boolean): void {
+    this.ram[RUNNING] = on ? 1 : 0;
+    this.show();
+  }
+
+  /** The screen buffer as the sim draws it: `screenText` while stopped, PLAYING_TEXT while running (a model). */
+  private show(): void {
+    const text = (this.ram[RUNNING] ? PLAYING_TEXT : this.screenText).slice(0, 24).padEnd(24, " ");
+    for (let i = 0; i < 24; i++) this.ram[SCREEN + i] = text.charCodeAt(i) & 0xff;
   }
 
   /** The panel's SEND OUT MIDI (System Setup page 17): the unit sends these messages out of its MIDI OUT. */

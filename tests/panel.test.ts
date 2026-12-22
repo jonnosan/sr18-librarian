@@ -1,0 +1,117 @@
+/**
+ * vectors/panel.json: jtx-remote's Panel against its simulator (the writer loaded, the screen and run flag read,
+ * keys by name and code, the refused RECORD SETUP), and the key table. The TS Panel against the TS sim must give the
+ * same frames, results and errors; also the page's helpers (readPanel, ensure, refuseIfPlaying).
+ */
+import { describe, expect, it } from "vitest";
+import { toHex } from "../src/core/wire";
+import * as W from "../src/write/stub";
+import { PLAYING, Panel, UnitPlaying, keyCode, readPanel, refuseIfPlaying, screenText } from "../src/write/panel";
+import { PLAYING_TEXT } from "../src/sim/sim";
+import { vector } from "./helpers";
+import { unit } from "./writer-helpers";
+
+const v = vector("panel.json");
+
+describe("the remote panel matches jtx-remote (vectors/panel.json)", () => {
+  it("the key table, the tested and refused codes, the sim's playing screen", () => {
+    expect({ ...W.KEYS }).toEqual(v.keys);
+    expect([...W.TESTED_KEYS].sort((a, b) => a - b)).toEqual(v.tested);
+    expect([...W.REFUSED_KEYS]).toEqual(v.refused);
+    expect(PLAYING_TEXT).toBe(v.playing_text);
+    expect(W.KEY_NAMES.get(19)).toBe("STOP");
+    expect(Object.keys(W.KEYS).length).toBe(48);
+  });
+
+  it("every step: the same frames, result or error and run flag", async () => {
+    const { sim, d } = unit(null, { screen: "PUMP00" }, 1000);
+    const p = new Panel(d);
+    for (const st of v.steps) {
+      const at = sim.transcript.length;
+      const a = st.args;
+      let result: unknown = null;
+      let error: string | null = null;
+      let message: string | null = null;
+      try {
+        switch (st.op) {
+          case "panel":
+            await p.load();
+            break;
+          case "screen":
+            result = await p.screen();
+            break;
+          case "running":
+            result = await p.running();
+            break;
+          case "press":
+            await p.press(a[0]);
+            break;
+          case "peek":
+            result = toHex(await d.peek(a[0], a[1]));
+            break;
+          default:
+            throw new Error(st.op);
+        }
+      } catch (e) {
+        if (!(e instanceof W.WriteError)) throw e;
+        error = e.name;
+        message = e.message;
+      }
+      const label = `${st.op} ${JSON.stringify(a)}`;
+      if (st.error) {
+        expect(error, label).toBe(st.error);
+        expect(message, label).toBe(st.message);
+      } else {
+        expect(error, label).toBeNull();
+        expect(result, label).toEqual(st.result ?? null);
+      }
+      expect(sim.transcript.slice(at).map(([w, m]) => [w, toHex(m)]), label).toEqual(st.frames);
+      expect(sim.running(), label).toBe(st.running);
+    }
+    expect(sim.fnCalls).toEqual(v.fn_calls);
+    expect(sim.violations.length).toBe(v.violations);
+  });
+});
+
+describe("the page's panel helpers", () => {
+  it("screenText keeps printable ASCII and blanks the rest; keyCode takes names in any case", () => {
+    expect(screenText([0x41, 0x00, 0x7f, 0x42, 0xe9, 0x20])).toBe("A  B  ");
+    expect(keyCode("pad1")).toBe(35);
+    expect(keyCode(20)).toBe(20);
+    expect(() => keyCode("COUNT")).toThrow("no key COUNT");
+  });
+
+  it("readPanel: one 24-byte peek and one 1-byte peek; the screen unstripped", async () => {
+    const { sim, d } = unit(null, { screen: "PUMP00" }, 1000);
+    const at = sim.transcript.length;
+    expect(await readPanel(d)).toEqual({ screen: "PUMP00".padEnd(24, " "), running: false });
+    expect(sim.transcript.slice(at).filter(([w]) => w === "in").length).toBe(2);
+    sim.setRunning(true);
+    expect(await readPanel(d)).toEqual({ screen: PLAYING_TEXT.padEnd(24, " "), running: true });
+  });
+
+  it("ensure(check) loads the stub again after a power cycle, and not otherwise", async () => {
+    const { sim, d } = unit(null, {}, 1000);
+    const p = new Panel(d);
+    await p.press("PLAY"); // loads it first
+    expect(sim.running()).toBe(true);
+    let at = sim.transcript.length;
+    await p.ensure(true);
+    expect(sim.transcript.slice(at).filter(([w]) => w === "in").length).toBe(1); // one peek, no load
+    sim.powerCycle();
+    at = sim.transcript.length;
+    await p.ensure(true);
+    expect(sim.transcript.slice(at).filter(([w]) => w === "in").length).toBeGreaterThan(5); // the peek, then the load
+    await p.press("STOP");
+    expect(sim.running()).toBe(false);
+    expect(sim.violations).toEqual([]);
+  });
+
+  it("refuseIfPlaying", async () => {
+    const { sim, d } = unit(null, {}, 1000);
+    await refuseIfPlaying(d);
+    sim.setRunning(true);
+    await expect(refuseIfPlaying(d)).rejects.toBeInstanceOf(UnitPlaying);
+    await expect(refuseIfPlaying(d)).rejects.toThrow(PLAYING);
+  });
+});

@@ -24,7 +24,7 @@ import { ForeignDump, install, planInstall, uploadSet } from "../write/install";
 import { InstallJournal, buildSha, type JournalState } from "../write/journal";
 import { restore } from "../write/restore";
 import { WriteStopped } from "../write/sector";
-import { DEFAULT_STUB, RUNNING, TOC_SECTOR, WriteError, running, type Stub } from "../write/stub";
+import { DEFAULT_STUB, TOC_SECTOR, WriteError, running, type Stub } from "../write/stub";
 import {
   DEMO_BACKUP_REFUSED,
   checkUnit,
@@ -690,7 +690,7 @@ export function BanksView(props: {
                   onClick={() => {
                     const sim = conn.sim;
                     if (!sim) return;
-                    sim.ram[RUNNING] = sim.running() ? 0 : 1;
+                    sim.setRunning(!sim.running());
                     setReady(null);
                   }}
                 >
