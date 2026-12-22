@@ -1,0 +1,346 @@
+/**
+ * The SR-18 on our V2.07 firmware, over a Port: ping, peek, poke, call, and reading the banked NOR.
+ *
+ * Port of jtx-remote `jtxremote/devices/sr18.py` (class SR18), async. The bytes on the wire are the Python's; the
+ * parity vectors (vectors/monitor.json) replay its transcripts against this class. Added here, on top of the Python:
+ *
+ * - one request at a time: every public method runs under a promise mutex, so two parts of the page can never
+ *   interleave requests and take each other's replies;
+ * - transport limits: a poke must land inside the allow-list (the bank latch, our stub and its parameters, the
+ *   staging gap, the Setup's per-layer bytes); at most 6 data pokes between two calls (pokes of the stub's own code
+ *   and of the latch do not count, as in jtx-remote's simulator); the Blackfin core MMRs are refused for peeks too
+ *   (as the Python does), since touching them halts the unit.
+ */
+import type { Bytes, Port } from "./port";
+import { abortError } from "./port";
+import {
+  CALL,
+  ERROR,
+  MON_MAX_PEEK,
+  MON_MAX_POKE,
+  PEEK,
+  PING,
+  PING_TIMEOUT_MS,
+  POKE,
+  REPLY,
+  frame,
+  fromNibbles,
+  fromV7,
+  nibbles,
+  parse,
+  v7,
+} from "./wire";
+import { FLASHWRITE, FW_CODE, FW_PARAMS, FW_PARAMS_END, RUN, STAGING_HI, STAGING_LO } from "../write/stub";
+
+export const FLASH_WINDOW = 0x20000000; // the 1 MB mapped NOR window
+export const FLASH_BANK_LATCH = 0x20100000; // write (bank << 8) here to select the visible 1 MB bank
+export const FLASH_BANK_BYTES = 0x100000;
+export const FLASH_NUM_BANKS = 0x20;
+export const CORE_MMR_LO = 0xffe00000;
+export const SETUP_BASE = 0x0042ee90;
+export const LAYERS = { drums: 0, perc: 1, bass: 2 } as const;
+export type Layer = keyof typeof LAYERS;
+export const SAVE_SETUP = 0x0000f67a;
+
+export function channelAddr(layer: Layer): number {
+  return SETUP_BASE + 0x14 + LAYERS[layer] * 16;
+}
+
+/** Where a poke may land. Anything else is refused before a byte is sent. */
+export const POKE_ALLOWED: ReadonlyArray<readonly [number, number, string]> = [
+  [FLASH_BANK_LATCH, FLASH_BANK_LATCH + 2, "the NOR bank latch"],
+  [FW_CODE, FW_PARAMS_END, "the RAM stub and its parameters"],
+  [STAGING_LO, STAGING_HI, "the staging gap"],
+  [channelAddr("drums"), channelAddr("bass") + 16, "the Setup's layer bytes"],
+];
+
+export class SR18Error extends Error {
+  constructor(msg: string) {
+    super(msg);
+    this.name = "SR18Error";
+  }
+}
+
+/** The monitor answered with an ERROR reply: V2.07 heard us and refused. `op` is the op it names, or null. */
+export class MonitorRefused extends SR18Error {
+  constructor(
+    msg: string,
+    readonly op: number | null,
+  ) {
+    super(msg);
+    this.name = "MonitorRefused";
+  }
+}
+
+/** This page refused a request before sending it (outside the allow-list, the core MMRs, too many pokes). */
+export class TransportRefused extends SR18Error {
+  constructor(msg: string) {
+    super(msg);
+    this.name = "TransportRefused";
+  }
+}
+
+export type PingState =
+  | { state: "ok"; ver: number; sig: number }
+  | { state: "error"; op: number | null }
+  | { state: "silent" };
+
+export interface SR18Options {
+  /** How long to wait for each reply (ms); the Python's reply_timeout is 1 s. */
+  replyTimeoutMs?: number;
+  /** The clock (ms) for reply deadlines; the simulator's tests pass its virtual clock. */
+  now?: () => number;
+  /** Aborts whatever request is waiting. */
+  signal?: AbortSignal;
+  /** Enforce the allow-list and the 6-poke rule (default true). Off only for tests that replay the Python. */
+  guard?: boolean;
+}
+
+function hex(n: number): string {
+  return "0x" + n.toString(16).padStart(8, "0");
+}
+
+function refuseCoreMmr(addr: number, length: number, what: string): void {
+  if (addr + Math.max(length, 1) > CORE_MMR_LO) {
+    throw new TransportRefused(
+      `${what} ${hex(addr)} (+${length}) hits the Blackfin core MMRs (>= 0xffe00000): a core-MMR access faults ` +
+        `and wedges the unit (power-cycle). Refused.`,
+    );
+  }
+}
+
+export class SR18 {
+  replyTimeoutMs: number;
+  readonly now: () => number;
+  signal: AbortSignal | undefined;
+  readonly guard: boolean;
+  /** Data pokes since the last call (the stub's own code and the latch excluded). */
+  pokesSinceCall = 0;
+  private lock: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    readonly port: Port,
+    opts: SR18Options = {},
+  ) {
+    this.replyTimeoutMs = opts.replyTimeoutMs ?? 1000;
+    this.now = opts.now ?? (() => performance.now());
+    this.signal = opts.signal;
+    this.guard = opts.guard ?? true;
+  }
+
+  /** Run `fn` with the unit to itself: the next request waits until this one is done. */
+  exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.lock.then(fn, fn);
+    this.lock = run.catch(() => undefined);
+    return run;
+  }
+
+  // -- transport
+  private send(op: number, payload: ArrayLike<number> = []): void {
+    this.port.send(frame(op, payload));
+  }
+
+  private async awaitReply(wantOp: number, timeoutMs?: number): Promise<number[] | null> {
+    const end = this.now() + (timeoutMs ?? this.replyTimeoutMs);
+    for (;;) {
+      const left = end - this.now();
+      if (left <= 0) return null;
+      if (this.signal?.aborted) throw abortError(this.signal);
+      const m = await this.port.recv(left, this.signal);
+      if (m === null) continue;
+      const p = parse(m);
+      if (p === null) continue;
+      if (p.op === ERROR) {
+        const refused = p.payload.length ? (p.payload[0] as number) : null;
+        throw new MonitorRefused(
+          `monitor error for op 0x${(wantOp - REPLY).toString(16)} (refused op ${refused === null ? "?" : refused})`,
+          refused,
+        );
+      }
+      if (p.op === wantOp) return p.payload;
+    }
+  }
+
+  // -- the monitor
+  /**
+   * One ping, three ways: ok (the V2.07 monitor answered: version and signature), error (an ERROR reply came back,
+   * or a reply too short to read), silent (nothing within the timeout: a stock unit, the wrong port, a cable).
+   */
+  pingState(timeoutMs: number = PING_TIMEOUT_MS): Promise<PingState> {
+    return this.exclusive(async () => {
+      this.port.drain();
+      this.send(PING);
+      let p: number[] | null;
+      try {
+        p = await this.awaitReply(PING | REPLY, timeoutMs);
+      } catch (e) {
+        if (e instanceof MonitorRefused) return { state: "error", op: e.op };
+        throw e;
+      }
+      if (p === null) return { state: "silent" };
+      return p.length >= 2 ? { state: "ok", ver: p[0] as number, sig: p[1] as number } : { state: "error", op: null };
+    });
+  }
+
+  /** [version, signature] from a ping, or null (an error reply and silence both; `pingState` tells them apart). */
+  async version(timeoutMs: number = PING_TIMEOUT_MS): Promise<[number, number] | null> {
+    const s = await this.pingState(timeoutMs);
+    return s.state === "ok" ? [s.ver, s.sig] : null;
+  }
+
+  peek(addr: number, length: number): Promise<Bytes> {
+    return this.exclusive(() => this.peekNow(addr, length));
+  }
+
+  poke(addr: number, data: ArrayLike<number>): Promise<void> {
+    return this.exclusive(() => this.pokeNow(addr, data));
+  }
+
+  /** Run the routine at `target`; its d0 (unsigned). */
+  call(target: number): Promise<number> {
+    return this.exclusive(() => this.callNow(target));
+  }
+
+  /** Make NOR `bank` (0..31) visible in the 0x20000000 window. Writes the latch only; the NOR is not touched. */
+  selectBank(bank: number): Promise<void> {
+    return this.exclusive(() => this.selectBankNow(bank));
+  }
+
+  /**
+   * `length` bytes from absolute NOR offset `flashOff`, switching banks as needed; bank 0 is selected again at the
+   * end unless `restore` is false. Non-destructive: only the latch is written.
+   */
+  readFlash(
+    flashOff: number,
+    length: number,
+    opts: { restore?: boolean; progress?: (done: number, total: number) => void } = {},
+  ): Promise<Bytes> {
+    return this.exclusive(() => this.readFlashNow(flashOff, length, opts.restore ?? true, opts.progress));
+  }
+
+  readBank(bank: number, progress?: (done: number, total: number) => void): Promise<Bytes> {
+    return this.readFlash(bank * FLASH_BANK_BYTES, FLASH_BANK_BYTES, { progress });
+  }
+
+  // -- the bodies (callers hold the mutex)
+  private async peekNow(addr: number, length: number): Promise<Bytes> {
+    refuseCoreMmr(addr, length, "peek");
+    const parts: Bytes[] = [];
+    let got = 0;
+    while (got < length) {
+      const n = Math.min(MON_MAX_PEEK, length - got);
+      const a = addr + got;
+      this.port.drain();
+      this.send(PEEK, [...v7(a, 5), ...v7(n, 2)]);
+      const p = await this.awaitReply(PEEK | REPLY);
+      if (p === null) throw new SR18Error(`no peek reply for ${hex(a)} (+${n})`);
+      if (fromV7(p.slice(0, 5)) !== a || fromV7(p.slice(5, 7)) !== n) {
+        throw new SR18Error(`peek ${hex(a)}: reply echoes a different request`);
+      }
+      const data = fromNibbles(p.slice(7)).subarray(0, n);
+      parts.push(data);
+      got += data.length;
+    }
+    const out = new Uint8Array(got);
+    let at = 0;
+    for (const d of parts) {
+      out.set(d, at);
+      at += d.length;
+    }
+    return out;
+  }
+
+  private checkPoke(addr: number, length: number): void {
+    refuseCoreMmr(addr, length, "poke");
+    if (!this.guard) return;
+    const ok = POKE_ALLOWED.some(([lo, hi]) => addr >= lo && addr + length <= hi);
+    if (!ok) {
+      throw new TransportRefused(
+        `poke ${hex(addr)} (+${length}) is outside what this page writes (${POKE_ALLOWED.map((r) => r[2]).join(", ")}). Refused.`,
+      );
+    }
+  }
+
+  private countPoke(addr: number, length: number): void {
+    const inStub = addr >= FW_CODE && addr + length <= FW_CODE + FLASHWRITE.length;
+    if (inStub || addr === FLASH_BANK_LATCH) return;
+    if (this.guard && this.pokesSinceCall >= RUN) {
+      throw new TransportRefused(`poke ${hex(addr)}: already ${RUN} pokes without a call (at most ${RUN}). Refused.`);
+    }
+    this.pokesSinceCall++;
+  }
+
+  private async pokeNow(addr: number, data: ArrayLike<number>): Promise<void> {
+    const bytes = Uint8Array.from(data);
+    refuseCoreMmr(addr, bytes.length, "poke");
+    this.checkPoke(addr, bytes.length);
+    for (let done = 0; done < bytes.length; done += MON_MAX_POKE) {
+      const chunk = bytes.subarray(done, done + MON_MAX_POKE);
+      const a = addr + done;
+      this.countPoke(a, chunk.length);
+      this.port.drain();
+      this.send(POKE, [...v7(a, 5), ...v7(chunk.length, 2), ...nibbles(chunk)]);
+      const p = await this.awaitReply(POKE | REPLY);
+      if (p === null) throw new SR18Error(`no poke reply for ${hex(a)} (+${chunk.length})`);
+      if (fromV7(p.slice(0, 5)) !== a) throw new SR18Error(`poke ${hex(a)}: reply echoes a different address`);
+      let sum = 0;
+      for (const b of chunk) sum += b;
+      const want = sum & 0x7f;
+      if (p[5] !== want) {
+        throw new SR18Error(
+          `poke ${hex(a)}: unit's sum 0x${(p[5] ?? 0).toString(16)} != 0x${want.toString(16)} (bytes not stored)`,
+        );
+      }
+    }
+  }
+
+  private async callNow(target: number): Promise<number> {
+    this.port.drain();
+    this.send(CALL, v7(target, 5));
+    this.pokesSinceCall = 0;
+    const p = await this.awaitReply(CALL | REPLY);
+    if (p === null) throw new SR18Error(`no call reply from ${hex(target)}`);
+    return fromV7(p.slice(0, 5));
+  }
+
+  private async selectBankNow(bank: number): Promise<void> {
+    if (!(Number.isInteger(bank) && bank >= 0 && bank < FLASH_NUM_BANKS)) {
+      throw new SR18Error(`bank is 0..${FLASH_NUM_BANKS - 1}`);
+    }
+    await this.pokeNow(FLASH_BANK_LATCH, [(bank << 8) & 0xff, (bank << 8) >> 8 & 0xff]);
+  }
+
+  private async readFlashNow(
+    flashOff: number,
+    length: number,
+    restore: boolean,
+    progress?: (done: number, total: number) => void,
+  ): Promise<Bytes> {
+    const total = FLASH_NUM_BANKS * FLASH_BANK_BYTES;
+    if (flashOff < 0 || length < 0 || flashOff + length > total) {
+      throw new SR18Error(`flash range 0x${flashOff.toString(16)}+${length} is outside 0..0x${total.toString(16)}`);
+    }
+    const out = new Uint8Array(length);
+    let got = 0;
+    let cur: number | null = null;
+    try {
+      while (got < length) {
+        const off = flashOff + got;
+        const bank = Math.floor(off / FLASH_BANK_BYTES);
+        const within = off % FLASH_BANK_BYTES;
+        if (bank !== cur) {
+          await this.selectBankNow(bank);
+          cur = bank;
+        }
+        const take = Math.min(length - got, FLASH_BANK_BYTES - within);
+        const part = await this.peekNow(FLASH_WINDOW + within, take);
+        out.set(part, got);
+        got += part.length;
+        progress?.(got, length);
+      }
+    } finally {
+      if (restore && cur !== null && cur !== 0) await this.selectBankNow(0);
+    }
+    return out;
+  }
+}

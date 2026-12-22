@@ -1,0 +1,27 @@
+{
+  "name": "sr18-librarian",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A sample librarian for the Alesis SR-18 in the browser, over WebMIDI and the V2.07 monitor firmware.",
+  "license": "MIT",
+  "author": "Jonno",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p .",
+    "vectors": "uv run vectors/gen_vectors.py"
+  },
+  "dependencies": {
+    "preact": "11.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "happy-dom": "21.0.4",
+    "typescript": "6.0.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

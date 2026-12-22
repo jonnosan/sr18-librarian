@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+.vite/
+__pycache__/
+# your own files never go in this repo: update files, dumps, backups
+*.syx
+*.tt606bak
+.jtx-remote/

@@ -1,0 +1,204 @@
+# SR-18 Librarian: the plan
+
+A sample librarian for the Alesis SR-18, as a static web page at sr18.jamtronix.com that drives the unit over
+Web MIDI. This is the design it is built to, kept as written when it was agreed (22 Dec 2026), with progress
+marked. The page's own README says what works today.
+
+## Context
+
+jtx-remote (public, Python CLI) can already drive an Alesis SR-18 running our V2.07 monitor firmware:
+- build and send V2.07 from the user's own stock 1.02 update;
+- dump the 32 MB factory sound ROM;
+- swap the user's samples into factory slots and write user memory;
+- restore the factory ROM, or recover a single sector through the boot loader.
+
+All of that needs Python, a terminal and a MIDI backend. The goal is a static web page that walks an SR-18
+owner through four jobs in the browser, over WebMIDI:
+1. check the firmware version;
+2. flash V2.07;
+3. back up the factory sound ROM;
+4. build a bank from their own samples and upload it.
+
+**Decisions (22 Dec 2026):**
+
+| ID | Decision |
+|---|---|
+| A1 | A new public repo, `jonnosan/sr18-librarian`, served by GitHub Pages at **sr18.jamtronix.com** (a CNAME) |
+| A2 | jtx-remote's SR-18 code is ported to async TypeScript, and the port must produce exactly the same bytes as the Python |
+| A3 | Full-librarian scope |
+| A4 | Factory slots are picked by best fit, and the user can override the choice |
+| A5 | A "bank" is a full user Drum Set: writing it **replaces all user memory**, after offering a backup |
+
+jtx-remote's charter ("not a librarian GUI") stays as it is; the new repo credits it.
+
+**Constraints:**
+- No Alesis bytes are shipped. V2.07 is our delta, applied to the user's own file and checked by SHA-256.
+- Dumps stay in the user's browser.
+- The footer says "Jonno" only.
+- A text mockup with real numbers comes before any code.
+
+## What gets ported
+
+The Python reference was jtx-remote `d52a635` when this was planned; parity is enforced against the commit pinned
+in `vectors/manifest.json` (M1: `438f3e3`, which has U1, U3, U7, U8 and U9).
+
+| ID | TS module | Python source |
+|---|---|---|
+| P1 | `core/wire.ts` (v7, nibbles, frame, parse) | `devices/sr18.py:93-129` |
+| P2 | `core/port.ts`: WebMIDI port (see below) | `core/midi.py` (Port interface) |
+| P3 | `core/monitor.ts`: SR18 class (version, peek, poke, call, selectBank, readFlash) | `sr18.py:136-263` |
+| P4 | `write/stub.ts`, `sector.ts`, `install.ts` (FLASHWRITE, `op`, `hash16`, `pokeImage`, `rmwSector`, `planInstall`, `install`, `factoryRom`, `dumpRom`) | `sr18_writer.py:38-321` |
+| P5 | `write/restore.ts` (restore over OP_SF_WRITE, then read back) | `sr18_writer.py:329-381` |
+| P6 | `rom/soundrom.ts`, `rom/dumpstore.ts` (OPFS, the CLI's `bank_NN.bin` / `.part` / `SHA256SUMS` layout), `rom/sums.ts` (`safetyCopy`) | `sr18_soundrom.py`, `sr18_cli.py:144-170`, `sr18_download.py:135` |
+| P7 | `loader/firmware.ts`, `loader/download.ts` | `sr18_firmware.py`, `sr18_download.py` |
+| P8 | `formats/sr18file.ts`: the restore subset (K1 packing, packets, drum-kit and setup files, `check_image`) | `formats/sr18file.py:58-290, 529-588` |
+| P9 | `formats/wav.ts` (RIFF in, WAV out with `smpl`), `formats/keymap.ts` (zone, descriptor), `plan/slots.ts`, `plan/impact.ts` | `_wav.py`, `sample_blob` `:162`, `songkit/build.py:25-53` and its pad/kit code, `songkit/slots.py:26-46`, `sr18_cli.py:93` |
+| P10 | `sim/` | see "Simulator" below |
+
+The estimate is about 2,500 lines of TypeScript plus about 500 for the simulator.
+
+**Stack:** Vite + TypeScript + Preact + vitest. Every dependency is bundled; nothing loads from a CDN. The CSP sets
+`connect-src 'none'`, and there are no analytics.
+
+**The WebMIDI port**
+- Opening and port choice:
+  - `requestMIDIAccess({sysex:true})`;
+  - the user picks the in and out ports separately.
+- Receiving:
+  - a reassembler strips real-time bytes found inside a SysEx and joins split messages;
+  - a promise mutex keeps one request outstanding;
+  - the peek echo and poke-sum checks are kept.
+- Arithmetic:
+  - `fromV7` and `hash16` use unsigned arithmetic (`Math.imul`, `>>>0`);
+  - `hash16` throws on an odd length, as Python does.
+- Pacing:
+  - timestamped `output.send(msg, ts)`, scheduled no more than about 1 s ahead;
+  - cancel stops the scheduling and calls `clear()`.
+- Transport limits:
+  - an address allow-list: the latch, the stub and its parameters `0x425D00`–`0x426010`, the staging gap `0x1F35B8`–`0x200000`, and the Setup bytes;
+  - the 6-poke rule is enforced;
+  - key 9 is refused;
+  - the UI has no raw peek or poke.
+- Long jobs take:
+  - a Wake Lock;
+  - a Web Lock (one tab drives the unit);
+  - `storage.persist()`;
+  - a `beforeunload` warning.
+- Browsers:
+  - Chrome or Edge on the desktop;
+  - Firefox is labelled untested;
+  - Safari gets a hard stop.
+
+**Parity**
+- `vectors/gen_vectors.py` runs against pinned jtx-remote and records the commit in `vectors/manifest.json`.
+- CI regenerates the vectors and fails on any diff. The vectors cover:
+  - the codec;
+  - `hash16`;
+  - frame-by-frame transcripts plus final NOR and serial-flash SHA-256s for version, `readFlash` across a bank, `dumpRom` of one bank, install with and without `was`, `factoryRom` and restore;
+  - recovery `.syx`;
+  - `restore.syx` for a built Drum Set;
+  - `applyEdits` on a synthetic image.
+
+**Simulator**
+- A wire-level fake that runs the stub ops: FakeSR18's framing plus the writer test Fake's NOR and serial-flash ops.
+- It is written in Python first, as a test helper in jtx-remote (it produces the goldens), then ported to TS.
+- In the page it is a "Demo unit" port choice, so every wizard can be tried with no hardware.
+
+## Upstream fixes in jtx-remote first
+
+These were found in the design review; each was checked in the code.
+
+Done for M1 (in jtx-remote `438f3e3`): U1, U3, U7, U8 (the simulator; the vector script lives here, in
+`vectors/gen_vectors.py`), U9. Open: U2, U4, U5, U6, U10.
+
+| ID | Fix | Where |
+|---|---|---|
+| U1 | `DumpReader` globs `bank_*.bin.part`, but `dump_rom` writes `bank_NN.part`, so a partial dump is never read | `sr18_soundrom.py:65` |
+| U2 | `build-recovery` accepts a dump with no `SHA256SUMS`, because `verify_sha256sums` returns True when the file is absent; require `_safety_copy` | `sr18_cli.py:182` |
+| U3 | `version()` folds an ERROR reply into `None`; report three states (answer, error, silence) | `sr18.py:177` |
+| U4 | Check the dump on the unit: compare the unit's `OP_HASH` with `hash16` of the received bytes for each 128 KB sector, and re-read on a mismatch (peek replies carry no checksum) | `dump_rom` |
+| U5 | Guard against a foreign dump: stop if more sectors differ than the known builds explain, and list them | `install` `:240-249` |
+| U6 | **The bank latch.** `rmw_sector` sends the stub a bank-relative offset after `select_bank` (`:133-139`), and "playing a sample re-latches the bank". A stray note could therefore erase the same offset in another bank, and bank 0's low sectors hold the boot loader. The fix: a stub that takes the **absolute** offset, sets the latch itself with IRQs masked, and refuses anything below `0x80000`. Until that has run on the unit, the web install requires `running()` false and every other MIDI source unplugged, and re-hashes before each erase | the stub's source, `rmw_sector` |
+| U7 | Split `build_v207` into `apply_edits` plus the SHA checks, so it can be tested without Alesis bytes | `sr18_firmware.py:69` |
+| U8 | Add the merged Python simulator and `gen_vectors.py` | `tests/` |
+| U9 | Correct the docstrings: the sector is 128 KB, not "64 KB" | `sr18_soundrom.py` |
+| U10 | A `bank` builder: user WAVs → slots → re-pointed host sounds (keymaps) → one user Drum Set (24 pads) → `restore.syx` | a slim, numpy-free version of `songkit/build.py`'s kit path |
+
+Every fix follows jtx-remote's own rules (tests; public commits as "Jonno <jonnosan@gmail.com>").
+
+## Milestones
+
+Each milestone ends with something to try on a unit.
+
+| ID | Milestone | Contents | Try |
+|---|---|---|---|
+| M0 | **Mockups and DNS** | Text mockups of the four wizards, the impact screen and the backup/wipe warning, with real numbers: 498 samples, 634 sounds, 102 kits, 252 sound-ROM sectors; the dump at about 6 h (about 11.5 min per bank); the flash at about 4 min; an install plan of "N sectors, about M min, these factory sounds and kits change". Create the repo and the Pages site, and the `sr18` CNAME | Approve the flows before any code is written |
+| M1 | **Core, simulator, F1 version check** | U1, U3, U7, U8 upstream. `wire`, `port`, `monitor` and the simulator, with parity vectors in CI. **F1:** see "Version check" below | Open sr18.jamtronix.com, pick ports, and get the version answer |
+| M2 | **F3 factory-ROM backup and browser** | U4. `dumpRom` into OPFS: 16 KB pieces, flushed, resumable, ETA, on-unit hash per sector, `SHA256SUMS`. Export as a folder (or tar), and import a CLI dump (sums and all 32 banks checked). Browse, audition and WAV-export samples, sounds and kits, from the dump or live | Dump one bank and compare it with the CLI dump; import the existing full dump and browse it |
+| M3 | **F2 flash V2.07, plus recovery** | The user loads their own `ld32-app-1.02.syx`: check the stock SHA, `applyEdits`, check the V2.07 SHA. Download Ready walkthrough (hold REC at power-on), paced stream, then ping retries for 60 s. Revert to stock 1.02 on the same screen. Recovery wizard: `buildSectorDownload` from a verified dump, then the stream | Flash 1.02 and then V2.07 again; build a recovery `.syx` byte-identical to the CLI's |
+| M4 | **F4 bank builder** | U5, U6, U10, and a RAM-only staging bench run first. See "Bank builder" below | Install a small test kit, power-cycle, play it; put user memory back from the backup |
+| M5 | **Extras** | `factoryRom` (report, then go; resumable). A journal that sends a unit asserting at boot straight to recovery. Recovery rehearsed in the simulator | Restore the full factory ROM from the page |
+
+**F1 version check (M1)**
+- Ping has three states: an answer such as "V2.07 monitor (2,77)", an error reply, or silence.
+- On silence, a cable self-test runs: a SysEx echo when THRU is on, with loop and duplicate-reply detection.
+- The page then shows the panel fallback: hold SYSTEM SETUP at power-on to see VERSION and SOUNDROM.
+- Optional: capture a SEND OUT MIDI dump. It doubles as the user-memory backup, and its `04` header may give the version (untested).
+
+**F4 bank builder (M4)**
+- Input: drop WAVs onto 24 pads (12 drums, 12 perc).
+- Conversion:
+  - a 16-bit WAV passes through unchanged;
+  - any other file gets an opt-in WebAudio conversion to 22050 Hz mono 16-bit, labelled "not parity-checked".
+- Slots: `fit` picks them by best fit, with a per-sample override.
+- The impact view lists every factory sound and kit that changes, plus the ETA.
+- **Gate:**
+  - the ROM copy has passed `safetyCopy`;
+  - a user-memory backup has been captured (SEND OUT MIDI → `.syx`, kept in OPFS and downloadable), or the user explicitly skips it;
+  - the user types a confirmation that all user patterns, songs and Drum Sets will be erased.
+- Writing:
+  1. `install`: sound-ROM sectors, TOC last, journalled in OPFS;
+  2. `restore` of the built `restore.syx` holding the new Drum Set;
+  3. "power-cycle now" (the sample cache and user memory both need it; there is no remote reload yet).
+- "Restore my backup" writes the captured `.syx` back through the same restore path.
+
+## Labels on the page until verified
+
+- **Untested on a unit:**
+  - staging at `0x1F4000`;
+  - the absolute-offset stub;
+  - stereo samples, or rates other than 22050 Hz;
+  - Firefox and Android;
+  - whether the SEND OUT MIDI `.syx` restores cleanly through the monitor path.
+- **Refused:** writing to an XR20.
+- **Alesis content, your own use only:** the dump and the stock file.
+
+## Facts to verify on the unit, in milestone order
+
+| ID | Fact | Milestone |
+|---|---|---|
+| V1 | Ping through Chrome WebMIDI on the Mac via the 4i4o (not CH345 cables) | M1 |
+| V2 | Replies arrive whole, or the reassembler copes | M1 |
+| V3 | The THRU self-test | M1 |
+| V4 | OP_HASH matches the received bytes | M2 |
+| V5 | About 1.5 KB/s holds over hours in a visible tab | M2 |
+| V6 | A V2.07 flash and a revert to 1.02 with browser pacing | M3 |
+| V7 | A recovery `.syx` rewrites an intact sector with identical bytes | M3 |
+| V8 | RAM staging bench | M4 |
+| V9 | The absolute-offset stub | M4 |
+| V10 | A browser-written slot plays after a power-cycle | M4 |
+| V11 | A SEND OUT MIDI `.syx` restores through `restore` | M4 |
+| V12 | A full `factoryRom` from the page | M5 |
+
+Each on-unit check is run with a restore image in hand: firmware and ROM writes are never tried without one.
+
+## Verification
+
+1. `npm test` (vitest) passes. The parity vectors regenerated from pinned jtx-remote show no diff in CI, and the jtx-remote tests pass for U1–U10.
+2. Every wizard runs end to end against the **Demo unit** simulator in Chrome. Drive it with the claude-in-chrome tools, including resume after a reload mid-dump and mid-install, and the refusal paths (no dump, wrong stock SHA, ping with no reply, a duplicate reply).
+3. Byte-equality checks against the CLI:
+   - a recovery `.syx`;
+   - a V2.07 `.syx` built from a stock 1.02 file;
+   - a `restore.syx`;
+   - a one-bank dump's SHA-256.
+4. The on-unit rows V1–V12, each run as its own session at the unit, in milestone order.

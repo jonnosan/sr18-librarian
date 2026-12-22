@@ -1,0 +1,965 @@
+[
+ {
+  "about": "a V2.07 unit answers ping: version and signature",
+  "after": {
+   "bank": 0,
+   "clock": 0.01152,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "ping_ok",
+  "sim": {},
+  "steps": [
+   {
+    "args": [],
+    "op": "ping_state",
+    "result": [
+     "ok",
+     [
+      1,
+      77
+     ]
+    ]
+   },
+   {
+    "args": [],
+    "op": "version",
+    "result": [
+     1,
+     77
+    ]
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0840014df7"
+   ],
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0840014df7"
+   ]
+  ]
+ },
+ {
+  "about": "a stock 1.02 unit ignores the monitor command: silence",
+  "after": {
+   "bank": 0,
+   "clock": null,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "ping_silent_stock",
+  "sim": {
+   "os": "1.02"
+  },
+  "steps": [
+   {
+    "args": [
+     0.05
+    ],
+    "op": "ping_state",
+    "result": [
+     "silent",
+     null
+    ]
+   },
+   {
+    "args": [
+     0.05
+    ],
+    "op": "version",
+    "result": null
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "in",
+    "f000000e2d0800f7"
+   ]
+  ]
+ },
+ {
+  "about": "an ERROR reply naming the ping op",
+  "after": {
+   "bank": 0,
+   "clock": 0.00544,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "ping_error",
+  "sim": {
+   "refuse": {
+    "0": [
+     0
+    ]
+   }
+  },
+  "steps": [
+   {
+    "args": [],
+    "op": "ping_state",
+    "result": [
+     "error",
+     0
+    ]
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d087f00f7"
+   ]
+  ]
+ },
+ {
+  "about": "an ERROR reply naming no op",
+  "after": {
+   "bank": 0,
+   "clock": 0.00512,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "ping_error_bare",
+  "sim": {
+   "refuse": {
+    "0": []
+   }
+  },
+  "steps": [
+   {
+    "args": [],
+    "op": "ping_state",
+    "result": [
+     "error",
+     null
+    ]
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d087ff7"
+   ]
+  ]
+ },
+ {
+  "about": "a ping reply too short to read counts as an error",
+  "after": {
+   "bank": 0,
+   "clock": 0.00544,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "ping_short_reply",
+  "sim": {
+   "ping_payload": [
+    1
+   ]
+  },
+  "steps": [
+   {
+    "args": [],
+    "op": "ping_state",
+    "result": [
+     "error",
+     null
+    ]
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d084001f7"
+   ]
+  ]
+ },
+ {
+  "about": "MIDI THRU on: our own ping comes back first, then the answer",
+  "after": {
+   "bank": 0,
+   "clock": 0.01664,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "ping_thru",
+  "sim": {
+   "thru": true
+  },
+  "steps": [
+   {
+    "args": [],
+    "op": "ping_state",
+    "result": [
+     "ok",
+     [
+      1,
+      77
+     ]
+    ]
+   },
+   {
+    "args": [],
+    "op": "ping_state",
+    "result": [
+     "ok",
+     [
+      1,
+      77
+     ]
+    ]
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0840014df7"
+   ],
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0840014df7"
+   ]
+  ]
+ },
+ {
+  "about": "a stock unit with THRU on: only our own message comes back",
+  "after": {
+   "bank": 0,
+   "clock": null,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "ping_stock_thru",
+  "sim": {
+   "os": "1.02",
+   "thru": true
+  },
+  "steps": [
+   {
+    "args": [
+     0.05
+    ],
+    "op": "ping_state",
+    "result": [
+     "silent",
+     null
+    ]
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0800f7"
+   ]
+  ]
+ },
+ {
+  "about": "every reply arrives twice: the next request drains the copy",
+  "after": {
+   "bank": 0,
+   "clock": 0.04288,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "ping_duplicate",
+  "sim": {
+   "duplicate": true
+  },
+  "steps": [
+   {
+    "args": [],
+    "op": "ping_state",
+    "result": [
+     "ok",
+     [
+      1,
+      77
+     ]
+    ]
+   },
+   {
+    "args": [],
+    "op": "ping_state",
+    "result": [
+     "ok",
+     [
+      1,
+      77
+     ]
+    ]
+   },
+   {
+    "args": [
+     4385584,
+     24
+    ],
+    "op": "peek",
+    "result": "526f636b2031202020202020202020202020202020202020"
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0840014df7"
+   ],
+   [
+    "out",
+    "f000000e2d0840014df7"
+   ],
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0840014df7"
+   ],
+   [
+    "out",
+    "f000000e2d0840014df7"
+   ],
+   [
+    "in",
+    "f000000e2d080130560b02001800f7"
+   ],
+   [
+    "out",
+    "f000000e2d084130560b020018000502060f0603060b02000301020002000200020002000200020002000200020002000200020002000200020002000200f7"
+   ],
+   [
+    "out",
+    "f000000e2d084130560b020018000502060f0603060b02000301020002000200020002000200020002000200020002000200020002000200020002000200f7"
+   ]
+  ]
+ },
+ {
+  "about": "peeks of the screen, a channel byte, and 100 bytes in 48-byte chunks",
+  "after": {
+   "bank": 0,
+   "clock": 0.1504,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "peek_ram",
+  "sim": {},
+  "steps": [
+   {
+    "args": [
+     4385584,
+     24
+    ],
+    "op": "peek",
+    "result": "526f636b2031202020202020202020202020202020202020"
+   },
+   {
+    "args": [
+     4386468,
+     1
+    ],
+    "op": "peek",
+    "result": "0a"
+   },
+   {
+    "args": [
+     4386500,
+     1
+    ],
+    "op": "peek",
+    "result": "01"
+   },
+   {
+    "args": [
+     4385760,
+     4
+    ],
+    "op": "peek",
+    "result": "00004300"
+   },
+   {
+    "args": [
+     2048000,
+     100
+    ],
+    "op": "peek",
+    "result": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d080130560b02001800f7"
+   ],
+   [
+    "out",
+    "f000000e2d084130560b020018000502060f0603060b02000301020002000200020002000200020002000200020002000200020002000200020002000200f7"
+   ],
+   [
+    "in",
+    "f000000e2d0801245d0b02000100f7"
+   ],
+   [
+    "out",
+    "f000000e2d0841245d0b02000100000af7"
+   ],
+   [
+    "in",
+    "f000000e2d0801445d0b02000100f7"
+   ],
+   [
+    "out",
+    "f000000e2d0841445d0b020001000001f7"
+   ],
+   [
+    "in",
+    "f000000e2d080160570b02000400f7"
+   ],
+   [
+    "out",
+    "f000000e2d084160570b020004000000000004030000f7"
+   ],
+   [
+    "in",
+    "f000000e2d080100007d00003000f7"
+   ],
+   [
+    "out",
+    "f000000e2d084100007d00003000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f7"
+   ],
+   [
+    "in",
+    "f000000e2d080130007d00003000f7"
+   ],
+   [
+    "out",
+    "f000000e2d084130007d00003000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f7"
+   ],
+   [
+    "in",
+    "f000000e2d080160007d00000400f7"
+   ],
+   [
+    "out",
+    "f000000e2d084160007d000004000000000000000000f7"
+   ]
+  ]
+ },
+ {
+  "about": "a 100-byte poke in three chunks, read back",
+  "after": {
+   "bank": 0,
+   "clock": 0.18464,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "poke_then_peek",
+  "sim": {},
+  "steps": [
+   {
+    "args": [
+     2048000,
+     "0b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e83a8cdf2173c6186abd0f51a3f6489aed3f81d42678cb1d6fb20456a8fb4d9fe23486d92b7dc01264b7095badf04294e7398bde2072c51769bc0e50a2f54799ec3e80d32577ca1c6eb10355a"
+    ],
+    "op": "poke",
+    "result": null
+   },
+   {
+    "args": [
+     2048000,
+     100
+    ],
+    "op": "peek",
+    "result": "0b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e83a8cdf2173c6186abd0f51a3f6489aed3f81d42678cb1d6fb20456a8fb4d9fe23486d92b7dc01264b7095badf04294e7398bde2072c51769bc0e50a2f54799ec3e80d32577ca1c6eb10355a"
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d080200007d00003000000b03000505070a090f0c040e09000e03030508070d0a020c070e0c01010306050b08000a050c0a0e0f01040309050e08030a080c0d0f020107030c060108060a0b0d000f05010a030f060408090a0e0d030f08010d04020607080c0b010d06f7"
+   ],
+   [
+    "out",
+    "f000000e2d084200007d000018f7"
+   ],
+   [
+    "in",
+    "f000000e2d080230007d000030000f0b02000405060a080f0b040d090f0e02030408060d09020b070d0c00010206040b070009050b0a0d0f00040209040e070309080b0d0e020007020c05010706090b0c000e05000a020f05040709090e0c030e08000d03020507070c0a010c06f7"
+   ],
+   [
+    "out",
+    "f000000e2d084230007d000018f7"
+   ],
+   [
+    "in",
+    "f000000e2d080260007d000004000e0b01000305050af7"
+   ],
+   [
+    "out",
+    "f000000e2d084260007d00000af7"
+   ],
+   [
+    "in",
+    "f000000e2d080100007d00003000f7"
+   ],
+   [
+    "out",
+    "f000000e2d084100007d00003000000b03000505070a090f0c040e09000e03030508070d0a020c070e0c01010306050b08000a050c0a0e0f01040309050e08030a080c0d0f020107030c060108060a0b0d000f05010a030f060408090a0e0d030f08010d04020607080c0b010d06f7"
+   ],
+   [
+    "in",
+    "f000000e2d080130007d00003000f7"
+   ],
+   [
+    "out",
+    "f000000e2d084130007d000030000f0b02000405060a080f0b040d090f0e02030408060d09020b070d0c00010206040b070009050b0a0d0f00040209040e070309080b0d0e020007020c05010706090b0c000e05000a020f05040709090e0c030e08000d03020507070c0a010c06f7"
+   ],
+   [
+    "in",
+    "f000000e2d080160007d00000400f7"
+   ],
+   [
+    "out",
+    "f000000e2d084160007d000004000e0b01000305050af7"
+   ]
+  ]
+ },
+ {
+  "about": "call returns d0, unsigned, all 32 bits",
+  "after": {
+   "bank": 0,
+   "clock": 0.03328,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "call",
+  "sim": {
+   "calls": {
+    "74565": 4275878552,
+    "74566": 127
+   }
+  },
+  "steps": [
+   {
+    "args": [
+     74565
+    ],
+    "op": "call",
+    "result": 4275878552
+   },
+   {
+    "args": [
+     74566
+    ],
+    "op": "call",
+    "result": 127
+   },
+   {
+    "args": [
+     63098
+    ],
+    "op": "call",
+    "result": 0
+   },
+   {
+    "args": [
+     74567
+    ],
+    "op": "call",
+    "result": 0
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d08034546040000f7"
+   ],
+   [
+    "out",
+    "f000000e2d0843187572760ff7"
+   ],
+   [
+    "in",
+    "f000000e2d08034646040000f7"
+   ],
+   [
+    "out",
+    "f000000e2d08437f00000000f7"
+   ],
+   [
+    "in",
+    "f000000e2d08037a6c030000f7"
+   ],
+   [
+    "out",
+    "f000000e2d08430000000000f7"
+   ],
+   [
+    "in",
+    "f000000e2d08034746040000f7"
+   ],
+   [
+    "out",
+    "f000000e2d08430000000000f7"
+   ]
+  ]
+ },
+ {
+  "about": "the NOR bank latch",
+  "after": {
+   "bank": 31,
+   "clock": 0.02112,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "select_bank",
+  "sim": {},
+  "steps": [
+   {
+    "args": [
+     5
+    ],
+    "op": "select_bank",
+    "result": null
+   },
+   {
+    "args": [
+     31
+    ],
+    "op": "select_bank",
+    "result": null
+   },
+   {
+    "args": [
+     32
+    ],
+    "error": "SR18Error",
+    "op": "select_bank"
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d08020000400002020000000005f7"
+   ],
+   [
+    "out",
+    "f000000e2d0842000040000205f7"
+   ],
+   [
+    "in",
+    "f000000e2d0802000040000202000000010ff7"
+   ],
+   [
+    "out",
+    "f000000e2d084200004000021ff7"
+   ]
+  ]
+ },
+ {
+  "about": "read_flash across the bank 0 / bank 1 boundary, bank 0 restored",
+  "after": {
+   "bank": 0,
+   "clock": 0.16672,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "read_flash_bank_boundary",
+  "sim": {
+   "nor": [
+    [
+     1048320,
+     {
+      "add": 3,
+      "mul": 7,
+      "n": 512
+     }
+    ]
+   ]
+  },
+  "steps": [
+   {
+    "args": [
+     1048512,
+     128
+    ],
+    "op": "read_flash",
+    "result": "434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bc"
+   },
+   {
+    "args": [
+     537919424,
+     8
+    ],
+    "op": "peek",
+    "result": "434a51585f666d74"
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d08020000400002020000000000f7"
+   ],
+   [
+    "out",
+    "f000000e2d0842000040000200f7"
+   ],
+   [
+    "in",
+    "f000000e2d0801407f3f00023000f7"
+   ],
+   [
+    "out",
+    "f000000e2d0841407f3f000230000403040a05010508050f0606060d0704070b0802080909000907090e0a050a0c0b030b0a0c010c080c0f0d060d0d0e040e0b0f020f0900000007000e0105010c0203020a03010308030f0406040d0504050b0602060907000707070e0805080cf7"
+   ],
+   [
+    "in",
+    "f000000e2d0801707f3f00021000f7"
+   ],
+   [
+    "out",
+    "f000000e2d0841707f3f000210000903090a0a010a080a0f0b060b0d0c040c0b0d020d090e000e070e0e0f050f0cf7"
+   ],
+   [
+    "in",
+    "f000000e2d08020000400002020000000001f7"
+   ],
+   [
+    "out",
+    "f000000e2d0842000040000201f7"
+   ],
+   [
+    "in",
+    "f000000e2d080100000000023000f7"
+   ],
+   [
+    "out",
+    "f000000e2d0841000000000230000003000a01010108010f0206020d0304030b0402040905000507050e0605060c0703070a08010808080f0906090d0a040a0b0b020b090c000c070c0e0d050d0c0e030e0a0f010f080f0f0006000d0104010b0202020903000307030e0405040cf7"
+   ],
+   [
+    "in",
+    "f000000e2d080130000000021000f7"
+   ],
+   [
+    "out",
+    "f000000e2d0841300000000210000503050a06010608060f0706070d0804080b090209090a000a070a0e0b050b0cf7"
+   ],
+   [
+    "in",
+    "f000000e2d08020000400002020000000000f7"
+   ],
+   [
+    "out",
+    "f000000e2d0842000040000200f7"
+   ],
+   [
+    "in",
+    "f000000e2d0801407f3f00020800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0841407f3f000208000403040a05010508050f0606060d0704f7"
+   ]
+  ]
+ },
+ {
+  "about": "read_flash inside bank 1 only",
+  "after": {
+   "bank": 0,
+   "clock": 0.08128,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "read_flash_upper_bank",
+  "sim": {
+   "nor": [
+    [
+     1048320,
+     {
+      "add": 3,
+      "mul": 7,
+      "n": 512
+     }
+    ]
+   ]
+  },
+  "steps": [
+   {
+    "args": [
+     1048576,
+     64
+    ],
+    "op": "read_flash",
+    "result": "030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bc"
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d08020000400002020000000001f7"
+   ],
+   [
+    "out",
+    "f000000e2d0842000040000201f7"
+   ],
+   [
+    "in",
+    "f000000e2d080100000000023000f7"
+   ],
+   [
+    "out",
+    "f000000e2d0841000000000230000003000a01010108010f0206020d0304030b0402040905000507050e0605060c0703070a08010808080f0906090d0a040a0b0b020b090c000c070c0e0d050d0c0e030e0a0f010f080f0f0006000d0104010b0202020903000307030e0405040cf7"
+   ],
+   [
+    "in",
+    "f000000e2d080130000000021000f7"
+   ],
+   [
+    "out",
+    "f000000e2d0841300000000210000503050a06010608060f0706070d0804080b090209090a000a070a0e0b050b0cf7"
+   ],
+   [
+    "in",
+    "f000000e2d08020000400002020000000000f7"
+   ],
+   [
+    "out",
+    "f000000e2d0842000040000200f7"
+   ]
+  ]
+ },
+ {
+  "about": "the host refuses core-MMR peeks and pokes before sending",
+  "after": {
+   "bank": 0,
+   "clock": 0.00576,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "core_mmr_refused",
+  "sim": {},
+  "steps": [
+   {
+    "args": [
+     4292878340,
+     4
+    ],
+    "error": "SR18Error",
+    "op": "peek"
+   },
+   {
+    "args": [
+     4292870142,
+     4
+    ],
+    "error": "SR18Error",
+    "op": "peek"
+   },
+   {
+    "args": [],
+    "op": "ping_state",
+    "result": [
+     "ok",
+     [
+      1,
+      77
+     ]
+    ]
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0840014df7"
+   ]
+  ]
+ },
+ {
+  "about": "an ERROR reply to a peek",
+  "after": {
+   "bank": 0,
+   "clock": 0.00768,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "peek_refused",
+  "sim": {
+   "refuse": {
+    "1": [
+     1
+    ]
+   }
+  },
+  "steps": [
+   {
+    "args": [
+     4385584,
+     4
+    ],
+    "error": "MonitorRefused",
+    "op": "peek",
+    "refused_op": 1
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d080130560b02000400f7"
+   ],
+   [
+    "out",
+    "f000000e2d087f01f7"
+   ]
+  ]
+ }
+]

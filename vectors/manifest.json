@@ -1,0 +1,30 @@
+{
+ "constants": {
+  "BUF": 2048000,
+  "CUR_PLAYER": 4386436,
+  "FILESYS_PTR": 4385760,
+  "FLASHWRITE_len": 656,
+  "FLASHWRITE_sha256": "4da91e46706c7ea7313abaf66a0b13e205c8d2328168d7a05f19779e2f0e60a4",
+  "FW_CODE": 4349184,
+  "FW_PARAMS": 4349952,
+  "MON_SIG": 77,
+  "MON_VER": 1,
+  "RUN": 6,
+  "RUNNING": 4386388,
+  "SCREEN": 4385584,
+  "SETUP_BASE": 4386448,
+  "SONG_MGR": 4386604
+ },
+ "files": {
+  "codec.json": "c56e8c0cd726e115b26f8ef8982521e304bc158cdcd9a737b136e6f1f5bdc670",
+  "hash16.json": "2e5e657cbda7ed674ba785999d940dd9f4ecfa40de095ed3a4f80cf4627c6c2a",
+  "monitor.json": "c3faf176cb6145e048b123d0f639a2a704b1c02c0c347a36b911a424e53a4b00",
+  "sim_raw.json": "951e84eeb5471cd2c2a5e134d4659cf9b713dec40ce86698b6e70359e5c4d43b",
+  "sr18file.json": "c3b2746b2e42b89044e6a6aa43b771665f12f8491e6661798b8febe35c10f201"
+ },
+ "generator": 1,
+ "jtx_remote": {
+  "commit": "438f3e30994b1ff16ee12084f52973bb2d121643",
+  "repo": "https://github.com/jonnosan/jtx-remote"
+ }
+}

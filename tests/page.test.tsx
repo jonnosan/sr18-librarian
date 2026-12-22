@@ -1,0 +1,93 @@
+// @vitest-environment happy-dom
+/**
+ * The F1 page against the Demo units: no Web MIDI in this test browser, so the page shows the stop message and
+ * the Demo units still work. Real time passes (the Demo unit waits in real time), so the silent cases take ~1.5 s.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { render } from "preact";
+import { App } from "../src/ui/App";
+
+let root: HTMLElement;
+
+function mount() {
+  root = document.createElement("div");
+  document.body.append(root);
+  render(<App />, root);
+}
+
+afterEach(() => {
+  render(null, root);
+  root.remove();
+});
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+async function until(cond: () => boolean, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`timed out; page says: ${root.textContent}`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+async function choose(id: string) {
+  const sel = root.querySelector("select") as HTMLSelectElement;
+  sel.value = id;
+  sel.dispatchEvent(new Event("change", { bubbles: true }));
+  await until(() => root.textContent!.includes("not checked")); // the effect has connected the Demo unit
+}
+
+function button(text: string): HTMLButtonElement {
+  const b = [...root.querySelectorAll("button")].find((x) => x.textContent?.includes(text));
+  if (!b) throw new Error(`no button "${text}" in: ${root.textContent}`);
+  return b as HTMLButtonElement;
+}
+
+describe("F1 page with the Demo units", () => {
+  it("without Web MIDI shows the stop message and starts on a Demo unit", async () => {
+    mount();
+    await tick();
+    expect(root.textContent).toContain("can't talk MIDI");
+    expect((root.querySelector("select") as HTMLSelectElement).value).toBe("demo-v207");
+    expect(root.textContent).toContain("2 Firmware");
+    expect(root.textContent).toContain("built on jtx-remote");
+  });
+
+  it("V2.07: the unit answers", async () => {
+    mount();
+    await choose("demo-v207");
+    button("Check unit").click();
+    await until(() => root.textContent!.includes("answers on"));
+    expect(root.textContent).toContain("V2.07 (monitor 1,77)");
+  });
+
+  it("stock with THRU on: silence after 3 tries, then the cable test sees one echo", async () => {
+    mount();
+    await choose("demo-stock-thru");
+    button("Check unit").click();
+    await until(() => root.textContent!.includes("came back"), 6000);
+    expect(root.textContent).toContain("tried 3 times");
+    expect(root.textContent).toContain("came back 1 time ✓");
+    expect(root.textContent).toContain("hold SYSTEM SETUP");
+  });
+
+  it("error reply", async () => {
+    mount();
+    await choose("demo-error");
+    button("Check unit").click();
+    await until(() => root.textContent!.includes("with an error"));
+    expect(root.textContent).toContain("refused op 0");
+  });
+
+  it("captures a user-memory dump from the demo unit", async () => {
+    mount();
+    await choose("demo-v207");
+    button("Capture a user-memory backup").click();
+    await tick();
+    button("Demo: send a dump").click();
+    await until(() => root.textContent!.includes("Captured"));
+    expect(root.textContent).toContain("3 packets, count matches");
+    expect(root.textContent).toContain("V1.02, V1.06d");
+    button("Download .syx");
+  });
+});
