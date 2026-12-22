@@ -41,7 +41,7 @@ jtx-remote's charter ("not a librarian GUI") stays as it is; the new repo credit
 
 The Python reference was jtx-remote `d52a635` when this was planned; parity is enforced against the commit pinned
 in `vectors/manifest.json` (M1: `e07d0e9`, which has U1, U3, U7, U8 and U9; M2: `6d7e924`, which adds U4; M3: `4b45611`,
-which adds U2).
+which adds U2; M4: `9050034`, which adds U5, U6 and U10).
 
 | ID | TS module | Python source |
 |---|---|---|
@@ -111,10 +111,17 @@ The estimate is about 2,500 lines of TypeScript plus about 500 for the simulator
 These were found in the design review; each was checked in the code.
 
 Done for M1 (in jtx-remote `438f3e3`, pinned at `e07d0e9`): U1, U3, U7, U8 (the simulator; the vector script lives here, in
-`vectors/gen_vectors.py`), U9. Done for M2 (jtx-remote `6d7e924`): U4. Done for M3 (jtx-remote `4b45611`): U2. Open: U5, U6, U10.
+`vectors/gen_vectors.py`), U9. Done for M2 (jtx-remote `6d7e924`): U4. Done for M3 (jtx-remote `4b45611`): U2. Done for M4 (jtx-remote `9050034`): U5, U6 (the absolute-offset stub,
+untested on a unit; the old stub stays the default until V9 has run), U10.
 
 M2 is built (22 Dec 2026): `dumpRom` with the on-unit check per sector, the OPFS store, import, export and the
 Library, all tried against the Demo unit; V4 and V5 are still to be run on a unit.
+
+M4's write engine is built (22 Dec 2026), without its pages: the bank builder, install (both stubs, the foreign-dump
+guard, a write-ahead journal), factoryRom and restore, ported with parity vectors for every frame and output file, and
+run end to end against the Demo unit (plan, install, restore, power-cycle, the new samples in the host sounds and the
+Drum Set in user memory). On a real dump the page's builder gives the CLI's files byte for byte. The pages, the RAM
+staging bench and V8-V11 are still to come.
 
 M3 is built (22 Dec 2026): step 2 (V2.07 from the user's stock file, Download Ready, the paced stream, the 60 s ping,
 and back to stock) and Recovery (one sector from the backup in the browser), both tried against the Demo unit, whose

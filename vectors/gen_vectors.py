@@ -8,7 +8,9 @@ The TypeScript in src/ must produce exactly the bytes jtx-remote does. This scri
 checkout (env JTX_REMOTE, default ../jtx-remote next to this repo), runs the codec, `hash16`, and the real `SR18`
 driver against the real wire-level simulator (`jtxremote.devices.sr18_sim`), the boot loader's update and recovery
 formats with their pacing (on a SYNTHETIC update file and a synthetic dump: no Alesis bytes, only jtx-remote's own
-EDITS and the SHA-256s of the stock bytes they replace), and writes what came back as JSON into vectors/. vectors/manifest.json records the jtx-remote commit the vectors came from; CI checks that commit out,
+EDITS and the SHA-256s of the stock bytes they replace), the writer with both RAM stubs, install, factory_rom,
+restore and the bank builder (on a SYNTHETIC sound ROM and synthetic WAVs made by rule), and writes what came back as
+JSON into vectors/. vectors/manifest.json records the jtx-remote commit the vectors came from; CI checks that commit out,
 runs this again and fails on any difference.
 
     uv run vectors/gen_vectors.py                  # or: npm run vectors
@@ -31,10 +33,11 @@ import subprocess
 import sys
 import tempfile
 import time
+import wave
 
 HERE = pathlib.Path(__file__).resolve().parent
 JTX = pathlib.Path(os.environ.get("JTX_REMOTE") or (HERE.parent.parent / "jtx-remote")).resolve()
-GENERATOR = 3                     # bump when the vector format changes
+GENERATOR = 4                     # bump when the vector format changes
 
 
 def _git(*args) -> str:
@@ -507,6 +510,8 @@ def build_rom(spec) -> bytes:
         km = bytearray(W.DESC)
         for z, sid in enumerate(snd["zones"]):
             km[z * 18:z * 18 + 8] = name8(sid)
+        if snd.get("pitched"):
+            km[290] = 1                                   # the fixed-pitch byte: not fixed
         put(at, km)
         ents.append((snd["name"], at, W.DESC))
     table(R.MULTISAMPLES, t["sounds"], ents)
@@ -1066,6 +1071,661 @@ def loader_sim() -> dict:
     return {"update": update, "recovery": recovery, "hangs": hangs}
 
 
+# ---- M4: the writer (both stubs), install, restore, the bank builder ---------------------------------------------
+# Everything here runs on a SYNTHETIC sound ROM (`BANK_ROM`, built by `build_rom`) and synthetic WAVs made by rule
+# (`riff`): no Alesis bytes. The jtx-remote functions run against the wire-level simulator, with two test hooks the
+# TS sim has too (`WriteSim`).
+from jtxremote.devices import sr18_bank as K     # noqa: E402
+from jtxremote.songkit import build as B         # noqa: E402
+from jtxremote.songkit import slots as SL        # noqa: E402
+
+BANK_ROM = {
+    "name": "bank", "about": "the bank builder's ROM: 9 samples over three sound sectors (one across a sector edge), "
+                             "10 sounds (two pitched), three drum kits and a bass program",
+    "size": 0x100000, "tables": TABLES, "patterns": 0, "songs": 0,
+    "samples": [
+        {"id": "a0000001", "at": 0xA0000, "frames": 300, "rate": 22050, "channels": 1, "loop": None,
+         "pcm": {"n": 600, "mul": 3, "add": 0}},
+        {"id": "a0000002", "at": 0xA1000, "frames": 1000, "rate": 22050, "channels": 1, "loop": None,
+         "pcm": {"n": 2000, "mul": 5, "add": 1}},
+        {"id": "a0000003", "at": 0xA2000, "frames": 2500, "rate": 22050, "channels": 1, "loop": None,
+         "pcm": {"n": 5000, "mul": 7, "add": 2}},
+        {"id": "a0000004", "at": 0xA4000, "frames": 150, "rate": 22050, "channels": 1, "loop": None,
+         "pcm": {"n": 300, "mul": 11, "add": 3}},
+        {"id": "b0000009", "at": 0xBF000, "frames": 4000, "rate": 22050, "channels": 1, "loop": 100,
+         "pcm": {"n": 8000, "mul": 13, "add": 4}},
+        {"id": "c0000005", "at": 0xC4000, "frames": 4500, "rate": 22050, "channels": 1, "loop": None,
+         "pcm": {"n": 9000, "mul": 17, "add": 5}},
+        {"id": "c0000006", "at": 0xC8000, "frames": 600, "rate": 22050, "channels": 1, "loop": None,
+         "pcm": {"n": 1200, "mul": 19, "add": 6}},
+        {"id": "e0000007", "at": 0xE0000, "frames": 2000, "rate": 22050, "channels": 1, "loop": None,
+         "pcm": {"n": 4000, "mul": 23, "add": 7}},
+        {"id": "e0000008", "at": 0xE2000, "frames": 50, "rate": 22050, "channels": 1, "loop": None,
+         "pcm": {"n": 100, "mul": 29, "add": 8}}],
+    "sounds": [{"name": "Kik1", "zones": ["a0000001"]}, {"name": "Snr1", "zones": ["a0000002", "a0000003"]},
+               {"name": "Hat1", "zones": ["a0000004"]}, {"name": "Tom1", "zones": ["c0000005"]},
+               {"name": "Pitch1", "zones": ["c0000006"], "pitched": True}, {"name": "Perc1", "zones": ["e0000007"]},
+               {"name": "Bass1", "zones": ["e0000008"], "pitched": True}, {"name": "Spare1", "zones": ["e0000007"]},
+               {"name": "Ride1", "zones": ["b0000009"]}, {"name": "Crash1", "zones": ["b0000009", "a0000004"]}],
+    "programs": {"aux": [], "bass": [{"name": "BassA", "npads": 1, "pads": ["Bass1"]}],
+                 "drum": [{"name": "KitA", "npads": 3, "pads": ["Kik1", "Snr1", "Hat1"]},
+                          {"name": "KitB", "npads": 5, "pads": ["Tom1", "Perc1", "Pitch1", "Kik1", "Ride1"]},
+                          {"name": "KitC", "npads": 2, "pads": ["Crash1", "Ride1"]}]},
+}
+BANK_NOR_END = 0x100000            # install / factory_rom scan the sound ROM up to here (the ROM's size)
+
+
+def riff(rate=22050, channels=1, bits=16, data=b"", tag=1, before=(), between=(), after=(), data_size=None,
+         block_align=None) -> bytes:
+    """A WAV by hand: RIFF, optional chunks before fmt / between fmt and data / after data (each (id, bytes), padded
+    to even), fmt (16 bytes), data (`data_size` may claim more than is there)."""
+    def chunk(cid, body, size=None):
+        return cid + struct.pack("<I", len(body) if size is None else size) + body + (b"\0" if len(body) % 2 else b"")
+    width = (bits + 7) // 8 * channels if block_align is None else block_align
+    fmt = struct.pack("<HHIIHH", tag, channels, rate, rate * width, width, bits)
+    body = b"WAVE" + b"".join(chunk(c, b) for c, b in before) + chunk(b"fmt ", fmt)
+    body += b"".join(chunk(c, b) for c, b in between) + chunk(b"data", data, data_size)
+    body += b"".join(chunk(c, b) for c, b in after)
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
+def pcm(frames, channels=1, seed=0) -> bytes:
+    return bytes((i * 7 + frames + seed) & 0xFF for i in range(2 * channels * frames))
+
+
+WAV_SETS = {
+    "A": {"a_clap.wav": {"frames": 900}, "b_hat.wav": {"frames": 100},
+          "c_vox.wav": {"frames": 2000, "rate": 44100, "channels": 2}},
+    "tiny": {f"{i}.wav": {"frames": 50, "seed": i} for i in range(4)},
+    "C": {"k.wav": {"frames": 400, "seed": 9}, "s.wav": {"frames": 700, "seed": 3}},
+    "names": {"B.wav": {"frames": 20}, "a.wav": {"frames": 30}, "c.WAV": {"frames": 40}, "notes.txt": {"raw": "6869"}},
+    "big": {"huge.wav": {"frames": 20000}},
+    "many": {f"w{i:02d}.wav": {"frames": 10 + i} for i in range(25)},
+    "pads_tsv": {"x.wav": {"frames": 60}, "y.wav": {"frames": 80, "seed": 1},
+                 "pads.tsv": {"text": "pad\tfile\n13\ty.wav\n24\tx.wav\n"}},
+}
+
+
+def wav_file(spec) -> bytes:
+    if "raw" in spec:
+        return bytes.fromhex(spec["raw"])
+    if "text" in spec:
+        return spec["text"].encode()
+    ch = spec.get("channels", 1)
+    return riff(spec.get("rate", 22050), ch, 16, pcm(spec["frames"], ch, spec.get("seed", 0)))
+
+
+def _write_set(d: pathlib.Path, name: str) -> dict:
+    d.mkdir(parents=True, exist_ok=True)
+    out = {}
+    for fn, spec in WAV_SETS[name].items():
+        b = wav_file(spec)
+        (d / fn).write_bytes(b)
+        out[fn] = hx(b)
+    return out
+
+
+BANK_CASES = [
+    {"name": "three", "set": "A", "kw": {"kit": 5, "name": "mykit"}},
+    {"name": "keep_least_used", "set": "tiny", "kw": {"keep_sounds": ["Snr1"]}},
+    {"name": "override_span", "set": "A", "kw": {"kit": 7, "name": "PUTJ", "override": {"3": "b0000009"}}},
+    {"name": "minimal", "set": "A", "kw": {"kit": 99, "name": "x", "pattern": False}},
+    {"name": "second_song", "set": "C", "kw": {"kit": 1, "name": "SONG2"}},
+    {"name": "names_sorted", "set": "names", "kw": {}},
+    {"name": "pads_tsv", "set": "pads_tsv", "kw": {"kit": 42, "name": "perc"}},
+    {"name": "override_too_small", "set": "A", "kw": {"override": {"3": "a0000004"}}},
+    {"name": "override_not_free", "set": "A", "kw": {"override": {"1": "a0000001"}}},
+    {"name": "override_taken_twice", "set": "A", "kw": {"override": {"1": "e0000007", "2": "e0000007"}}},
+    {"name": "override_no_wav", "set": "A", "kw": {"override": {"9": "e0000007"}}},
+    {"name": "override_unknown", "set": "A", "kw": {"override": {"1": "zzzz0000"}}},
+    {"name": "too_big", "set": "big", "kw": {}},
+    {"name": "too_many", "set": "many", "kw": {}},
+    {"name": "kit_100", "set": "A", "kw": {"kit": 100}},
+    {"name": "name_empty", "set": "A", "kw": {"name": ""}},
+    {"name": "name_not_ascii", "set": "A", "kw": {"name": "été"}},
+    {"name": "keep_unknown", "set": "A", "kw": {"keep_sounds": ["Nope"]}},
+    {"name": "no_pads", "set": None, "kw": {}},
+    {"name": "pad_25", "set": None, "pads": {"25": "A/b_hat.wav"}, "kw": {}},
+]
+
+
+def _dump_dir(d: pathlib.Path, img: bytes) -> pathlib.Path:
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "bank_00.bin").write_bytes(img)
+    return d
+
+
+def _bank(case, tmp: pathlib.Path, dump_dir: pathlib.Path) -> dict:
+    """One bank case, run from inside `tmp` so every path in the outputs is relative ("A/b_hat.wav", "out")."""
+    out = {"name": case["name"], "set": case["set"], "kw": case["kw"]}
+    kw = dict(case["kw"])
+    if "override" in kw:
+        kw["override"] = {int(k): v for k, v in kw["override"].items()}
+    old = os.getcwd()
+    os.chdir(tmp)
+    try:
+        if case.get("pads") is not None:
+            pads = {int(k): pathlib.Path(v) for k, v in case["pads"].items()}
+        elif case["set"] is None:
+            pads = {}
+        else:
+            try:
+                pads = K.pads_from_dir(pathlib.Path(case["set"]))
+            except K.BankError as e:
+                out["error"] = str(e)
+                return out
+        out["pads"] = {str(k): str(v) for k, v in pads.items()}
+        try:
+            plan = K.plan_bank(str(dump_dir), pads, **kw)
+        except K.BankError as e:
+            out["error"] = str(e)
+            return out
+        dest = pathlib.Path("out_" + case["name"])
+        lines = K.write_bank(plan, dest)
+        out["lines"] = lines
+        out["files"] = {}
+        for f in sorted(dest.iterdir()):
+            b = f.read_bytes()
+            if f.suffix in (".tsv", ".json", ".txt"):
+                out["files"][f.name] = b.decode()
+            else:
+                out["files"][f.name] = {"sha256": sha(b), "len": len(b)}
+        syx = (dest / "restore.syx").read_bytes()
+        out["restore_syx"] = hx(syx)
+        _, sectors, edits = W.plan_install(str(dump_dir), dest, dest / "keymaps_nor.tsv")
+        out["install"] = {"sectors": [[s, W.hash16(img), sha(img)] for s, img in sectors],
+                          "edits": [[fl, len(b), sha(b), lab] for fl, b, lab in edits]}
+        return out
+    finally:
+        os.chdir(old)
+
+
+def bank() -> dict:
+    img = build_rom(BANK_ROM)
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sr18-vectors-"))
+    try:
+        dump_dir = _dump_dir(tmp / "dump", img)
+        sets = {name: _write_set(tmp / name, name) for name in WAV_SETS}
+        cases = [_bank(c, tmp, dump_dir) for c in BANK_CASES]
+        fit_cases = []
+        for need, slots, keep in [
+            ([["a", 100], ["b", 300], ["c", 200]], [["s1", 150, [1]], ["s2", 300, [2]], ["s3", 400, [1]], ["s4", 250, [3]]], []),
+            ([["a", 100], ["b", 100]], [["s1", 100, [1, 2]], ["s2", 120, [3]], ["s3", 100, [3]]], []),
+            ([["a", 500], ["b", 10]], [["s1", 100, [1]], ["s2", 20, [1]]], ["s2"]),
+            ([["x", 50], ["y", 50], ["z", 50]], [["s1", 60, [4]], ["s2", 60, [4]], ["s3", 60, [5]]], []),
+        ]:
+            placed, short, touched = K.fit([tuple(n) for n in need], [(i, ln, set(sc)) for i, ln, sc in slots], keep)
+            fit_cases.append({"need": need, "slots": slots, "keep": keep, "placed": [list(p) for p in placed],
+                              "short": [list(s) for s in short], "touched": sorted(touched)})
+        zones = [{"sid": "a0000002", "args": [], "out": hx(B.zone("a0000002"))},
+                 {"sid": "abc", "args": [10, 20, 60, 80], "out": hx(B.zone("abc", 10, 20, 60, 80))}]
+        factory = pattern(W.DESC, 13, 7)
+        desc = [{"zones": [hx(B.zone("a0000002"))], "factory": hx(factory),
+                 "out": hx(B.descriptor([B.zone("a0000002")], factory))},
+                {"zones": [hx(B.zone("x", k, k, k)) for k in range(16)], "factory": hx(factory),
+                 "out": hx(B.descriptor([B.zone("x", k, k, k) for k in range(16)], factory))}]
+        return {"rom": BANK_ROM, "rom_sha256": sha(img), "wav_sets": sets, "cases": cases, "fit": fit_cases,
+                "zone": zones, "descriptor": desc, "fixed_pitch_byte": K.FIXED_PITCH_BYTE, "pads": K.PADS,
+                "min_per_sector": list(SL.MIN_PER_SECTOR)}
+    finally:
+        shutil.rmtree(tmp)
+
+
+# ---- WAV in: sample_blob on variants ---------------------------------------------------------------------------
+def wav_in() -> list:
+    d16 = pcm(900)
+    variants = [
+        ("mono_22050", riff(22050, 1, 16, d16), None),
+        ("stereo_44100", riff(44100, 2, 16, pcm(500, 2)), None),
+        ("mono_48000", riff(48000, 1, 16, pcm(300)), None),
+        ("rate_8000", riff(8000, 1, 16, pcm(10)), None),
+        ("odd_data", riff(22050, 1, 16, pcm(900)[:1801]), None),
+        ("stereo_part_frame", riff(22050, 2, 16, pcm(100, 2)[:398]), None),
+        ("list_before_fmt", riff(22050, 1, 16, pcm(40), before=[(b"LIST", b"INFOabc")]), None),
+        ("chunks_between_and_after", riff(22050, 1, 16, pcm(40), between=[(b"fact", b"\x01\x02\x03"),
+                                                                           (b"smpl", bytes(36))],
+                                          after=[(b"LIST", b"x")]), None),
+        ("empty_data", riff(22050, 1, 16, b""), None),
+        ("data_claims_more", riff(22050, 1, 16, pcm(20), data_size=4000), None),
+        ("exact_fit", riff(22050, 1, 16, pcm(94)), 200),
+        ("one_byte_over", riff(22050, 1, 16, pcm(95)), 200),
+        ("eight_bit", riff(22050, 1, 8, bytes(range(50))), None),
+        ("twenty_four_bit", riff(22050, 1, 24, bytes(range(60))), None),
+        ("float32", riff(22050, 1, 32, bytes(64), tag=3), None),
+        ("not_riff", b"RIFX" + bytes(40), None),
+        ("not_wave", b"RIFF" + struct.pack("<I", 4) + b"AVI ", None),
+        ("no_fmt", b"RIFF" + struct.pack("<I", 12) + b"WAVEdata" + struct.pack("<I", 0), None),
+        ("truncated_header", riff(22050, 1, 16, pcm(10))[:30], None),
+        ("rate_too_high", riff(96000 * 2, 1, 16, pcm(10)), None),
+    ]
+    out = []
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sr18-vectors-"))
+    try:
+        for name, b, max_len in variants:
+            p = tmp / "in.wav"
+            p.write_bytes(b)
+            c = {"name": name, "in": hx(b), "max_len": max_len}
+            try:
+                blob = W.sample_blob(p, (1 << 30) if max_len is None else max_len)
+                c["blob"] = hx(blob)
+                c["info"] = list(K._wav_info(p))
+            except W.WriteError as e:
+                c["error"] = "WriteError"
+                c["message"] = str(e).replace(str(p), "WAV")
+            except (wave.Error, EOFError, struct.error) as e:
+                c["error"] = "WavError"
+            out.append(c)
+        return out
+    finally:
+        shutil.rmtree(tmp)
+
+
+# ---- the writer against the simulator, with both stubs ---------------------------------------------------------
+class WriteSim(VectorSim):
+    """VectorSim plus the TS sim's two write-test hooks:
+
+    - `garble_pokes`: {k: i}: the k-th data poke into the staging buffer (counted from 0 over the sim's life) is
+      stored, answered with the right sum, then its byte i flipped (a piece that did not land);
+    - `note_before_ops`: [(op, nth)]: a Note On arrives just before the nth call (from 0) of stub op `op` runs
+      (playing a sample re-latches the bank to `note_bank`)."""
+
+    def __init__(self, *a, garble_pokes=None, note_before_ops=(), **k):
+        self.garble_pokes = {int(x): i for x, i in (garble_pokes or {}).items()}
+        self.note_before_ops = [tuple(x) for x in note_before_ops]
+        self.buf_pokes, self.op_counts = 0, {}
+        super().__init__(*a, **k)
+
+    def _poke(self, pl):
+        a = S.from_v7(pl[0:5])
+        super()._poke(pl)
+        if W.BUF <= a < W.BUF + W.STAGE:
+            k, self.buf_pokes = self.buf_pokes, self.buf_pokes + 1
+            if k in self.garble_pokes and not self.wedged:
+                self.ram[a + self.garble_pokes[k]] ^= 0x01
+
+    def _call(self, target):
+        if target in (W.FW_CODE, W.FW_CODE_V2) and not self.wedged:
+            code = struct.unpack("<I", self.ram[W.FW_PARAMS:W.FW_PARAMS + 4])[0]
+            nth = self.op_counts.get(code, 0)
+            self.op_counts[code] = nth + 1
+            if (code, nth) in self.note_before_ops:
+                self.relatch(self.note_bank)
+        return super()._call(target)
+
+
+def _kinds2(transcript) -> list:
+    """The host's frames by kind, runs collapsed: latch, load (v1) / load2 (v2), params, call / call2, peek-nor,
+    peek-buf, poke-buf, and anything else by address."""
+    out = []
+    for way, m in transcript:
+        if way != "in":
+            continue
+        p = S.parse(m)
+        if p is None:
+            k = f"midi {m[:1].hex()}"
+        else:
+            op_, pl = p
+            a = S.from_v7(pl[0:5]) if op_ in (S.PEEK, S.POKE, S.CALL) else None
+            if op_ == S.PEEK:
+                k = "peek-nor" if S.FLASH_WINDOW <= a < S.FLASH_WINDOW + S.FLASH_BANK_BYTES else \
+                    "peek-buf" if W.BUF <= a < W.BUF + W.STAGE else f"peek {a:#x}"
+            elif op_ == S.POKE:
+                if a == S.FLASH_BANK_LATCH:
+                    k = "latch"
+                elif a == W.FW_PARAMS:
+                    k = "params"
+                elif W.FW_CODE <= a < W.FW_CODE + len(W.FLASHWRITE):
+                    k = "load"
+                elif W.FW_CODE_V2 <= a < W.FW_CODE_V2 + len(W.FLASHWRITE_V2):
+                    k = "load2"
+                elif W.BUF <= a < W.BUF + W.STAGE:
+                    k = "poke-buf"
+                else:
+                    k = f"poke {a:#x}"
+            elif op_ == S.CALL:
+                k = {W.FW_CODE: "call", W.FW_CODE_V2: "call2"}.get(a, f"call {a:#x}")
+            else:
+                k = f"op {op_}"
+        if out and out[-1][0] == k:
+            out[-1][1] += 1
+        else:
+            out.append([k, 1])
+    return out
+
+
+def _tr(sim, at) -> dict:
+    tr = sim.transcript[at:]
+    return {"digest": digest(tr), "frames": len(tr), "kinds": _kinds2(tr), "head": [[w, hx(m)] for w, m in tr[:24]]}
+
+
+class _Patched:
+    """W.time -> the sim's clock and W.NOR_END -> `nor_end` while a writer function runs (as jtx-remote's tests
+    do with monkeypatch)."""
+
+    def __init__(self, clock, nor_end=None):
+        self.clock, self.nor_end = clock, nor_end
+
+    def __enter__(self):
+        self.old = W.time, W.NOR_END
+        W.time = self.clock
+        if self.nor_end is not None:
+            W.NOR_END = self.nor_end
+
+    def __exit__(self, *a):
+        W.time, W.NOR_END = self.old
+
+
+def _err_of(e) -> dict:
+    out = {"error": type(e).__name__, "message": str(e)}
+    if isinstance(e, W.ForeignDump):
+        out["sectors"] = list(e.sectors)
+    return out
+
+
+def stub_ops() -> dict:
+    """Each op of both stubs, frame by frame, against the sim: loads, NOR writes and reads, the v2 refusals and
+    error codes, the serial flash, a firmware call, peek_sector and poke_image (with their refusals)."""
+    sim = WriteSim(record=True)
+    sim.nor[0x100000:0x140000] = pattern(0x40000, 37, 11)
+    sim.nor[0x5A0000:0x5C0000] = pattern(0x20000, 13, 5)
+    sim.sf[:0x2000] = pattern(0x2000, 7, 3)
+    d = S.SR18(sim)
+    steps = []
+
+    def step(name, args, fn):
+        at = len(sim.transcript)
+        st = {"op": name, "args": args}
+        try:
+            r = fn()
+            st["result"] = hx(r) if isinstance(r, (bytes, bytearray)) else r
+        except (W.WriteError, S.SR18Error) as e:
+            st.update(_err_of(e))
+        st.update(frames=_since(sim, at), bank=sim.bank, running=sim.running())
+        steps.append(st)
+
+    V1, V2 = W.V1, W.V2
+    step("load_writer", ["v1"], lambda: W.load_writer(d))
+    step("select_bank", [1], lambda: d.select_bank(1))
+    step("op", ["v1", W.OP_COPY, 0x20, W.BUF, 0x40], lambda: W.op(d, W.OP_COPY, 0x20, W.BUF, 0x40))
+    step("peek", [W.BUF, 0x40], lambda: d.peek(W.BUF, 0x40))
+    step("op", ["v1", W.OP_ERASE, 0x20000, 0, 0], lambda: W.op(d, W.OP_ERASE, 0x20000, timeout=10.0))
+    step("poke", [W.BUF, hx(pattern(0x60, 3, 1))], lambda: d.poke(W.BUF, pattern(0x60, 3, 1)))
+    step("op", ["v1", W.OP_PROGRAM_BUF, 0x20000, W.BUF, 0x60],
+         lambda: W.op(d, W.OP_PROGRAM_BUF, 0x20000, W.BUF, 0x60, timeout=15.0))
+    step("nor_hash", ["v1", 0x120000, 0x60], lambda: W.nor_hash(d, 0x120000, 0x60))
+    step("nor_hash", ["v1", 0x120000, 0x20000], lambda: W.nor_hash(d, 0x120000))
+    step("op", ["v1", 1, 0, 0, 0], lambda: W.op(d, 1))
+    step("op", ["v1", W.OP_SF_WRITE, 0x100, W.BUF, 0x60], lambda: W.op(d, W.OP_SF_WRITE, 0x100, W.BUF, 0x60))
+    step("poke_image", ["v1", W.FF_PAGE_AT, "ff" * 256, None], lambda: W.poke_image(d, W.FF_PAGE_AT, b"\xff" * 256))
+    step("op", ["v1", W.OP_SF_WRITE, 0x1000, W.FF_PAGE_AT, W.FILL | 0x800],
+         lambda: W.op(d, W.OP_SF_WRITE, 0x1000, W.FF_PAGE_AT, W.FILL | 0x800))
+    step("op", ["v1", W.OP_SF_READ, 0x0F80, W.BUF, 0x100], lambda: W.op(d, W.OP_SF_READ, 0x0F80, W.BUF, 0x100))
+    step("peek", [W.BUF, 0x100], lambda: d.peek(W.BUF, 0x100))
+    step("op", ["v1", W.OP_CALL, W.START, 0, 0], lambda: W.op(d, W.OP_CALL, W.START, 0, 0, timeout=5.0))
+    step("op", ["v1", W.OP_CALL, W.STOP, 0, 0], lambda: W.op(d, W.OP_CALL, W.STOP, 0, 0, timeout=5.0))
+    step("op", ["v1", W.OP_CALL, W.BROADCAST, W.KEY_DOWN, W.KEYS["SONG"]],
+         lambda: W.op(d, W.OP_CALL, W.BROADCAST, W.KEY_DOWN, W.KEYS["SONG"]))
+    step("peek", [W.CUR_PLAYER, 4], lambda: d.peek(W.CUR_PLAYER, 4))
+    step("peek_sector", ["v1", 0x120000, 0x400], lambda: W.peek_sector(d, 0x120000, 0x400))
+    step("poke_image", ["v1", W.BUF, hx(pattern(400, 5, 9)), None], lambda: W.poke_image(d, W.BUF, pattern(400, 5, 9)))
+    base = pattern(400, 5, 9)
+    new = bytearray(base)
+    new[100] ^= 0xFF
+    new[399] ^= 0xFF
+    step("poke_image", ["v1", W.BUF, hx(new), hx(base)], lambda: W.poke_image(d, W.BUF, bytes(new), base))
+    step("poke_image", ["v1", 0x1F3000, "00", None], lambda: W.poke_image(d, 0x1F3000, b"\x00"))
+    step("poke_image", ["v1", 0x1FFFF0, "00" * 32, None], lambda: W.poke_image(d, 0x1FFFF0, bytes(32)))
+    step("ram_hash", ["v1", W.BUF, 400], lambda: W.ram_hash(d, W.BUF, 400))
+
+    step("load_writer", ["v2"], lambda: W.load_writer(d, V2))
+    step("op", ["v2", W.OP_VERSION, 0, 0, 0], lambda: W.op(d, W.OP_VERSION, stub=V2))
+    step("op", ["v1", W.OP_VERSION, 0, 0, 0], lambda: W.op(d, W.OP_VERSION))
+    step("nor_hash", ["v2", 0x5A0000, 0x20000], lambda: W.nor_hash(d, 0x5A0000, stub=V2))
+    step("nor_hash", ["v2", 0x40000, 0x100], lambda: W.nor_hash(d, 0x40000, 0x100, stub=V2))
+    step("nor_hash", ["v2", 0xFFF00, 0x200], lambda: W.nor_hash(d, 0xFFF00, 0x200, stub=V2))
+    step("op", ["v2", W.OP_NOR_HASH, 0x40000, 0, 0x101], lambda: W.op(d, W.OP_NOR_HASH, 0x40000, 0, 0x101, stub=V2))
+    step("op", ["v2", W.OP_COPY, 0x5A0000, W.BUF, 0x60], lambda: W.op(d, W.OP_COPY, 0x5A0000, W.BUF, 0x60, stub=V2))
+    step("op", ["v2", W.OP_COPY, 0x40000, W.BUF, 0x60], lambda: W.op(d, W.OP_COPY, 0x40000, W.BUF, 0x60, stub=V2))
+    step("op", ["v2", W.OP_ERASE, 0x5A0000, 0, 0], lambda: W.op(d, W.OP_ERASE, 0x5A0000, timeout=10.0, stub=V2))
+    step("op", ["v2", W.OP_ERASE, 0x60000, 0, 0], lambda: W.op(d, W.OP_ERASE, 0x60000, stub=V2))
+    step("op", ["v2", W.OP_ERASE, 0x5A0100, 0, 0], lambda: W.op(d, W.OP_ERASE, 0x5A0100, stub=V2))
+    step("op", ["v2", W.OP_ERASE, 0x2000000, 0, 0], lambda: W.op(d, W.OP_ERASE, 0x2000000, stub=V2))
+    step("poke", [W.BUF, hx(pattern(0x60, 11, 2))], lambda: d.poke(W.BUF, pattern(0x60, 11, 2)))
+    step("op", ["v2", W.OP_PROGRAM_BUF, 0x5A0020, W.BUF, 0x60],
+         lambda: W.op(d, W.OP_PROGRAM_BUF, 0x5A0020, W.BUF, 0x60, stub=V2))
+    step("op", ["v2", W.OP_PROGRAM_BUF, 0x5A0010, W.BUF, 0x60],
+         lambda: W.op(d, W.OP_PROGRAM_BUF, 0x5A0010, W.BUF, 0x60, stub=V2))
+    step("op", ["v2", W.OP_PROGRAM_BUF, 0x5FFFE0, W.BUF, 0x40],
+         lambda: W.op(d, W.OP_PROGRAM_BUF, 0x5FFFE0, W.BUF, 0x40, stub=V2))
+    step("op", ["v2", W.OP_NOR_HASH, 0x5A0000, 0, 0x80], lambda: W.op(d, W.OP_NOR_HASH, 0x5A0000, 0, 0x80, stub=V2))
+    step("op", ["v2", 1, 0, 0, 0], lambda: W.op(d, 1, stub=V2))
+    step("op", ["v2", 2, 0, 0, 0], lambda: W.op(d, 2, stub=V2))
+    step("op", ["v2", 0x55, 0, 0, 0], lambda: W.op(d, 0x55, stub=V2))
+    step("op", ["v2", W.OP_HASH, 0, W.BUF, 0x60], lambda: W.op(d, W.OP_HASH, 0, W.BUF, 0x60, stub=V2))
+    step("op", ["v2", W.OP_SF_READ, 0x100, W.BUF, 0x60], lambda: W.op(d, W.OP_SF_READ, 0x100, W.BUF, 0x60, stub=V2))
+    step("peek_sector", ["v2", 0x5A0000, 0x8400], lambda: W.peek_sector(d, 0x5A0000, 0x8400, stub=V2))
+    step("poke_image", ["v2", W.FW_CODE_V2 - 16, "00" * 32, None],
+         lambda: W.poke_image(d, W.FW_CODE_V2 - 16, bytes(32), stub=V2))
+    step("poke_image", ["v2", W.BUF, hx(pattern(100, 3, 3)), None],
+         lambda: W.poke_image(d, W.BUF, pattern(100, 3, 3), stub=V2))
+    step("nor_hash", ["v2", 0x1FFFF00, 0x200], lambda: W.nor_hash(d, 0x1FFFF00, 0x200, stub=V2))
+    step("nor_hash", ["v2", 0x5A0000, 0x81], lambda: W.nor_hash(d, 0x5A0000, 0x81, stub=V2))
+    sim.dma_stuck = True
+    step("op", ["v2", W.OP_ERASE, 0x5A0000, 0, 0], lambda: W.op(d, W.OP_ERASE, 0x5A0000, stub=V2))
+    step("op", ["v2", W.OP_NOR_HASH, 0x5A0000, 0, 0x80], lambda: W.op(d, W.OP_NOR_HASH, 0x5A0000, 0, 0x80, stub=V2))
+    sim.dma_stuck = False
+    sim.shadow_bank = 3
+    step("op", ["v2", W.OP_NOR_HASH, 0x5A0000, 0, 0x80], lambda: W.op(d, W.OP_NOR_HASH, 0x5A0000, 0, 0x80, stub=V2))
+    sim.shadow_bank = 0
+    sim.power_cycle()
+    step("load_writer", ["v2"], lambda: W.load_writer(d, V2))
+    return {"steps": steps, "nor_sha256": sim.nor_sha256(), "sf_sha256": sim.sf_sha256(),
+            "violations": len(sim.violations), "fn_calls": [list(x) for x in sim.fn_calls],
+            "constants": {"FLASHWRITE_V2": hx(W.FLASHWRITE_V2), "FW_CODE_V2": W.FW_CODE_V2, "V2_SIG": W.V2_SIG,
+                          "E_RANGE": W.E_RANGE, "E_ALIGN": W.E_ALIGN, "E_TIMEOUT": W.E_TIMEOUT, "E_BUSY": W.E_BUSY,
+                          "E_OP": W.E_OP, "V2_ERRORS": {str(k): v for k, v in W.V2_ERRORS.items()},
+                          "OP_NOR_HASH": W.OP_NOR_HASH, "OP_VERSION": W.OP_VERSION, "FF_PAGE_AT": W.FF_PAGE_AT,
+                          "SF_PAGE": W.SF_PAGE, "FILL": W.FILL, "NOR_END": W.NOR_END, "TOC_SECTOR": W.TOC_SECTOR,
+                          "FF_PIECE": W.FF_PIECE, "BROADCAST": W.BROADCAST, "KEY_DOWN": W.KEY_DOWN,
+                          "KEY_UP": W.KEY_UP, "START": W.START, "STOP": W.STOP, "CONTINUE": W.CONTINUE,
+                          "LOCATE": W.LOCATE, "KEYS": dict(W.KEYS)}}
+
+
+RMW_AT = 0xA0000
+
+
+def _rmw_target(img: bytes) -> bytes:
+    """The bank ROM's sector 0xA0000 with pieces 0 and 2 changed and piece 3 all 0xFF."""
+    t = bytearray(img[RMW_AT:RMW_AT + W.SECTOR])
+    t[0x10:0x30] = bytes(range(32))
+    t[0x10000 + 5] ^= 0x5A
+    t[0x18000:0x20000] = b"\xff" * W.STAGE
+    return bytes(t)
+
+
+RMW_CASES = [
+    {"name": "v1", "stub": "v1"},
+    {"name": "v2", "stub": "v2"},
+    {"name": "v2_bank5", "stub": "v2", "at": 0x5A0000},
+    {"name": "v1_wrong_base", "stub": "v1", "base": "target"},
+    {"name": "v2_wrong_base", "stub": "v2", "base": "target"},
+    {"name": "v1_garbled_then_again", "stub": "v1", "garble_pokes": {"0": 7}, "again": True},
+    {"name": "v2_garbled_then_again", "stub": "v2", "garble_pokes": {"1": 40}, "again": True},
+    {"name": "v2_dma_stuck", "stub": "v2", "dma_stuck": True},
+    {"name": "v2_below_sound_rom", "stub": "v2", "at": 0x60000},
+    {"name": "v1_note_before_erase", "stub": "v1", "note_before_ops": [[W.OP_ERASE, 0]]},
+    {"name": "v2_note_before_erase", "stub": "v2", "note_before_ops": [[W.OP_ERASE, 0], [W.OP_PROGRAM_BUF, 1]]},
+]
+
+
+def rmw() -> list:
+    img = build_rom(BANK_ROM)
+    out = []
+    for c in RMW_CASES:
+        at = c.get("at", RMW_AT)
+        sim = WriteSim(nor=img, record=True, garble_pokes=c.get("garble_pokes"),
+                       note_before_ops=c.get("note_before_ops", ()))
+        if at != RMW_AT and at >= W.SOUNDROM_LO:
+            sim.nor[at:at + W.SECTOR] = img[RMW_AT:RMW_AT + W.SECTOR]
+        sim.dma_stuck = c.get("dma_stuck", False)
+        d = S.SR18(sim, reply_timeout=0.2)
+        stub = W.STUBS[c["stub"]]
+        target = _rmw_target(img)
+        base = target if c.get("base") == "target" else img[RMW_AT:RMW_AT + W.SECTOR]
+        runs = []
+        with _Patched(sim.clock):
+            W.load_writer(d, stub)
+            for k in range(2 if c.get("again") else 1):
+                at0 = len(sim.transcript)
+                logs, r = [], {}
+                try:
+                    if k:
+                        base = W.peek_sector(d, at, stub=stub)
+                        r["base_sha256"] = sha(base)
+                    W.rmw_sector(d, at, target, base, log=logs.append, stub=stub)
+                except (W.WriteError, S.SR18Error) as e:
+                    r.update(_err_of(e))
+                r.update(_tr(sim, at0), logs=logs, bank=sim.bank,
+                         sector_sha256=sha(sim.nor[at:at + W.SECTOR]) if at >= 0 else None,
+                         nor_sha256=sim.nor_sha256(), violations=len(sim.violations))
+                runs.append(r)
+        out.append({**c, "at": at, "target_sha256": sha(target), "runs": runs})
+    return out
+
+
+# ---- install / factory_rom over the bank builder's outputs ------------------------------------------------------
+INSTALL_CASES = [
+    {"name": "v1_fresh", "runs": [{"do": "install", "build": "three", "stub": "v1"}]},
+    {"name": "v2_fresh", "runs": [{"do": "install", "build": "three", "stub": "v2"}]},
+    {"name": "again_is_a_no_op", "runs": [{"do": "install", "build": "three", "stub": "v1"},
+                                          {"do": "install", "build": "three", "stub": "v1"}]},
+    {"name": "over_an_earlier_song", "runs": [
+        {"do": "install", "build": "three", "stub": "v1"},
+        {"do": "install", "build": "second_song", "stub": "v1"},
+        {"do": "install", "build": "second_song", "stub": "v1", "was": ["three"]}]},
+    {"name": "over_an_earlier_song_v2", "runs": [
+        {"do": "install", "build": "three", "stub": "v2"},
+        {"do": "install", "build": "second_song", "stub": "v2", "was": ["three"]}]},
+    {"name": "stopped_then_again_v1", "garble_pokes": {"0": 3}, "runs": [
+        {"do": "install", "build": "three", "stub": "v1"}, {"do": "install", "build": "three", "stub": "v1"}]},
+    {"name": "stopped_then_again_v2", "garble_pokes": {"2": 3}, "runs": [
+        {"do": "install", "build": "three", "stub": "v2"}, {"do": "install", "build": "three", "stub": "v2"}]},
+    {"name": "foreign_sector", "poke_nor": [[0xE0100, "00"]], "runs": [
+        {"do": "install", "build": "three", "stub": "v1"},
+        {"do": "install", "build": "three", "stub": "v1", "put_back": 1}]},
+    {"name": "note_hazard_v1", "note_before_ops": [[W.OP_ERASE, 1]], "runs": [
+        {"do": "install", "build": "three", "stub": "v1"}]},
+    {"name": "note_hazard_v2", "note_before_ops": [[W.OP_ERASE, 1], [W.OP_PROGRAM_BUF, 2]], "runs": [
+        {"do": "install", "build": "three", "stub": "v2"}]},
+    {"name": "factory_rom", "runs": [
+        {"do": "install", "build": "override_span", "stub": "v1"},
+        {"do": "factory_rom", "go": False, "stub": "v1"},
+        {"do": "factory_rom", "go": True, "stub": "v1"},
+        {"do": "factory_rom", "go": True, "stub": "v1", "was": ["override_span"]},
+        {"do": "factory_rom", "go": False, "stub": "v1"}]},
+    {"name": "factory_rom_v2", "runs": [
+        {"do": "install", "build": "minimal", "stub": "v2"},
+        {"do": "factory_rom", "go": True, "stub": "v2", "put_back": 3}]},
+]
+
+
+def install() -> dict:
+    img = build_rom(BANK_ROM)
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sr18-vectors-"))
+    try:
+        dump_dir = _dump_dir(tmp / "dump", img)
+        for name in WAV_SETS:
+            _write_set(tmp / name, name)
+        builds = {}
+        for c in BANK_CASES:
+            if c["name"] in ("three", "second_song", "override_span", "minimal"):
+                _bank(c, tmp, dump_dir)
+                builds[c["name"]] = tmp / ("out_" + c["name"])
+        out = []
+        for c in INSTALL_CASES:
+            sim = WriteSim(nor=img, record=True, garble_pokes=c.get("garble_pokes"),
+                           note_before_ops=c.get("note_before_ops", ()))
+            for at, h in c.get("poke_nor", []):
+                sim.nor[at:at + len(bytes.fromhex(h))] = bytes.fromhex(h)
+            d = S.SR18(sim, reply_timeout=0.2)
+            runs = []
+            for r in c["runs"]:
+                stub = W.STUBS[r["stub"]]
+                was = [(builds[b], builds[b] / "keymaps_nor.tsv") for b in r.get("was", [])]
+                at0 = len(sim.transcript)
+                logs, res = [], {}
+                with _Patched(sim.clock, BANK_NOR_END):
+                    try:
+                        if r["do"] == "install":
+                            b = builds[r["build"]]
+                            W.install(d, str(dump_dir), b, b / "keymaps_nor.tsv", log=logs.append, was=was,
+                                      stub=stub, put_back=r.get("put_back", 0))
+                        else:
+                            res["bad"] = W.factory_rom(d, str(dump_dir), go=r["go"], log=logs.append, was=was,
+                                                       stub=stub, put_back=r.get("put_back", 0))
+                    except (W.WriteError, S.SR18Error) as e:
+                        res.update(_err_of(e))
+                res.update(_tr(sim, at0), logs=logs, bank=sim.bank, nor_sha256=sim.nor_sha256(),
+                           rom_sha256=sha(sim.nor[:BANK_NOR_END]), violations=len(sim.violations))
+                runs.append({**r, **res})
+            out.append({**c, "runs": runs})
+        return {"nor_end": BANK_NOR_END, "dump_sha256": sha(img), "cases": out}
+    finally:
+        shutil.rmtree(tmp)
+
+
+# ---- restore (the serial flash) ----------------------------------------------------------------------------------
+def restore() -> dict:
+    img = build_rom(BANK_ROM)
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sr18-vectors-"))
+    try:
+        dump_dir = _dump_dir(tmp / "dump", img)
+        _write_set(tmp / "A", "A")
+        _bank(BANK_CASES[0], tmp, dump_dir)
+        syx = (tmp / "out_three" / "restore.syx").read_bytes()
+    finally:
+        shutil.rmtree(tmp)
+    msgs = F.split_messages(syx)
+    bad_block = bytearray(64)
+    bad_block[:4] = struct.pack("<I", 1 | 0 << 4 | 0 << 11 | 61 << 23 | 1 << 31)
+    image_cases = {
+        "bank": syx,
+        "no_end": b"".join(msgs[:-1]),
+        "count_wrong": b"".join(msgs[:-1]) + F.message(F.END, F.pack_k1((len(msgs) - 1).to_bytes(2, "little"))),
+        "freed_block": b"".join(F.restore_messages([bytes(bad_block)])),
+        "junk_after": syx + b"\x00\x01",
+        "not_restore": b"".join(msgs[1:]),
+        "empty_dump": b"".join(F.restore_messages([])),
+        "two_files": b"".join(F.restore_messages(F.allocate({(F.SETUP, 0): F.setup_file(None),
+                                                              (F.SONG, 3): F.Song("AB", 99, [F.Step(1)]).file()}))),
+    }
+    images = []
+    for name, b in image_cases.items():
+        c = {"name": name, "syx": hx(b)}
+        try:
+            n, im = W.restore_image(b)
+            c.update(blocks=n, len=len(im), sha256=sha(im))
+        except W.WriteError as e:
+            c.update(error="WriteError", message=str(e))
+        except Exception as e:                       # noqa: BLE001 (the Python's own parse errors)
+            c.update(error=type(e).__name__)
+        images.append(c)
+    runs = []
+    for name, sf_len, syx_ in (("bank_1mb", 0x100000, syx), ("bank_128kb", 0x20000, syx),
+                               ("two_files", 0x100000, image_cases["two_files"])):
+        sim = WriteSim(record=True, sf=pattern(sf_len, 7, 3))
+        d = S.SR18(sim, reply_timeout=0.2)
+        logs, r = [], {"name": name, "sf_len": sf_len}
+        with _Patched(sim.clock):
+            try:
+                W.restore(d, syx_, log=logs.append)
+            except (W.WriteError, S.SR18Error) as e:
+                r.update(_err_of(e))
+        r.update(_tr(sim, 0), logs=logs, sf_sha256=sim.sf_sha256(), violations=len(sim.violations))
+        runs.append(r)
+    return {"images": images, "runs": runs}
+
+
 def main() -> None:
     files = {
         "codec.json": codec(),
@@ -1081,6 +1741,12 @@ def main() -> None:
         "firmware.json": firmware(),
         "download.json": download(),
         "loader_sim.json": loader_sim(),
+        "write_stub.json": stub_ops(),
+        "rmw.json": rmw(),
+        "install.json": install(),
+        "restore.json": restore(),
+        "bank.json": bank(),
+        "wav_in.json": wav_in(),
     }
     sums = {}
     for name, data in files.items():
@@ -1109,7 +1775,10 @@ def main() -> None:
                       "PIECE_READ": W.PIECE_READ, "READ_TRIES": W.READ_TRIES, "NUM_BANKS": W.NUM_BANKS,
                       "BANK": W.BANK, "WINDOW": W.WINDOW, "DESC": W.DESC, "TOC_AT": R.TOC_AT, "REC": R.REC,
                       "HDR": R.HDR, "SAMPLES": R.SAMPLES, "MULTISAMPLES": R.MULTISAMPLES, "PATTERNS": R.PATTERNS,
-                      "SONGS": R.SONGS, "PROGRAMS": dict(R.PROGRAMS)},
+                      "SONGS": R.SONGS, "PROGRAMS": dict(R.PROGRAMS),
+                      "FW_CODE_V2": W.FW_CODE_V2, "FLASHWRITE_V2_sha256": hashlib.sha256(W.FLASHWRITE_V2).hexdigest(),
+                      "FLASHWRITE_V2_len": len(W.FLASHWRITE_V2), "V2_SIG": W.V2_SIG, "OP_NOR_HASH": W.OP_NOR_HASH,
+                      "OP_VERSION": W.OP_VERSION, "FF_PAGE_AT": W.FF_PAGE_AT, "NOR_END": W.NOR_END},
     }
     (HERE / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     print(f"gen_vectors: jtx-remote {SHA[:12]}; wrote {', '.join(files)} and manifest.json")

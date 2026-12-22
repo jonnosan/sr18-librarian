@@ -27,7 +27,8 @@ export interface RomSpec {
     pcm: PatternSpec | Uint8Array;
     length?: number;
   }[];
-  sounds: { name: string; zones: string[] }[];
+  /** `pitched`: keymap byte 290 = 1 (not fixed pitch). */
+  sounds: { name: string; zones: string[]; pitched?: boolean }[];
   programs: Record<ProgramKind, { name: string; npads: number; pads: string[] }[]>;
 }
 
@@ -74,6 +75,7 @@ export function buildRom(spec: RomSpec): Uint8Array {
     const at = t.sounds + 4 + spec.sounds.length * REC + i * DESC;
     const km = new Uint8Array(DESC);
     snd.zones.forEach((sid, z) => km.set(name8(sid), z * 18));
+    if (snd.pitched) km[290] = 1;
     put(at, km);
     ents.push([snd.name, at, DESC]);
   });

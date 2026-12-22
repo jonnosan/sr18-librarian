@@ -16,7 +16,7 @@ How the SR-18 works (the monitor, the memory map, the sound ROM, the update form
 
 Not made or endorsed by Alesis.
 
-## What works now (milestone M3)
+## What works now (milestone M3, and M4's write engine)
 
 | ID | Feature | Status |
 |---|---|---|
@@ -30,7 +30,8 @@ Not made or endorsed by Alesis.
 | W8 | **Library.** The factory samples, sounds and kits from a backup: filter, what uses what, listen, download a sample's WAV (byte for byte what `jtx-remote sr18 get-sample` writes) or a sound's WAVs. The lists need every sample's header, so a backup still being made may not open until it is finished. Reading the lists live from the unit works too, but is slow | done; checked against a real dump (498 samples, 634 sounds, 153 kits) |
 | W9 | **Firmware V2.07** (step 2). Choose your own `ld32-app-1.02.syx` (read in the tab, never uploaded): its SHA-256 must be Alesis' 1.02. The page applies the four V2.07 edits, checks that the result's SHA-256 is the documented V2.07's, and offers it as a download. Then it walks you through Download Ready (switch off, hold REC, switch on) and sends the 1,707 messages paced to the MIDI line (about 3 min 15 s), with progress, time left and cancel (Chrome cannot take back messages already handed to MIDI, so a cancel waits up to about a second for them to go out). Afterwards it pings for 60 s; after stock 1.02 it listens for 60 s and says if the V2.07 monitor still answers. A V2.07 file is sent as it is. **Send stock 1.02 instead** puts your own stock file back. Any other file is refused, and so is the Demo unit's made-up stock file on a real unit. From Download Ready until the stream and the check are over the page holds the unit (one tab; the header's Check unit and the unit and port choices are off), keeps the screen awake and asks before the tab is closed | done against the Demo unit; the built file is byte for byte jtx-remote's; **untested** on a unit through the browser |
 | W10 | **Recovery.** Rebuild one 128 KB sound-ROM sector (252 to choose from, 0x80000 up) from the ROM backup in this browser, through Download Ready: for a unit that asserts at boot after a write stopped part-way. The backup must pass the same gate as every write (all 32 banks, SHA256SUMS present and every bank checked), and the Demo unit's backup is never used for a real unit. The file sent must be one whole sector of standard blocks with only the first at the sector base (a second would erase it again). The `.syx` can be downloaded and sent with another tool. The stream waits 4 s after the first block (it erases the sector) | done against the Demo unit; the `.syx` is byte for byte jtx-remote `build-recovery`'s; **untested** on a unit |
-| W11 | Step 4 (banks) and Restore | coming in milestones M4 and M5 ([docs/PLAN.md](docs/PLAN.md)) |
+| W11 | **Write engine for step 4** (no page yet). The bank builder (your WAVs onto pads, best-fit factory slots, a fixed-pitch host sound per pad, the impact lists, `restore.syx` holding the Drum Set), `install` of the sound-ROM sectors (read-modify-write, the sound directory last, a write-ahead journal in the browser's store, the foreign-dump guard), `factoryRom`, and `restore` of the user memory over the serial flash. Both RAM stubs: the old one (the default, the host latches the bank) and the absolute-offset one (it latches the bank itself; **untested** on a unit), one setting. The Demo unit runs both stubs' writes, the old stub's bank-latch hazard (a note arriving), and hears new samples only after a power-cycle | done against the Demo unit; every output byte for byte jtx-remote's (also on a real dump); **untested** on a unit through the browser |
+| W12 | Step 4's pages and Restore | coming in milestones M4 and M5 ([docs/PLAN.md](docs/PLAN.md)) |
 
 ## Your files stay yours
 
@@ -63,7 +64,7 @@ jtx-remote.
 ```sh
 npm ci
 npm run dev          # http://localhost:5173 (no CSP in dev; the build adds it)
-npm test             # vitest: parity vectors, reassembler, monitor, dump, sound ROM, WAV, store, loader, pages
+npm test             # vitest: parity vectors, reassembler, monitor, dump, sound ROM, WAV, store, loader, writer, bank, pages
 npm run typecheck
 npm run build        # dist/
 npm run vectors      # regenerate vectors/ from ../jtx-remote (or JTX_REMOTE=/path)
@@ -80,6 +81,8 @@ npm run vectors      # regenerate vectors/ from ../jtx-remote (or JTX_REMOTE=/pa
 | D8 | `src/rom/` | The ROM backup: `dumprom.ts` (the dump with its on-unit check), `dumpstore.ts` (the CLI's folder layout, in memory or in OPFS through `opfs.ts` and its worker), `sums.ts` (SHA256SUMS, the safety-copy gate), `transfer.ts` and `tar.ts` (import, export), `soundrom.ts` (samples, sounds, kits), `buildrom.ts` (synthetic sound ROMs: the tests' and the Demo unit's) |
 | D9 | `src/formats/wav.ts` | WAV out, with the `smpl` chunk for a loop |
 | D10 | `src/loader/` | The boot loader: `firmware.ts` (the update format, the V2.07 edits and their SHA-256 gates, which files may be sent, the Demo unit's made-up firmware), `download.ts` (recovery downloads, their check, and the paced stream) |
+| D11 | `src/plan/`, `src/formats/wavread.ts`, `keymap.ts` | The bank builder: `bank.ts` (pads, slots, hosts, the Drum Set, the build's files), `slots.ts` (best fit), `impact.ts` (what changes, for the page); WAV in (`wavread.ts`, as Python's `wave` reads it, plus an opt-in WebAudio conversion to 22050 Hz mono that is not parity-checked); keymap zones and pads |
+| D12 | `src/write/` (M4) | `stub.ts` (both stubs, their ops, `pokeImage`, `peekSector`), `sector.ts` (`rmwSector`), `install.ts` (`planInstall`, `install`, `factoryRom`, the foreign-dump guard), `restore.ts` (`restoreImage`, `restore`), `journal.ts` (the install's write-ahead journal) |
 | D7 | `vectors/` | Parity vectors made by `gen_vectors.py` from jtx-remote. `manifest.json` pins the commit; CI regenerates them and fails on any difference |
 
 ## Credits and licence

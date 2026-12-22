@@ -30,7 +30,7 @@ import {
   parse,
   v7,
 } from "./wire";
-import { FLASHWRITE, FW_CODE, FW_PARAMS, FW_PARAMS_END, RUN, STAGING_HI, STAGING_LO } from "../write/stub";
+import { FLASHWRITE, FLASHWRITE_V2, FW_CODE, FW_CODE_V2, FW_PARAMS, FW_PARAMS_END, RUN, STAGING_HI, STAGING_LO } from "../write/stub";
 
 export const FLASH_WINDOW = 0x20000000; // the 1 MB mapped NOR window
 export const FLASH_BANK_LATCH = 0x20100000; // write (bank << 8) here to select the visible 1 MB bank
@@ -264,7 +264,9 @@ export class SR18 {
 
   /** Does a wire poke of `length` bytes at `addr` count towards the 6-poke rule? */
   private static counts(addr: number, length: number): boolean {
-    const inStub = addr >= FW_CODE && addr + length <= FW_CODE + FLASHWRITE.length;
+    const inStub =
+      (addr >= FW_CODE && addr + length <= FW_CODE + FLASHWRITE.length) ||
+      (addr >= FW_CODE_V2 && addr + length <= FW_CODE_V2 + FLASHWRITE_V2.length);
     return !(inStub || addr === FLASH_BANK_LATCH);
   }
 

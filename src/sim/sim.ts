@@ -4,13 +4,23 @@
  *
  * Port of jtx-remote `jtxremote/devices/sr18_sim.py` (SimSR18), the parts milestone M1 needs: ping, peek, poke,
  * call, the NOR bank latch (a Note On re-latches it, as playing a sample does), a stock unit's silence, MIDI THRU
- * and duplicated replies, power cycles, and the rules the unit enforces by wedging. The RAM stub's ops are routed
- * to `stub.ts` (M2: hash and copy; M4 adds the writes). Powered on holding REC it is the boot loader instead
+ * and duplicated replies, power cycles, and the rules the unit enforces by wedging. Both RAM stubs' ops run in
+ * `stub.ts`: v1 (bank-relative, the host latches) and v2 (absolute, the stub latches; untested on a unit), with the
+ * NOR erase and program, the serial flash, and the panel's routines. Powered on holding REC it is the boot loader instead
  * (Download Ready, M3): it takes firmware-update and recovery blocks (`src/loader/download.ts`'s format), hangs on
  * a bad one, and after a power cycle runs the app whose version string the NOR holds (`os: "auto"`).
  *
  * A peek reply carries no checksum, so a byte garbled on the line arrives as data: `garble(norOff)` flips one byte
  * of the next peek reply that covers that NOR offset (once), as a test of `dumpRom`'s on-unit check.
+ *
+ * Two write-test hooks, the same as the vectors' `WriteSim`: `garblePokes` {k: i} stores the k-th data poke into the
+ * staging buffer, answers it with the right sum, then flips its byte i (a piece that did not land); `noteBeforeOps`
+ * [[op, nth]] has a Note On arrive just before the nth call of stub op `op` (the old stub's bank-latch hazard).
+ * `noteArrives()` is the same Note On at any moment, for the demo.
+ *
+ * What the unit plays: it reads its samples and keymaps into a cache at power-on, so a sound-ROM write is heard only
+ * after a power cycle; `heard` reads the NOR as it was at the last power-on. The user memory is mounted at power-on
+ * too: `mountedSf` is the serial flash as it was then (`userFiles()` decodes it).
  *
  * Rules (strict: a broken rule throws SimRuleBroken; otherwise the sim wedges as the unit does and stops
  * replying until `powerCycle()`):
@@ -35,8 +45,23 @@ import {
   channelAddr,
   type Layer,
 } from "../core/monitor";
-import { CUR_PLAYER, FILESYS_PTR, FLASHWRITE, FW_CODE, FW_PARAMS, RUN, RUNNING, SCREEN, SONG_MGR } from "../write/stub";
-import { runStubOp } from "./stub";
+import {
+  BUF,
+  CUR_PLAYER,
+  FILESYS_PTR,
+  FLASHWRITE,
+  FLASHWRITE_V2,
+  FW_CODE,
+  FW_CODE_V2,
+  FW_PARAMS,
+  RUN,
+  RUNNING,
+  SCREEN,
+  SONG_MGR,
+  STAGE,
+} from "../write/stub";
+import { readFiles, sfBlocks } from "../formats/sr18file";
+import { runStubOp, runStubV2Op } from "./stub";
 import { readU32le } from "../core/wire";
 
 export const NOR_BYTES = FLASH_NUM_BANKS * FLASH_BANK_BYTES; // 32 MB
@@ -70,9 +95,34 @@ export class SimClock {
   }
 }
 
-/** The 32 MB NOR, held sparsely: a bank nobody wrote reads as erased (0xFF). */
+/**
+ * The 32 MB NOR, held sparsely: a bank nobody wrote reads as erased (0xFF). It also keeps the bytes each 128 KB
+ * sector had at the last power-on (`readBoot`), saved when a tracked write first touches the sector.
+ */
 export class Nor {
   private banks: (Uint8Array | null)[] = new Array(FLASH_NUM_BANKS).fill(null);
+  private boot = new Map<number, Uint8Array>();
+
+  /** A power-on: what the NOR holds now is what the unit plays until the next one. */
+  powerOn(): void {
+    this.boot.clear();
+  }
+
+  /** Which 128 KB sectors have been written since the last power-on. */
+  changedSincePowerOn(): number[] {
+    return [...this.boot.keys()].sort((a, b) => a - b);
+  }
+
+  /** The NOR as it was at the last power-on. */
+  readBoot(off: number, n: number): Uint8Array {
+    const out = this.read(off, n);
+    for (const [s, old] of this.boot) {
+      const lo = Math.max(s, off);
+      const hi = Math.min(s + SECTOR_BYTES, off + n);
+      if (lo < hi) out.set(old.subarray(lo - s, hi - s), lo - off);
+    }
+    return out;
+  }
 
   read(off: number, n: number): Uint8Array {
     const out = new Uint8Array(n).fill(0xff);
@@ -89,7 +139,13 @@ export class Nor {
     return out;
   }
 
-  write(off: number, data: ArrayLike<number>): void {
+  /** Write `data` at `off`. `tracked` (the default) keeps each touched sector's power-on bytes; setup writes don't. */
+  write(off: number, data: ArrayLike<number>, tracked = true): void {
+    if (tracked) {
+      for (let s = Math.floor(off / SECTOR_BYTES) * SECTOR_BYTES; s < Math.min(off + data.length, NOR_BYTES); s += SECTOR_BYTES) {
+        if (!this.boot.has(s)) this.boot.set(s, this.read(s, SECTOR_BYTES));
+      }
+    }
     for (let i = 0; i < data.length; ) {
       const o = off + i;
       if (o >= NOR_BYTES) break;
@@ -125,13 +181,30 @@ export interface SimOptions {
   /** Seconds the clock advances when a stub op runs, by op code. */
   opSeconds?: Record<number, number>;
   label?: string;
+  /** The serial flash's bytes (its size sets the user memory's: 1 MB, or 128 KB); erased 1 MB when left out. */
+  sf?: Uint8Array;
+  /** Test hook: {k: i}: the k-th data poke into the staging buffer lands with its byte i flipped (sum still right). */
+  garblePokes?: Record<number, number>;
+  /** Test hook: [[op, nth]]: a Note On arrives just before the nth call (from 0) of stub op `op`. */
+  noteBeforeOps?: [number, number][];
 }
 
 export class SimSR18 implements Port {
   readonly label: string;
   readonly osSetting: "V2.07" | "1.02" | "auto";
   readonly nor = new Nor();
-  sf: Uint8Array = new Uint8Array(SF_BYTES).fill(0xff);
+  sf: Uint8Array;
+  /** The serial flash as the unit mounted it at the last power-on. */
+  mountedSf: Uint8Array = new Uint8Array(0);
+  /** The latch the app's own mapper believes in: the v2 stub puts it back after each op. */
+  shadowBank = 0;
+  /** v2: the sample DMA never stops, so its NOR ops answer E_BUSY. */
+  dmaStuck = false;
+  readonly garblePokes: Map<number, number>;
+  readonly noteBeforeOps: [number, number][];
+  /** Data pokes into the staging buffer so far, and stub calls so far by op code (for the hooks). */
+  bufPokes = 0;
+  readonly opCounts = new Map<number, number>();
   ram: Uint8Array = new Uint8Array(RAM_BYTES);
   mem = new Map<number, number>();
   bank = 0;
@@ -181,6 +254,9 @@ export class SimSR18 implements Port {
     this.realtime = opts.realtime ?? false;
     this.opSeconds = opts.opSeconds ?? {};
     this.label = opts.label ?? "Demo unit";
+    this.sf = opts.sf ? Uint8Array.from(opts.sf) : new Uint8Array(SF_BYTES).fill(0xff);
+    this.garblePokes = new Map(Object.entries(opts.garblePokes ?? {}).map(([k, v]) => [Number(k), v]));
+    this.noteBeforeOps = (opts.noteBeforeOps ?? []).map(([a, b]) => [a, b]);
     this.powerCycle();
   }
 
@@ -202,6 +278,8 @@ export class SimSR18 implements Port {
     for (const name of Object.keys(LAYERS) as Layer[]) {
       this.ram[channelAddr(name)] = this.stored[name] ?? this.factory[name];
     }
+    this.nor.powerOn();
+    this.mountedSf = Uint8Array.from(this.sf);
     this.mode = hold === "REC" ? "download" : "app";
     this.downloadState = "ready";
     this.downloadBytes = 0;
@@ -219,6 +297,19 @@ export class SimSR18 implements Port {
   /** What playing a sample does to the NOR latch. */
   relatch(bank: number): void {
     this.bank = bank;
+  }
+
+  /** A Note On arrives now (the demo's hook): the latch moves to `noteBank`, as playing a sample does. */
+  noteArrives(): void {
+    this.relatch(this.noteBank);
+  }
+
+  /** What the unit plays now: the NOR as it was at the last power-on (its sample cache). */
+  heard = async (off: number, n: number): Promise<Uint8Array> => this.nor.readBoot(off, n);
+
+  /** The user files the unit mounted at the last power-on: {"type:id": bytes}. */
+  userFiles(): Map<string, Uint8Array> {
+    return readFiles(sfBlocks(this.mountedSf));
   }
 
   // -- the Port
@@ -360,8 +451,9 @@ export class SimSR18 implements Port {
     for (const m of messages) this.emit(Uint8Array.from(m));
   }
 
+  /** Set the NOR's bytes (a test's or the demo's factory contents): heard at once, no power cycle needed. */
   writeNor(off: number, data: ArrayLike<number>): void {
-    this.nor.write(off, data);
+    this.nor.write(off, data, false);
   }
 
   // -- internals
@@ -449,7 +541,9 @@ export class SimSR18 implements Port {
     if (a < WEDGE_POKES[1] && a + data.length > WEDGE_POKES[0]) {
       return this.break(`poke 0x${a.toString(16)}: live app code at 0x200210; the monitor stops`, true);
     }
-    const inStub = FW_CODE <= a && a + data.length <= FW_CODE + FLASHWRITE.length;
+    const inStub =
+      (FW_CODE <= a && a + data.length <= FW_CODE + FLASHWRITE.length) ||
+      (FW_CODE_V2 <= a && a + data.length <= FW_CODE_V2 + FLASHWRITE_V2.length);
     if (!inStub && a !== FLASH_BANK_LATCH) {
       this.pokesSinceCall++;
       if (this.pokesSinceCall > this.runMax) {
@@ -468,6 +562,11 @@ export class SimSR18 implements Port {
     let sum = 0;
     for (const b of data) sum += b;
     this.reply(POKE | REPLY, [...pl.slice(0, 5), sum & 0x7f]);
+    if (BUF <= a && a < BUF + STAGE) {
+      const k = this.bufPokes++;
+      const i = this.garblePokes.get(k);
+      if (i !== undefined && !this.wedged) this.ram[a + i] = (this.ram[a + i] as number) ^ 0x01;
+    }
   }
 
   /** d0 of a monitor `call`, or null when the unit stops answering. */
@@ -476,9 +575,16 @@ export class SimSR18 implements Port {
       for (const name of Object.keys(LAYERS) as Layer[]) this.stored[name] = this.ram[channelAddr(name)] as number;
       return 0;
     }
-    if (target !== FW_CODE) return this.calls.get(target) ?? 0;
-    const loaded = this.ram.subarray(FW_CODE, FW_CODE + FLASHWRITE.length);
-    if (!loaded.every((b, i) => b === FLASHWRITE[i])) {
+    if (target !== FW_CODE && target !== FW_CODE_V2) return this.calls.get(target) ?? 0;
+    if (!this.wedged) {
+      const c = this.u32(FW_PARAMS);
+      const nth = this.opCounts.get(c) ?? 0;
+      this.opCounts.set(c, nth + 1);
+      if (this.noteBeforeOps.some(([o, k]) => o === c && k === nth)) this.relatch(this.noteBank);
+    }
+    const code0 = target === FW_CODE ? FLASHWRITE : FLASHWRITE_V2;
+    const loaded = this.ram.subarray(target, target + code0.length);
+    if (!loaded.every((b, i) => b === code0[i])) {
       this.break("called the stub before it was loaded: the unit crashes", true);
       return null;
     }
@@ -487,6 +593,6 @@ export class SimSR18 implements Port {
     const src = this.u32(FW_PARAMS + 8);
     const n = this.u32(FW_PARAMS + 12);
     this.clock.advance(this.opSeconds[code] ?? 0);
-    return runStubOp(this, code, off, src, n);
+    return target === FW_CODE ? runStubOp(this, code, off, src, n) : runStubV2Op(this, code, off, src, n);
   }
 }

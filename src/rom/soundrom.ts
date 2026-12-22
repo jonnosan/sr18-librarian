@@ -137,6 +137,17 @@ export class SoundRom {
     return out;
   }
 
+  /**
+   * Sound name -> the absolute flash address of its keymap (the 0x124-byte descriptor: 16 zones of 18 bytes, then
+   * the sound's own bytes; byte 290 is 0 for a fixed-pitch sound). A repeated name keeps the last address, as the
+   * Python's dict does.
+   */
+  async keymaps(): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    for (const r of await this.records(MULTISAMPLES)) out.set(r.name, r.at);
+    return out;
+  }
+
   /** Program (kit / bass / aux) -> the sound names on its pads, keyed `drum:Ambient`, `bass:ElecBas1`, …, in order. */
   async kits(): Promise<Map<string, string[]>> {
     const out = new Map<string, string[]>();

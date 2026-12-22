@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { SR18 } from "../src/core/monitor";
 import { fromHex, toHex } from "../src/core/wire";
 import { SimSR18 } from "../src/sim/sim";
-import { SimNotModelled } from "../src/sim/stub";
 import { hash16 } from "../src/write/hash";
 import {
   FLASHWRITE,
@@ -94,11 +93,12 @@ describe("the stub's ops match jtx-remote (vectors/stub.json)", () => {
     expect(d.replyTimeoutMs).toBe(700);
   });
 
-  it("the writes are not in the Demo unit yet, and refused below the sound ROM", async () => {
+  it("the old stub's writes run in the sim, and are refused below the sound ROM", async () => {
     const { sim, d } = setup();
     await loadWriter(d);
-    await expect(op(d, OP_ERASE, 0x80000)).rejects.toBeInstanceOf(SimNotModelled);
-    await expect(op(d, OP_SF_WRITE, 0)).rejects.toBeInstanceOf(SimNotModelled);
+    expect(await op(d, OP_ERASE, 0x80000)).toBe(0);
+    expect(sim.nor.read(0x80000, 4)).toEqual(new Uint8Array([0xff, 0xff, 0xff, 0xff]));
+    expect(await op(d, OP_SF_WRITE, 0)).toBe(0);
     const lax = new SimSR18({ strict: false });
     const d2 = new SR18(lax, { now: () => lax.clock.t * 1000 });
     await loadWriter(d2);

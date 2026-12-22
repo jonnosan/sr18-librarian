@@ -16,7 +16,6 @@ import { CALL, ERROR, MON_MAX_PEEK, MON_MAX_POKE, PEEK, PING, PING_TIMEOUT_MS, P
 import { MON_SIG, MON_VER } from "../src/sim/sim";
 import { cableTest } from "../src/core/selftest";
 import { SimSR18 } from "../src/sim/sim";
-import { SimNotModelled } from "../src/sim/stub";
 import {
   BUF,
   CUR_PLAYER,
@@ -46,7 +45,7 @@ import { vector } from "./helpers";
 import { PIECE_READ, READ_TRIES } from "../src/rom/dumprom";
 import { NUM_BANKS } from "../src/rom/dumpstore";
 import { HDR, MULTISAMPLES, PATTERNS, PROGRAMS, REC, SAMPLES, SONGS, TOC_AT } from "../src/rom/soundrom";
-import { BANK, DESC, WINDOW } from "../src/write/stub";
+import { BANK, DESC, FF_PAGE_AT, FW_CODE_V2, NOR_END, OP_NOR_HASH, OP_VERSION, V2_SIG, WINDOW } from "../src/write/stub";
 
 function unit(opts: ConstructorParameters<typeof SimSR18>[0] = {}) {
   const sim = new SimSR18({ record: true, ...opts });
@@ -187,13 +186,13 @@ describe("the Demo unit", () => {
     expect(await auto.d.pingState()).toMatchObject({ state: "ok" });
   });
 
-  it("a stub call before the stub is loaded crashes the unit; after loading, the no-op runs; the writes are not modelled yet", async () => {
+  it("a stub call before the stub is loaded crashes the unit; after loading, the no-op and the writes run", async () => {
     const { sim, d } = unit({ strict: false });
     await d.poke(FW_PARAMS, [OP_NOP, 0, 0, 0]);
     await d.poke(FW_CODE, FLASHWRITE);
     expect(await d.call(FW_CODE)).toBe(0);
     await d.poke(FW_PARAMS, [6, 0, 0, 0]);
-    await expect(d.call(FW_CODE)).rejects.toBeInstanceOf(SimNotModelled);
+    expect(await d.call(FW_CODE)).toBe(0);
     const fresh = unit({ strict: false });
     fresh.d.replyTimeoutMs = 50;
     await expect(fresh.d.call(FW_CODE)).rejects.toThrow(/no call reply/);
@@ -220,6 +219,7 @@ describe("the Demo unit", () => {
       LAYERS: { ...LAYERS },
       PIECE_READ, READ_TRIES, NUM_BANKS, BANK, WINDOW, DESC, TOC_AT, REC, HDR, SAMPLES, MULTISAMPLES, PATTERNS, SONGS,
       PROGRAMS: { ...PROGRAMS },
+      FW_CODE_V2, V2_SIG, OP_NOR_HASH, OP_VERSION, FF_PAGE_AT, NOR_END,
     };
     for (const k of Object.keys(c)) if (!k.startsWith("FLASHWRITE")) expect([k, ts[k]]).toEqual([k, c[k]]);
     expect(Object.keys(c).length).toBeGreaterThan(30);
