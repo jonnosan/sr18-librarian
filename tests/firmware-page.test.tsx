@@ -340,8 +340,9 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     const stores = new MemoryStores();
     await demoBackup(stores, DEMO_LABEL);
     await stockStep(stores);
-    (main().querySelector("label.check input") as HTMLInputElement).click();
-    await settle();
+    const v106d = () => main().querySelector("label.check input") as HTMLInputElement;
+    if (!v106d().checked) v106d().click(); // set it, not toggle it: the page may already have it on
+    await until(() => v106d().checked);
     button("Check the sound ROM").click();
     await until(() => root.textContent!.includes("Compare with this unit's backup in this browser"));
     expect(root.querySelector("input[aria-label='Type STOCK']")).toBeNull(); // the backup first
@@ -367,7 +368,7 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
       "the built-in factory table (SOUNDROM V1.06d, an SR-18's) won't match — the check uses this unit's own ROM backup",
     );
     // the XR20 Demo compares with SOUNDROM V1.06d by default (an XR20's sounds are not it): no tick needed
-    expect((main().querySelector("label.check input") as HTMLInputElement).checked).toBe(true);
+    await until(() => (main().querySelector("label.check input") as HTMLInputElement).checked);
     button("Check the sound ROM").click();
     await until(() => root.textContent!.includes("Compare with this unit's backup in this browser"));
     button("Compare with this unit's backup in this browser").click();
