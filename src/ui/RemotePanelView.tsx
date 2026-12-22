@@ -10,10 +10,13 @@
  * - A key press loads the writer into the unit's RAM once per connection (checked with one 16-byte peek before
  *   each later press, so a unit switched off and on gets it again), then sends key-down and key-up.
  * - PLAY (code 20) is untested: after PLAY or STOP the page reads the run flag and says whether the unit followed.
+ * - The keys are drawn where they sit on the unit (PanelFace.tsx), with their printed labels. They are offered only
+ *   once a screen read has answered on this connection: a unit that can't answer (stock firmware) can't take keys.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import { later } from "../core/timer";
 import { KEYS, TESTED_KEYS } from "../write/stub";
+import { PanelFace, type KeyState } from "./PanelFace";
 import { Panel, SCREEN_BYTES, readPanel } from "../write/panel";
 import type { Connection } from "./connection";
 import { withUnitLock } from "./guards";
@@ -37,43 +40,6 @@ export function panelFor(conn: Connection): Panel {
   }
   return p;
 }
-
-interface Key {
-  label: string;
-  code: number;
-  title?: string;
-}
-
-const k = (label: string, name: string, title?: string): Key => ({ label, code: KEYS[name] as number, title });
-
-/** The keys as the mockup groups them. RECORD SETUP is not offered; COUNT is a footswitch input, not a key. */
-export const GROUPS: { name: string; keys: Key[] }[] = [
-  {
-    name: "Mode",
-    keys: [k("PRESET", "PRESET"), k("PAT/SONG", "SONG"), k("DRUM SET", "DRUMSET"), k("EFFECTS", "EFFECTS"), k("SYSTEM SETUP", "SYSSET"), k("STEP EDIT", "STEPEDIT")],
-  },
-  {
-    name: "Transport",
-    keys: [k("■ STOP", "STOP"), k("▶ PLAY", "PLAY"), k("● REC", "REC"), k("TAP TEMPO", "TAP"), k("A", "A"), k("B", "B"), k("FILL", "FILL")],
-  },
-  {
-    name: "Edit",
-    keys: [k("ERASE", "ERASE"), k("SAVE/COPY", "SAVE"), k("<PAGE", "PAGE_LEFT"), k("PAGE>", "PAGE_RIGHT"), k("DEC −", "DEC"), k("INC +", "INC")],
-  },
-  { name: "Numbers", keys: [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => k(String(n), `NUM${n}`)) },
-  {
-    name: "Pads",
-    keys: [
-      ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => k(String(n), `PAD${n}`, `pad ${n}`)),
-      k("DRUM", "DRUM", "pad bank"),
-      k("PERC", "PERC", "pad bank"),
-      k("BASS", "BASS", "pad bank"),
-      k("ROLL", "ROLL"),
-      k("MUTE", "MUTE"),
-      k("PAT PLAY", "PATPLAY"),
-    ],
-  },
-];
 
 interface LogLine {
   label: string;
@@ -112,6 +78,8 @@ export function RemotePanelView(props: {
   const [note, setNote] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
   const [log, setLog] = useState<LogLine[]>([]);
+  /** A screen read has answered on this connection: keys are offered from then on. */
+  const [reached, setReached] = useState(false);
   const sendingRef = useRef(false);
 
   useEffect(() => {
@@ -128,6 +96,7 @@ export function RemotePanelView(props: {
     setHeld(false);
     setLog([]);
     setLive(true);
+    setReached(false);
   }, [conn]);
 
   const polling = !!conn && live && !busy && !isHidden;
@@ -148,14 +117,13 @@ export function RemotePanelView(props: {
             setHeld(false);
             setRead(r);
             setError(null);
+            setReached(true);
           }
         } catch (e) {
           if (stopped) return;
           setLive(false);
-          setError(
-            `The unit did not answer the screen read (${e instanceof Error ? e.message : String(e)}). The Remote panel needs ` +
-              `V2.07: check the unit in step 1, then turn Live on again.`,
-          );
+          setReached(false);
+          setError(e instanceof Error ? e.message : String(e));
           return;
         }
       }
@@ -176,15 +144,15 @@ export function RemotePanelView(props: {
     setLog((l) => l.map((x) => (x.at === at ? { ...x, note, bad } : x)));
   }
 
-  async function press(key: Key) {
+  async function press(key: { code: number }, label: string) {
     if (!conn || sendingRef.current) return;
     setNote(null);
     if (busy) {
-      setNote(`Not sent: another step of this page is using the unit. ${key.label} can be pressed when it is done.`);
+      setNote(`Not sent: another step of this page is using the unit. ${label} can be pressed when it is done.`);
       return;
     }
     sendingRef.current = true;
-    setSending(key.label);
+    setSending(label);
     const at = new Date();
     try {
       const p = panelFor(conn);
@@ -196,20 +164,20 @@ export function RemotePanelView(props: {
         setNote(`Not sent: the unit is busy with another step or another tab of this page (a backup, a write or a flash).`);
         return;
       }
-      addLog({ label: key.label, at });
+      addLog({ label, at });
       if (key.code === KEYS.PLAY || key.code === KEYS.STOP) {
         const want = key.code === KEYS.PLAY;
         await wait(FOLLOW_MS);
         const run = await withUnitLock(() => readPanel(conn.unit));
         if (run !== "busy") {
           setRead(run);
-          const untested = TESTED_KEYS.has(key.code) ? "" : ` (code ${key.code}, untested)`;
+          const untested = TESTED_KEYS.has(key.code) ? "" : " (an untested key: it may not be PLAY on a unit)";
           if (run.running === want) annotate(at, want ? "the unit is playing" : "the unit stopped", false);
           else annotate(at, want ? `the unit is not playing${untested}` : `the unit is still playing${untested}`, true);
         }
       }
     } catch (e) {
-      setNote(`${key.label} was not sent: ${e instanceof Error ? e.message : String(e)}`);
+      setNote(`${label} was not sent: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       sendingRef.current = false;
       setSending(null);
@@ -235,11 +203,17 @@ export function RemotePanelView(props: {
           ? "paused while this tab is hidden"
           : "read from the unit 3× a second";
   const screen = read?.screen ?? " ".repeat(SCREEN_BYTES);
+  const notYet = !reached ? (error ? "the unit can't take keys from this page (see above)" : "waiting for the first screen read") : null;
+  const keyState = (k: { code: number }): KeyState => ({
+    untested: !TESTED_KEYS.has(k.code),
+    disabled: busy ? "another step of this page is using the unit" : sending ? "sending the last key" : (notYet ?? undefined),
+  });
+  const heading = reached && !error ? "connected · screen live" : props.status;
   return (
     <section class="card remote">
       <div class="row remote-head">
         <h2>Remote panel</h2>
-        <span class="muted">{props.status}</span>
+        <span class="muted">{heading}</span>
         <span class="run">
           <span class={`dot ${read ? (read.running ? "ok" : "none") : "none"}`} aria-hidden="true" />{" "}
           {read ? (read.running ? "playing" : "stopped") : "not read yet"}
@@ -248,42 +222,43 @@ export function RemotePanelView(props: {
           <input type="checkbox" checked={live} onChange={(e) => setLive((e.target as HTMLInputElement).checked)} /> Live
         </label>
       </div>
-      <pre class={`lcd${live && !busy && !held ? "" : " stale"}`} aria-label="The unit's screen" aria-live="off">
-        {screen}
-      </pre>
       <p class="muted small">
-        Screen: {state}. It is the 24-byte screen buffer as it is, other bytes shown as spaces; how the unit lays out the
-        characters past the 16th is <span class="tag">untested</span>.
+        The unit's own screen and keys, from here. Screen: {state}.
+        {conn.kind === "demo" && " The Demo unit's screen only changes on PLAY and STOP: other keys are sent and listed under Last keys, but its screen stays as it is."}
       </p>
-      {error && <p class="bad">{error}</p>}
+      {error && (
+        <div class="note bad">
+          <p class="plain-text">
+            <b>This unit didn't answer the panel's screen read.</b> The Remote panel needs the V2.07 firmware: a unit on
+            stock 1.02 answers nothing over MIDI. Update it in step 2 (or, if it already runs V2.07, check the cables in
+            step 1), then turn Live on again.
+          </p>
+          <details class="more">
+            <summary>What the page saw</summary>
+            <span class="mono small">{error}</span>
+          </details>
+        </div>
+      )}
       {busy && <p class="warn">The unit is busy with another step of this page: the screen is not read and keys are not sent until it is done.</p>}
       {!busy && held && <p class="warn">Another step or another tab of this page holds the unit: the screen is not read until it lets go.</p>}
 
-      <div class="keys">
-        {GROUPS.map((g) => (
-          <div class="keyrow" key={g.name}>
-            <span class="keygroup muted">{g.name}</span>
-            <span class="keybtns">
-              {g.keys.map((key) => (
-                <button
-                  key={key.code}
-                  class={`key${TESTED_KEYS.has(key.code) ? "" : " untested"}`}
-                  disabled={busy || !!sending}
-                  title={`${key.title ?? key.label}: code ${key.code}${TESTED_KEYS.has(key.code) ? "" : ", untested"}`}
-                  onClick={() => void press(key)}
-                >
-                  {key.label}
-                </button>
-              ))}
-            </span>
-          </div>
-        ))}
-      </div>
-      <p class="muted small">
-        RECORD SETUP is not offered: it froze the unit twice. COUNT is not offered either: in the firmware's key table it
-        and START are the footswitch inputs, not panel keys. Keys with a dashed edge are <span class="tag">untested</span>{" "}
-        (their codes come from the firmware's own key table); STOP, PAT/SONG, DRUM SET, EFFECTS, ERASE, SAVE/COPY,
-        SYSTEM SETUP and REC have been tried on a unit.
+      <PanelFace
+        screen={
+          <pre class={`lcd${live && !busy && !held ? "" : " stale"}`} aria-label="The unit's screen" aria-live="off">
+            {screen}
+          </pre>
+        }
+        keyState={keyState}
+        onPress={(k, name) => void press(k, name)}
+        dialNote="can't be turned from here: INC and DEC do its job"
+      />
+      <p class="muted small panel-legend">
+        <span>
+          <span class="legend-key" aria-hidden="true" /> dashed edge and dot: <span class="tag">untested</span> on a unit
+          so far
+        </span>
+        <span>RECORD SETUP is drawn but never sent.</span>
+        {notYet && <span>Keys wait for the first screen read.</span>}
       </p>
       {sending && <p class="busy">Sending {sending}…</p>}
       {note && <p class="bad">{note}</p>}
@@ -303,9 +278,28 @@ export function RemotePanelView(props: {
       </p>
       <p class="note">
         Keys change the unit exactly as its own panel does, including erasing and saving. A key is a quick press and
-        release (no holding), a pad plays at one fixed level, and the data wheel can't be turned from here: DEC and INC
-        do its job.
+        release (no holding), a pad plays at one fixed level, and the dial can't be turned from here: INC and DEC do
+        its job.
       </p>
+      <details class="more">
+        <summary>Details</summary>
+        <ul class="small">
+          <li>
+            The screen is the unit's 24-character screen buffer as it is, other bytes shown as spaces. How the unit lays
+            out the characters past the 16th is <span class="tag">untested</span>.
+          </li>
+          <li>
+            RECORD SETUP froze the unit twice, so it is never sent. COUNT and START are the footswitch inputs, not
+            panel keys, so they are not drawn.
+          </li>
+          <li>
+            Every key's code comes from the firmware's own key table. STOP, PATTERN/SONG, DRUM SET, EFFECTS, ERASE,
+            SAVE/COPY, SYSTEM SETUP and REC have been tried on a unit; the rest are <span class="tag">untested</span>.
+            Which PAGE key is up and which is down is inferred from the manual.
+          </li>
+          <li>The REC and TEMPO lights are drawn but not read from the unit.</li>
+        </ul>
+      </details>
     </section>
   );
 }

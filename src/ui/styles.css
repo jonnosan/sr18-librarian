@@ -10,6 +10,15 @@
   --bad: #b42318;
   --tag-bg: #fff4d6;
   --tag-text: #7a5200;
+  --body: #ecebe7;
+  --well: #dad9d4;
+  --keycap: #fbfbf9;
+  --keyedge: #9b9a95;
+  --printed: #55545a;
+  --lcd: #c9d6b4;
+  --lcd-edge: #b4c39c;
+  --lcd-text: #1f2a14;
+  --lcd-stale: #6f7a62;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -25,6 +34,15 @@
     --bad: #ff7b6e;
     --tag-bg: #3a2f12;
     --tag-text: #f0c869;
+    --body: #26262b;
+    --well: #1c1c20;
+    --keycap: #34343b;
+    --keyedge: #5d5d66;
+    --printed: #8a8a93;
+    --lcd: #1f2a1a;
+    --lcd-edge: #2e3d27;
+    --lcd-text: #c8e6a6;
+    --lcd-stale: #7c8f6b;
   }
 }
 * { box-sizing: border-box; }
@@ -196,14 +214,84 @@ table.plan td.mono { white-space: nowrap; }
 .remote-head h2 { margin: 0; }
 .remote-head .run { font-variant-numeric: tabular-nums; }
 .lcd {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.15rem; white-space: pre;
-  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 8px 0 4px;
-  overflow-x: auto; max-width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; margin: 0;
+  font-size: clamp(11px, 2.1cqi, 20px); color: var(--lcd-text); background: none; border: 0; padding: 0;
+  overflow: hidden; max-width: 100%;
 }
-.lcd.stale { color: var(--muted); }
-.keys { display: grid; gap: 6px; margin: 10px 0; }
-.keyrow { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
-.keygroup { width: 6.5em; flex: none; font-size: 0.85rem; }
-.keybtns { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
-.key { min-width: 2.4em; font-variant-numeric: tabular-nums; }
-.key.untested { border-style: dashed; }
+.lcd.stale { color: var(--lcd-stale); }
+
+/* The SR-18's top panel (PanelFace.tsx): one drawing when wide, stacked blocks when narrow. */
+.sr18 { container-type: inline-size; margin: 10px 0; }
+.sr18-frame {
+  position: relative; width: 100%; aspect-ratio: var(--ar);
+  background: var(--body); border: 1px solid var(--line); border-radius: 14px;
+}
+.pgroup { position: absolute; left: var(--l); top: var(--t); width: var(--w); height: var(--h); }
+.pgroup > * { position: absolute; }
+.pbox { border: 1.5px solid var(--printed); border-radius: 4px; background: var(--well); }
+.sr18 .key {
+  display: flex; align-items: center; justify-content: center; padding: 0 2px; margin: 0; overflow: hidden;
+  font-size: clamp(9px, 1.15cqi, 12px); line-height: 1.1; font-weight: 600; letter-spacing: 0.02em;
+  background: var(--keycap); border: 1.5px solid var(--keyedge); border-radius: 5px; color: var(--text);
+  box-shadow: 0 1px 0 var(--keyedge);
+}
+.sr18 .key:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+.sr18 .key.big { font-size: clamp(10px, 1.5cqi, 15px); }
+.sr18 .key.untested { border-style: dashed; }
+.sr18 .key.untested::after {
+  content: ""; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--tag-text);
+}
+.sr18 .padkey.untested::after { top: auto; bottom: 4px; left: 5px; right: auto; }
+.sr18 .key.refused { opacity: 0.45; text-decoration: line-through; }
+.sr18 .key:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.klabel { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-width: 0; }
+.kl { white-space: nowrap; }
+.ksub { font-size: 0.78em; font-weight: 400; color: var(--muted); }
+.tri { font-size: 1.1em; line-height: 1; font-weight: 400; }
+.klabel:has(.tri.inline) { flex-direction: row; gap: 3px; }
+.sr18 .padkey { flex-direction: column; align-items: stretch; justify-content: space-between; padding: 4px 6px; font-weight: 600; border-radius: 6px; }
+.pad-top { display: flex; justify-content: space-between; gap: 4px; align-items: baseline; text-align: left; }
+.pad-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pad-note { color: var(--muted); font-weight: 500; }
+.pad-num { align-self: flex-end; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+svg.hat { vertical-align: -1px; stroke: currentColor; stroke-width: 1.6; }
+.lcdbox {
+  display: flex; align-items: center; justify-content: center; padding: 0 4%;
+  background: var(--lcd); border: 3px solid var(--printed); border-radius: 6px; box-shadow: inset 0 0 0 2px var(--lcd-edge);
+}
+.led { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: clamp(9px, 1cqi, 11px); font-weight: 600; color: var(--muted); }
+.lamp { width: 9px; height: 9px; border-radius: 50%; background: var(--well); border: 1px solid var(--keyedge); }
+.dial { display: flex; flex-direction: column; align-items: center; gap: 4px; justify-content: flex-start; }
+.knob {
+  position: relative; display: block; width: 100%; aspect-ratio: 1; border-radius: 50%;
+  border: 2px solid var(--keyedge); background: radial-gradient(circle at 50% 45%, var(--keycap), var(--well)); cursor: not-allowed;
+}
+.dimple { position: absolute; left: 39%; top: 8%; width: 22%; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--keyedge); background: var(--well); }
+.diall { font-size: clamp(9px, 1cqi, 11px); font-weight: 600; color: var(--muted); white-space: nowrap; }
+
+@container (max-width: 639px) {
+  .sr18-frame { aspect-ratio: auto; display: flex; flex-direction: column; gap: 14px; padding: 10px; }
+  .pgroup { position: relative; left: auto; top: auto; width: 100%; height: auto; aspect-ratio: var(--ar-narrow); }
+  .pgroup-top {
+    aspect-ratio: auto; display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 8px 14px;
+  }
+  .pgroup-top > * { position: static !important; width: auto !important; height: auto !important; }
+  .pgroup-top .lcdbox { grid-column: 1 / -1; padding: 10px 8px; }
+  .pgroup-top .led { position: static !important; width: auto !important; height: auto !important; flex-direction: row; gap: 6px; }
+  .pgroup-top .dial { grid-column: 4; flex-direction: row; gap: 8px; }
+  .pgroup-top .knob { width: 52px !important; }
+  .lcd { font-size: clamp(11px, 4.1cqi, 18px); }
+  .sr18 .key { font-size: 10px; }
+  .sr18 .key.big { font-size: 12px; }
+  .sr18 .padkey { padding: 3px 4px; font-size: 10px; }
+  .sr18-frame { padding: 8px 6px; }
+  .pad-top { flex-direction: column; gap: 0; }
+  .pad-name { white-space: normal; overflow: visible; overflow-wrap: normal; line-height: 1.15; }
+  .pad-note { font-size: 0.9em; }
+}
+
+.panel-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.legend-key { display: inline-block; width: 22px; height: 14px; border: 1.5px dashed var(--keyedge); border-radius: 3px; position: relative; vertical-align: -2px; background: var(--keycap); }
+.legend-key::after { content: ""; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--tag-text); }
+details.more { margin: 8px 0; }
+details.more summary { cursor: pointer; color: var(--muted); }

@@ -54,6 +54,13 @@ function button(text: string, exact = false): HTMLButtonElement {
   return b as HTMLButtonElement;
 }
 
+/** A panel key by its firmware code (the buttons are drawn as the unit lays them out). */
+function keyBtn(code: number): HTMLButtonElement {
+  const b = root.querySelector(`.sr18 button[data-code="${code}"]`);
+  if (!b) throw new Error(`no key ${code} in: ${root.textContent}`);
+  return b as HTMLButtonElement;
+}
+
 const lcd = () => root.querySelector(".lcd")?.textContent ?? "";
 const text = () => root.textContent!;
 
@@ -102,8 +109,10 @@ describe("the Remote panel with the Demo unit", () => {
     expect(text()).toContain("stopped");
     expect(text()).toContain("read from the unit 3× a second");
     expect(text()).toContain("Keys change the unit exactly as its own panel does, including erasing and saving.");
-    expect(text()).toContain("RECORD SETUP is not offered");
-    expect(text()).toContain("COUNT is not offered");
+    expect(text()).toContain("RECORD SETUP froze the unit twice, so it is never sent.");
+    expect(text()).toContain("COUNT and START are the footswitch inputs");
+    expect(text()).toContain("connected · screen live");
+    expect(text()).toContain("The Demo unit's screen only changes on PLAY and STOP");
     // the unit plays from its own panel: the page follows
     sim().setRunning(true);
     await until(() => lcd().startsWith(PLAYING_TEXT));
@@ -115,24 +124,28 @@ describe("the Remote panel with the Demo unit", () => {
   it("keys: PLAY then STOP, the writer loaded once, the log, untested keys marked", async () => {
     await openRemote();
     const s = sim();
-    expect(button("▶ PLAY").classList.contains("untested")).toBe(true);
-    expect(button("■ STOP").classList.contains("untested")).toBe(false);
-    expect([...root.querySelectorAll("button.key")].some((b) => /RECORD SETUP|COUNT/.test(b.textContent!))).toBe(false);
-    expect([...root.querySelectorAll("button")].some((b) => /code 9(,|$)/.test(b.title))).toBe(false); // no button sends 9
-    button("▶ PLAY").click();
+    expect(keyBtn(KEYS.PLAY!).classList.contains("untested")).toBe(true);
+    expect(keyBtn(KEYS.STOP!).classList.contains("untested")).toBe(false);
+    // RECORD SETUP is drawn where it is on the unit, but disabled: it is never sent
+    const recset = keyBtn(KEYS.RECSET!);
+    expect(recset.disabled).toBe(true);
+    expect(recset.title).toBe("froze the unit twice: not sent");
+    recset.dispatchEvent(new Event("click", { bubbles: true }));
+    expect([...root.querySelectorAll("button.key")].some((b) => /COUNT|START/.test(b.textContent!))).toBe(false);
+    keyBtn(KEYS.PLAY!).click();
     await until(() => text().includes("the unit is playing"));
     expect(s.running()).toBe(true);
     await until(() => lcd().startsWith(PLAYING_TEXT));
-    button("■ STOP").click();
+    keyBtn(KEYS.STOP!).click();
     await until(() => text().includes("the unit stopped"));
     expect(s.running()).toBe(false);
-    button("ERASE").click();
+    keyBtn(KEYS.ERASE!).click();
     await until(() => text().includes("ERASE ("));
     expect(s.poked.filter(([a]) => a === FW_CODE).length).toBe(1); // the writer, once for this connection
     const keyDowns = s.fnCalls.filter(([, a]) => a === 0x200000).map(([, , b]) => b);
     expect(keyDowns).toEqual([KEYS.PLAY, KEYS.STOP, KEYS.ERASE]);
     expect(s.violations).toEqual([]);
-    expect(root.textContent).toMatch(/Last keys: ERASE \(\d\d:\d\d:\d\d\) · ■ STOP \(\d\d:\d\d:\d\d\) the unit stopped · ▶ PLAY/);
+    expect(root.textContent).toMatch(/Last keys: ERASE \(\d\d:\d\d:\d\d\) · STOP \(\d\d:\d\d:\d\d\) the unit stopped · PLAY/);
   });
 
   it("PLAY that does not start the unit is reported against its untested code", async () => {
@@ -142,8 +155,8 @@ describe("the Remote panel with the Demo unit", () => {
     s.setRunning = (on: boolean) => {
       if (!on) orig(on); // the sim's PLAY is ignored, as if code 20 were not PLAY
     };
-    button("▶ PLAY").click();
-    await until(() => text().includes("the unit is not playing (code 20, untested)"));
+    keyBtn(KEYS.PLAY!).click();
+    await until(() => text().includes("the unit is not playing (an untested key"));
   });
 
   it("pauses while another holder has the unit's lock, and refuses keys then", async () => {
@@ -151,7 +164,7 @@ describe("the Remote panel with the Demo unit", () => {
     await openRemote();
     locks.other = true;
     await until(() => text().includes("paused: another step or tab holds the unit"));
-    button("■ STOP").click();
+    keyBtn(KEYS.STOP!).click();
     await until(() => text().includes("Not sent: the unit is busy"), LOCK_GRACE_MS + 3000);
     expect(sim().fnCalls.length).toBe(0);
     locks.other = false;
@@ -194,7 +207,7 @@ describe("the Remote panel with the Demo unit", () => {
     s.send = () => {
       sent++; // nothing comes back: the cable is out
     };
-    await until(() => text().includes("did not answer the screen read"), 8000);
+    await until(() => text().includes("didn't answer the panel's screen read"), 8000);
     expect(text()).toContain("Live is off");
     const at = sent;
     await sleep(1000);
@@ -219,8 +232,8 @@ describe("the Remote panel with the Demo unit", () => {
     const locks = fakeLocks();
     await openRemote();
     locks.other = true; // a write, flash or backup in this or another tab: it holds the unit's lock for minutes
-    for (const k of ["■ STOP", "▶ PLAY", "ERASE", "SAVE/COPY"]) {
-      button(k).click();
+    for (const k of [KEYS.STOP!, KEYS.PLAY!, KEYS.ERASE!, KEYS.SAVE!]) {
+      keyBtn(k).click();
       await until(() => text().includes("Not sent: the unit is busy"), LOCK_GRACE_MS + 3000);
     }
     expect(sim().fnCalls).toEqual([]);
@@ -238,6 +251,65 @@ describe("the Remote panel with the Demo unit", () => {
   });
 });
 
+describe("the Remote panel is drawn as the unit's own panel", () => {
+  it("every one of the 48 key codes is drawn once, with its printed label, where it sits", async () => {
+    await openRemote();
+    const codes = [...root.querySelectorAll(".sr18 button.key")].map((b) => Number((b as HTMLElement).dataset.code));
+    expect(codes.length).toBe(48);
+    expect([...codes].sort((a, b) => a - b)).toEqual(Array.from({ length: 48 }, (_, i) => i + 1));
+    const label = (c: number) => keyBtn(c).getAttribute("aria-label");
+    expect(label(KEYS.SONG!)).toBe("PATTERN/ SONG");
+    expect(label(KEYS.PRESET!)).toBe("PRESET/ USER");
+    expect(label(KEYS.PATPLAY!)).toBe("PTN PLAY");
+    expect(label(KEYS.PAGE_RIGHT!)).toBe("PAGE up");
+    expect(label(KEYS.PAGE_LEFT!)).toBe("PAGE down");
+    expect(keyBtn(KEYS.REC!).textContent).toBe("REC(ENTER)");
+    expect(keyBtn(KEYS.PLAY!).textContent).toBe("PLAY(PAUSE)");
+    // the pads: named as printed, 7-12 over 1-6, each with its note letter and number
+    expect(label(KEYS.PAD1!)).toBe("Pad 1, Kick");
+    expect(label(KEYS.PAD4!)).toBe("Pad 4, HiHat (closed)");
+    expect(label(KEYS.PAD6!)).toBe("Pad 6, HiHat (open)");
+    expect(label(KEYS.PAD12!)).toBe("Pad 12, Bell");
+    expect(keyBtn(KEYS.PAD8!).textContent).toBe("Tom 2F#8");
+    const top = (c: number) => parseFloat(keyBtn(c).style.top);
+    const left = (c: number) => parseFloat(keyBtn(c).style.left);
+    expect(top(KEYS.PAD7!)).toBeLessThan(top(KEYS.PAD1!));
+    expect(left(KEYS.PAD1!)).toBeLessThan(left(KEYS.PAD2!));
+    expect(Math.abs(left(KEYS.PAD7!) - left(KEYS.PAD1!))).toBeLessThan(0.01);
+    // the number keys: 1-5 over 6-0; the dial is drawn but is not a button
+    expect(top(KEYS.NUM1!)).toBeLessThan(top(KEYS.NUM6!));
+    expect(root.querySelector(".sr18 .knob")!.getAttribute("aria-label")).toContain("can't be turned from here");
+    // the stacked blocks keep their internal layout: each block's keys are placed inside it
+    expect([...root.querySelectorAll(".sr18 .pgroup")].map((g) => g.getAttribute("aria-label"))).toEqual([
+      "Screen and dial",
+      "Number, pad bank and transport keys",
+      "Mode and setup keys",
+      "Pads",
+    ]);
+  });
+
+  it("a pad press is logged by its printed name", async () => {
+    await openRemote();
+    keyBtn(KEYS.PAD1!).click();
+    await until(() => text().includes("Pad 1 Kick ("));
+    expect(sim().fnCalls.filter(([, a]) => a === 0x200000).map(([, , b]) => b)).toEqual([KEYS.PAD1]);
+  });
+
+  it("a stock unit: a plain message, and the keys stay off", async () => {
+    mount();
+    await until(() => text().includes("not checked"));
+    const sel = root.querySelector("select") as HTMLSelectElement;
+    sel.value = "demo-stock";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    button("Remote panel").click();
+    await until(() => text().includes("This unit didn't answer the panel's screen read."), 10000);
+    expect(text()).toContain("needs the V2.07 firmware");
+    expect(text()).not.toContain("connected · screen live");
+    expect(keyBtn(KEYS.STOP!).disabled).toBe(true);
+    expect(keyBtn(KEYS.STOP!).title).toContain("can't take keys");
+  });
+});
+
 describe("sound-ROM reads refuse a playing unit", () => {
   it("the Library's live read: refused with the way to STOP, then works once stopped", async () => {
     mount();
@@ -252,7 +324,7 @@ describe("sound-ROM reads refuse a playing unit", () => {
     // the link goes to the Remote panel, where STOP stops it
     [...root.querySelectorAll(".playing button")].find((b) => b.textContent === "Remote panel")!.dispatchEvent(new Event("click", { bubbles: true }));
     await until(() => !!root.querySelector(".lcd") && lcd().startsWith(PLAYING_TEXT));
-    button("■ STOP").click();
+    keyBtn(KEYS.STOP!).click();
     await until(() => text().includes("the unit stopped"));
     button("Library").click();
     await until(() => text().includes("read the lists from the unit itself"));
