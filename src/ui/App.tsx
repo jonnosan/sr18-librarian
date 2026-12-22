@@ -45,7 +45,19 @@ function stamp(d: Date): string {
 }
 
 export function App(props: { stores?: Stores } = {}) {
-  const [stores] = useState<Stores>(() => props.stores ?? defaultStores());
+  const [stores, setStores] = useState<Stores>(() => props.stores ?? defaultStores());
+  const [dumping, setDumping] = useState(false);
+
+  // OPFS can be there and still refuse (Firefox private windows, a worker the browser will not start): keep the
+  // backup in memory then, and the step 3 card says so.
+  useEffect(() => {
+    if (stores.kind !== "opfs") return;
+    let live = true;
+    stores.labels().catch(() => live && setStores(new MemoryStores()));
+    return () => {
+      live = false;
+    };
+  }, [stores]);
   const support = midiSupport();
   const [source, setSource] = useState<string>(support.ok ? REAL : (DEMOS[0]?.id ?? ""));
   const [access, setAccess] = useState<MIDIAccess | null>(null);
@@ -155,7 +167,7 @@ export function App(props: { stores?: Stores } = {}) {
         <div class="row">
           <label>
             Unit{" "}
-            <select value={source} onChange={(e) => setSource((e.target as HTMLSelectElement).value)}>
+            <select value={source} disabled={dumping} onChange={(e) => setSource((e.target as HTMLSelectElement).value)}>
               <option value={REAL} disabled={!support.ok}>
                 A real SR-18 over MIDI
               </option>
@@ -173,7 +185,7 @@ export function App(props: { stores?: Stores } = {}) {
             <>
               <label>
                 MIDI in{" "}
-                <select value={inId} onChange={(e) => setInId((e.target as HTMLSelectElement).value)}>
+                <select value={inId} disabled={dumping} onChange={(e) => setInId((e.target as HTMLSelectElement).value)}>
                   {ports.inputs.length === 0 && <option value="">(no inputs)</option>}
                   {ports.inputs.map((p) => (
                     <option value={p.id} key={p.id}>
@@ -184,7 +196,7 @@ export function App(props: { stores?: Stores } = {}) {
               </label>
               <label>
                 MIDI out{" "}
-                <select value={outId} onChange={(e) => setOutId((e.target as HTMLSelectElement).value)}>
+                <select value={outId} disabled={dumping} onChange={(e) => setOutId((e.target as HTMLSelectElement).value)}>
                   {ports.outputs.length === 0 && <option value="">(no outputs)</option>}
                   {ports.outputs.map((p) => (
                     <option value={p.id} key={p.id}>
@@ -255,16 +267,22 @@ export function App(props: { stores?: Stores } = {}) {
             </section>
           </>
         )}
-        {view === "backup" && (
-          <BackupView
-            conn={conn}
-            stores={stores}
-            label={label}
-            setLabel={setRealLabel}
-            onChanged={() => setDumpsChanged((n) => n + 1)}
-          />
+        {/* Kept alive (hidden) while a backup runs, so looking at another view does not stop it. */}
+        {(view === "backup" || dumping) && (
+          <div hidden={view !== "backup"}>
+            <BackupView
+              conn={conn}
+              stores={stores}
+              label={label}
+              setLabel={setRealLabel}
+              onChanged={() => setDumpsChanged((n) => n + 1)}
+              onRunning={setDumping}
+            />
+          </div>
         )}
-        {view === "library" && <LibraryView conn={conn} stores={stores} label={label} dumpsChanged={dumpsChanged} />}
+        {view === "library" && (
+          <LibraryView conn={conn} stores={stores} label={label} dumpsChanged={dumpsChanged} dumping={dumping} />
+        )}
       </main>
 
       <footer>

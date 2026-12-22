@@ -18,6 +18,8 @@ interface FileSystemSyncAccessHandle {
 
 const ROOT = "sr18-rom";
 const handles = new Map<string, FileSystemSyncAccessHandle>();
+/** Handles being opened: a second request for the same file waits for the first (a sync handle is exclusive). */
+const opening = new Map<string, Promise<FileSystemSyncAccessHandle | null>>();
 
 async function root(): Promise<FileSystemDirectoryHandle> {
   return (await navigator.storage.getDirectory()).getDirectoryHandle(ROOT, { create: true });
@@ -47,11 +49,21 @@ async function sync(label: string, name: string, create: boolean): Promise<FileS
   const key = `${label}/${name}`;
   const open = handles.get(key);
   if (open) return open;
-  const fh = await fileHandle(label, name, create);
-  if (!fh) return null;
-  const h = await (fh as unknown as { createSyncAccessHandle(): Promise<FileSystemSyncAccessHandle> }).createSyncAccessHandle();
-  handles.set(key, h);
-  return h;
+  const pending = opening.get(key);
+  if (pending) return pending;
+  const made = (async () => {
+    const fh = await fileHandle(label, name, create);
+    if (!fh) return null;
+    const h = await (fh as unknown as { createSyncAccessHandle(): Promise<FileSystemSyncAccessHandle> }).createSyncAccessHandle();
+    handles.set(key, h);
+    return h;
+  })();
+  opening.set(key, made);
+  try {
+    return await made;
+  } finally {
+    opening.delete(key);
+  }
 }
 
 function close(label: string, name?: string): void {

@@ -3,9 +3,9 @@
  * folder instead, and download the backup as a folder or a .tar.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
-import { BANK_BYTES, NUM_BANKS, dumpStatus, type DumpStatus, type Stores } from "../rom/dumpstore";
+import { BANK_BYTES, NUM_BANKS, SUMS, dumpStatus, type DumpStatus, type Stores } from "../rom/dumpstore";
 import { DumpError, DumpPaused, dumpRom, type DumpProgress } from "../rom/dumprom";
-import { safetyCopy, safetyText, type Safety } from "../rom/sums";
+import { safetyCopy, safetyText, sumsText, type Safety } from "../rom/sums";
 import { dumpTar, exportToDirectory, folderName, fromDirectory, fromFileList, importDump, type PickedFile } from "../rom/transfer";
 import { OpfsStore } from "../rom/opfs";
 import type { Connection } from "./connection";
@@ -36,6 +36,15 @@ export function duration(s: number): string {
   return `${Math.max(0, Math.round(s))} s`;
 }
 
+/**
+ * A unit name as a folder name in the browser's file system: no path separators or characters a file system
+ * refuses, not "." or "..", at most 60 characters.
+ */
+export function safeLabel(raw: string): string {
+  const s = raw.replace(/[\\/:*?"<>|\x00-\x1f]+/g, "-").trim().slice(0, 60).trim();
+  return !s || s === "." || s === ".." ? "My SR-18" : s;
+}
+
 function Untested() {
   return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
 }
@@ -46,6 +55,8 @@ export function BackupView(props: {
   label: string;
   setLabel: (l: string) => void;
   onChanged: () => void;
+  /** Told when a backup starts and stops, so the page keeps this view alive (and the unit choice fixed) meanwhile. */
+  onRunning?: (on: boolean) => void;
 }) {
   const { conn, stores, label } = props;
   const store = stores.open(label);
@@ -61,6 +72,11 @@ export function BackupView(props: {
   const fileInput = useRef<HTMLInputElement>(null);
   const demo = conn?.kind === "demo";
   const running = run.phase === "running";
+  const onRunning = props.onRunning;
+
+  useEffect(() => {
+    onRunning?.(running);
+  }, [running]);
 
   async function refresh() {
     const s = await dumpStatus(store);
@@ -84,15 +100,15 @@ export function BackupView(props: {
   async function start() {
     if (!conn) return;
     setNote(null);
-    const ping = await conn.unit.pingState();
-    if (ping.state !== "ok") {
-      setRun({ phase: "stopped", message: "The unit does not answer as V2.07. Check it in step 1 first (the backup needs the V2.07 monitor)." });
-      return;
-    }
     const awakeKeeper = new KeepAwake();
     stop.current = false;
     const t = { rereads: 0, checked: 0 };
-    const outcome = await withUnitLock(async () => {
+    const outcome = await withUnitLock(async (): Promise<Run> => {
+      // Pinged under the lock: another tab driving the unit would otherwise see this ping's reply among its own.
+      const ping = await conn.unit.pingState().catch(() => ({ state: "silent" as const }));
+      if (ping.state !== "ok") {
+        return { phase: "stopped", message: "The unit does not answer as V2.07. Check it in step 1 first (the backup needs the V2.07 monitor)." };
+      }
       warnOnLeave(true);
       await awakeKeeper.start();
       setAwake(awakeKeeper.held);
@@ -164,12 +180,18 @@ export function BackupView(props: {
     setNote(null);
     setBusy("Checking the folder…");
     try {
-      const res = await importDump(files, store, (k, n) => setBusy(`Checking and copying… ${Math.round((100 * k) / n)}%`));
-      setNote(res.ok ? `✓ Imported: ${res.note}.` : `✗ Not imported: ${res.why}`);
+      // Under the unit lock: a backup running in another tab writes these same files.
+      const res = await withUnitLock(() =>
+        importDump(files, store, (k, n) => setBusy(`Checking and copying… ${Math.round((100 * k) / n)}%`)),
+      );
+      if (res === "busy") setNote("✗ Not imported: a backup is running in another tab of this page. Finish or pause it there first.");
+      else setNote(res.ok ? `✓ Imported: ${res.note}.` : `✗ Not imported: ${res.why}`);
       await persistStorage();
     } catch (e) {
       setNote(`✗ Not imported: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
+      // Close the files the import wrote, or another tab could not write them (OPFS sync handles are exclusive).
+      if (store instanceof OpfsStore) await store.release().catch(() => undefined);
       setBusy(null);
       await refresh();
       props.onChanged();
@@ -205,14 +227,34 @@ export function BackupView(props: {
     setBusy("Building the .tar…");
     try {
       download(`${folderName(label)}.tar`, await dumpTar(store), "application/x-tar");
+    } catch (e) {
+      setNote(`✗ ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(null);
     }
   }
 
+  /** All 32 banks are in but SHA256SUMS is not (the tab closed between the last bank and the sums): write it. */
+  async function writeSums() {
+    setBusy("Writing SHA256SUMS…");
+    try {
+      await store.put(SUMS, new TextEncoder().encode(await sumsText(store)));
+      if (store instanceof OpfsStore) await store.release().catch(() => undefined);
+    } catch (e) {
+      setNote(`✗ ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(null);
+      await refresh();
+      props.onChanged();
+    }
+  }
+
   async function remove() {
     if (!confirm(`Delete the ROM backup "${label}" from this browser? Download it first if you want to keep it.`)) return;
-    await stores.removeLabel(label);
+    if ((await withUnitLock(() => stores.removeLabel(label))) === "busy") {
+      setNote("✗ Not deleted: a backup is running in another tab of this page.");
+      return;
+    }
     setRun({ phase: "idle" });
     await refresh();
     props.onChanged();
@@ -253,7 +295,7 @@ export function BackupView(props: {
             list="labels"
             value={label}
             disabled={running || demo}
-            onChange={(e) => props.setLabel((e.target as HTMLInputElement).value.trim() || "My SR-18")}
+            onChange={(e) => props.setLabel(safeLabel((e.target as HTMLInputElement).value))}
           />
           <datalist id="labels">{labels.map((l) => <option value={l} key={l} />)}</datalist>
         </label>
@@ -327,6 +369,14 @@ export function BackupView(props: {
         <div class="done-box">
           <p class={safety?.ok ? "ok" : "bad"}>
             {safety?.ok ? "Done: SHA256SUMS ✓ all 32 banks" : safety ? safetyText(safety) : "All 32 banks are in, but there is no SHA256SUMS."}
+            {!s?.sums && (
+              <>
+                {" "}
+                <button disabled={!!busy} onClick={writeSums}>
+                  Write SHA256SUMS
+                </button>
+              </>
+            )}
           </p>
           <div class="row">
             {canFolder && (

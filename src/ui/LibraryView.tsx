@@ -3,18 +3,21 @@
  * itself). Filter, see what uses what, listen (WebAudio, from the backup's bytes), and download WAVs.
  */
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { DumpReader, type Stores } from "../rom/dumpstore";
+import { DumpEOF, DumpReader, type Stores } from "../rom/dumpstore";
 import { SoundRom, catalogueLines, sampleUsers, seconds, soundKits, type Reader, type Sample, type Sound } from "../rom/soundrom";
 import { sampleWav } from "../formats/wav";
 import { tarParts } from "../rom/tar";
 import type { Connection } from "./connection";
 import { download } from "./download";
+import { withUnitLock } from "./guards";
 
 type Tab = "samples" | "sounds" | "kits";
 
 interface Lib {
   rom: SoundRom;
   source: string;
+  /** Read from the unit itself (each sample read again over MIDI, under the unit lock). */
+  live: boolean;
   samples: Sample[];
   sounds: Sound[];
   kits: Map<string, string[]>;
@@ -23,7 +26,7 @@ interface Lib {
   byId: Map<string, Sample>;
 }
 
-async function load(read: Reader, source: string): Promise<Lib> {
+async function load(read: Reader, source: string, live = false): Promise<Lib> {
   const rom = new SoundRom(read);
   const samples = await rom.samples(true);
   const sounds = await rom.sounds(true);
@@ -31,6 +34,7 @@ async function load(read: Reader, source: string): Promise<Lib> {
   return {
     rom,
     source,
+    live,
     samples,
     sounds,
     kits,
@@ -76,8 +80,20 @@ function matches(filter: string, ...cols: (string | number | null | undefined)[]
 
 const SHOW = 200;
 
-export function LibraryView(props: { conn: Connection | null; stores: Stores; label: string; dumpsChanged: number }) {
-  const { conn, stores, label } = props;
+/** A sound name (8 bytes of Latin-1 from the ROM) as part of a file name: no path separators. */
+function fileSafe(name: string): string {
+  return name.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_") || "sound";
+}
+
+export function LibraryView(props: {
+  conn: Connection | null;
+  stores: Stores;
+  label: string;
+  dumpsChanged: number;
+  /** A backup is running in this tab: the unit is busy. */
+  dumping?: boolean;
+}) {
+  const { conn, stores, label, dumping } = props;
   const [lib, setLib] = useState<Lib | null>(null);
   const [labels, setLabels] = useState<string[]>([]);
   const [from, setFrom] = useState<string>(label);
@@ -102,7 +118,12 @@ export function LibraryView(props: { conn: Connection | null; stores: Stores; la
       const reader = await DumpReader.open(stores.open(from));
       setLib(await load(reader.read, `the backup “${from}” in this browser`));
     } catch (e) {
-      setError(`Could not read the backup: ${e instanceof Error ? e.message : String(e)}`);
+      setError(
+        e instanceof DumpEOF
+          ? `The backup “${from}” does not reach that far yet (${e.message}): the lists need every sample's header. ` +
+              `Finish it in step 3 first.`
+          : `Could not read the backup: ${e instanceof Error ? e.message : String(e)}`,
+      );
     } finally {
       setBusy(null);
     }
@@ -123,7 +144,10 @@ export function LibraryView(props: { conn: Connection | null; stores: Stores; la
     };
     setBusy("Reading the unit…");
     try {
-      setLib(await load(read, `the unit itself (live, slow)`));
+      // One tab, one job at the unit: a backup here or in another tab holds the lock.
+      const got = await withUnitLock(() => load(read, `the unit itself (live, slow)`, true));
+      if (got === "busy") setError("The unit is busy: a backup is running (in this tab or another). Read the lists from the backup instead.");
+      else setLib(got);
     } catch (e) {
       setError(`Stopped: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -133,7 +157,11 @@ export function LibraryView(props: { conn: Connection | null; stores: Stores; la
 
   async function pcmOf(s: Sample): Promise<[Sample, Uint8Array]> {
     if (!lib) throw new Error("no library");
-    return lib.rom.samplePcm({ ...s });
+    if (!lib.live) return lib.rom.samplePcm({ ...s });
+    cancel.current = false;
+    const got = await withUnitLock(() => lib.rom.samplePcm({ ...s }));
+    if (got === "busy") throw new Error("The unit is busy: a backup is running (in this tab or another).");
+    return got;
   }
 
   async function act(what: string, fn: () => Promise<void>) {
@@ -165,10 +193,10 @@ export function LibraryView(props: { conn: Connection | null; stores: Stores; la
         const s = lib?.byId.get(sid);
         if (!s) continue;
         const [f, pcm] = await pcmOf(s);
-        files.push({ name: `${snd.name}_${sid}.wav`, data: sampleWav(f, pcm) });
+        files.push({ name: `${fileSafe(snd.name)}_${sid}.wav`, data: sampleWav(f, pcm) });
       }
       if (files.length === 1) download(files[0]!.name, files[0]!.data, "audio/wav");
-      else if (files.length) download(`${snd.name}.tar`, tarParts(files), "application/x-tar");
+      else if (files.length) download(`${fileSafe(snd.name)}.tar`, tarParts(files), "application/x-tar");
     });
   const tsv = (t: Tab) =>
     act("Building the table…", async () => {
@@ -211,13 +239,13 @@ export function LibraryView(props: { conn: Connection | null; stores: Stores; la
                 </button>
               </>
             ) : (
-              <span class="muted">No ROM backup in this browser yet: make or import one in step 3. A part-made one can be browsed as far as it goes.</span>
+              <span class="muted">No ROM backup in this browser yet: make or import one in step 3.</span>
             )}
           </div>
           {conn && (
             <p>
               Or{" "}
-              <button disabled={!!busy} onClick={openLive}>
+              <button disabled={!!busy || dumping} onClick={openLive}>
                 read the lists from the unit itself
               </button>{" "}
               {live ? "(slow: several minutes for the lists over MIDI, and about a minute per 100 KB of sample)." : "(the Demo unit answers at once)."}

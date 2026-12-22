@@ -149,3 +149,16 @@ describe("import and export", () => {
     expect(new TextDecoder().decode(h.subarray(124, 136))).toBe("00004000000\0");
   });
 });
+
+describe("names the page makes", () => {
+  it("keeps an export folder short enough for a tar header, and a unit name usable as a folder", async () => {
+    const { safeLabel } = await import("../src/ui/BackupView");
+    const long = "x".repeat(200);
+    expect(folderName(long).length).toBeLessThanOrEqual(60);
+    expect(() => tarHeader(`${folderName(long)}/bank_00.bin`, 0, 0)).not.toThrow();
+    expect(safeLabel("a/b\\c:d")).toBe("a-b-c-d");
+    expect(safeLabel("  ..  ")).toBe("My SR-18");
+    expect(safeLabel("")).toBe("My SR-18");
+    expect(safeLabel(long).length).toBe(60);
+  });
+});

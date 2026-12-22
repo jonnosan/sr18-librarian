@@ -30,10 +30,12 @@ export function opfsSupported(): boolean {
 
 class Rpc {
   private worker: Worker | null = null;
+  private broken: Error | null = null;
   private next = 1;
   private waiting = new Map<number, { ok: (v: unknown) => void; fail: (e: Error) => void }>();
 
   call<T>(req: OpfsRequest): Promise<T> {
+    if (this.broken) return Promise.reject(this.broken);
     if (!this.worker) {
       this.worker = new Worker(new URL("./opfs-worker.ts", import.meta.url), { type: "module" });
       this.worker.onmessage = (ev: MessageEvent<{ id: number; result?: unknown; error?: string }>) => {
@@ -42,6 +44,13 @@ class Rpc {
         this.waiting.delete(ev.data.id);
         if (ev.data.error !== undefined) w.fail(new Error(ev.data.error));
         else w.ok(ev.data.result);
+      };
+      // A worker that cannot start (or dies) would otherwise leave every request waiting for ever.
+      this.worker.onerror = (ev: ErrorEvent) => {
+        ev.preventDefault();
+        this.broken = new Error(`the browser's file store stopped working (${ev.message || "its worker failed"})`);
+        for (const w of this.waiting.values()) w.fail(this.broken);
+        this.waiting.clear();
       };
     }
     const id = this.next++;

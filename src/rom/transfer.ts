@@ -62,7 +62,8 @@ async function exportNames(store: DumpStore): Promise<string[]> {
 
 /** A folder name for the export: the unit label, made safe. */
 export function folderName(label: string): string {
-  return ("sr18-rom-" + label.replace(/[^A-Za-z0-9._-]+/g, "-")).replace(/-+$/, "");
+  // At most 60 characters, so "<folder>/bank_00.bin" fits a tar header's 100-byte name.
+  return ("sr18-rom-" + label.replace(/[^A-Za-z0-9._-]+/g, "-")).slice(0, 60).replace(/-+$/, "");
 }
 
 /** The backup as a .tar: one folder holding the files, the layout jtx-remote reads. */

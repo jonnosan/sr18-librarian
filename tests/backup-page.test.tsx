@@ -90,6 +90,46 @@ describe("step 3 and the Library with the Demo unit", () => {
     expect(root.textContent).toContain("complete, with SHA256SUMS");
   }, 30000);
 
+  it("keeps backing up while another view is shown, and the unit choice is fixed meanwhile", async () => {
+    const stores = new MemoryStores();
+    const store = stores.open(DEMO_LABEL);
+    const rom = demoRom();
+    for (let b = 0; b < 31; b++) {
+      const bank = new Uint8Array(BANK_BYTES).fill(0xff);
+      bank.set(rom.subarray(b * BANK_BYTES, Math.min((b + 1) * BANK_BYTES, rom.length)));
+      await store.put(binName(b), bank);
+    }
+    mount(stores);
+    await until(() => root.textContent!.includes("not checked"));
+    button("3 Back up ROM").click();
+    await until(() => root.textContent!.includes("Resume the backup"));
+    button("Resume the backup").click();
+    await until(() => root.textContent!.includes("Pause"));
+    expect((root.querySelector("select") as HTMLSelectElement).disabled).toBe(true);
+    button("Library").click();
+    await until(() => root.textContent!.includes("Open the library"));
+    const live = button("read the lists from the unit itself");
+    expect(live.disabled).toBe(true);
+    await until(() => (root.querySelector("select") as HTMLSelectElement).disabled === false);
+    const s = await dumpStatus(store);
+    expect(s.done).toBe(32);
+    expect(s.sums).toBe(true);
+    expect((await safetyCopy(store)).ok).toBe(true);
+  }, 30000);
+
+  it("writes a missing SHA256SUMS for 32 banks without the unit", async () => {
+    const stores = new MemoryStores();
+    const store = stores.open(DEMO_LABEL);
+    for (let b = 0; b < 32; b++) await store.put(binName(b), new Uint8Array(BANK_BYTES).fill(b));
+    mount(stores);
+    button("3 Back up ROM").click();
+    await until(() => root.textContent!.includes("there is no SHA256SUMS"));
+    expect(root.textContent).not.toContain("Resume the backup");
+    button("Write SHA256SUMS").click();
+    await until(() => root.textContent!.includes("SHA256SUMS ✓ all 32 banks"));
+    expect((await safetyCopy(store)).ok).toBe(true);
+  });
+
   it("refuses to start against a unit that does not answer as V2.07", async () => {
     const stores = new MemoryStores();
     mount(stores);
