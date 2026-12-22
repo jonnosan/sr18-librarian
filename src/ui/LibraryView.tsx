@@ -10,6 +10,8 @@ import { tarParts } from "../rom/tar";
 import type { Connection } from "./connection";
 import { download } from "./download";
 import { withUnitLock } from "./guards";
+import { UnitPlaying, refuseIfPlaying } from "../write/panel";
+import { PlayingNote } from "./playing";
 
 type Tab = "samples" | "sounds" | "kits";
 
@@ -92,6 +94,8 @@ export function LibraryView(props: {
   dumpsChanged: number;
   /** A backup is running in this tab: the unit is busy. */
   dumping?: boolean;
+  /** Go to the Remote panel (to press STOP when the unit is playing). */
+  goRemote?: () => void;
 }) {
   const { conn, stores, label, dumping } = props;
   const [lib, setLib] = useState<Lib | null>(null);
@@ -99,6 +103,8 @@ export function LibraryView(props: {
   const [from, setFrom] = useState<string>(label);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The last live read was refused: the unit is playing. */
+  const [playing, setPlaying] = useState(false);
   const [tab, setTab] = useState<Tab>("samples");
   const [filter, setFilter] = useState("");
   const [all, setAll] = useState(false);
@@ -132,6 +138,7 @@ export function LibraryView(props: {
   async function openLive() {
     if (!conn) return;
     setError(null);
+    setPlaying(false);
     cancel.current = false;
     let bytes = 0;
     const t0 = performance.now();
@@ -145,11 +152,16 @@ export function LibraryView(props: {
     setBusy("Reading the unit…");
     try {
       // One tab, one job at the unit: a backup here or in another tab holds the lock.
-      const got = await withUnitLock(() => load(read, `the unit itself (live, slow)`, true));
+      // A playing unit re-latches the flash bank under the read: check first (one 1-byte peek).
+      const got = await withUnitLock(async () => {
+        await refuseIfPlaying(conn.unit);
+        return load(read, `the unit itself (live, slow)`, true);
+      });
       if (got === "busy") setError("The unit is busy: a backup is running (in this tab or another). Read the lists from the backup instead.");
       else setLib(got);
     } catch (e) {
-      setError(`Stopped: ${e instanceof Error ? e.message : String(e)}`);
+      if (e instanceof UnitPlaying) setPlaying(true);
+      else setError(`Stopped: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(null);
     }
@@ -159,18 +171,24 @@ export function LibraryView(props: {
     if (!lib) throw new Error("no library");
     if (!lib.live) return lib.rom.samplePcm({ ...s });
     cancel.current = false;
-    const got = await withUnitLock(() => lib.rom.samplePcm({ ...s }));
+    const unit = conn?.unit;
+    const got = await withUnitLock(async () => {
+      if (unit) await refuseIfPlaying(unit);
+      return lib.rom.samplePcm({ ...s });
+    });
     if (got === "busy") throw new Error("The unit is busy: a backup is running (in this tab or another).");
     return got;
   }
 
   async function act(what: string, fn: () => Promise<void>) {
     setError(null);
+    setPlaying(false);
     setBusy(what);
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (e instanceof UnitPlaying) setPlaying(true);
+      else setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
     }
@@ -268,6 +286,7 @@ export function LibraryView(props: {
         </p>
       )}
       {error && <p class="bad">{error}</p>}
+      {playing && <PlayingNote what="Not read" goRemote={props.goRemote} />}
       {lib && (
         <>
           <p class="muted">

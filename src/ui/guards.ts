@@ -9,11 +9,37 @@ import { yieldNow } from "../core/timer";
 
 export const UNIT_LOCK = "sr18-unit";
 
-/** Run `fn` holding the unit's Web Lock; "busy" when another tab holds it. */
-export async function withUnitLock<T>(fn: () => Promise<T>): Promise<T | "busy"> {
+/**
+ * How long a job waits for the unit's Web Lock before it says the unit is busy. The Remote panel holds the lock for
+ * each of its reads (two peeks, tens of milliseconds), so a job started meanwhile waits that out instead of being
+ * refused; a backup or a write in another tab holds it for minutes and still refuses it.
+ */
+export const LOCK_GRACE_MS = 500;
+
+/**
+ * Run `fn` holding the unit's Web Lock; "busy" when another tab (or another step of this one) holds it for longer
+ * than `waitMs` (0: not at all, as the Remote panel's reads do).
+ */
+export async function withUnitLock<T>(fn: () => Promise<T>, waitMs: number = LOCK_GRACE_MS): Promise<T | "busy"> {
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
   if (!locks?.request) return fn();
-  return locks.request(UNIT_LOCK, { ifAvailable: true }, async (lock) => (lock ? fn() : "busy")) as Promise<T | "busy">;
+  const NOT_NOW = Symbol("not now");
+  const first = await (locks.request(UNIT_LOCK, { ifAvailable: true }, async (lock) => (lock ? fn() : NOT_NOW)) as Promise<T | typeof NOT_NOW>);
+  if (first !== NOT_NOW) return first;
+  if (waitMs <= 0) return "busy";
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), waitMs);
+  try {
+    return (await locks.request(UNIT_LOCK, { signal: ac.signal }, async () => {
+      clearTimeout(t);
+      return fn();
+    })) as T;
+  } catch (e) {
+    if (ac.signal.aborted && e instanceof Error && e.name === "AbortError") return "busy";
+    throw e;
+  } finally {
+    clearTimeout(t);
+  }
 }
 
 /**
@@ -35,15 +61,30 @@ export class UnitLock {
       this.free = () => undefined;
       return true;
     }
-    return new Promise<boolean>((resolve) => {
-      void locks.request(UNIT_LOCK, { ifAvailable: true }, async (lock) => {
-        if (!lock) return resolve(false);
-        await new Promise<void>((release) => {
-          this.free = release;
-          resolve(true);
-        });
+    const hold = (opts: LockOptions) =>
+      new Promise<boolean>((resolve, reject) => {
+        locks
+          .request(UNIT_LOCK, opts, async (lock) => {
+            if (!lock) return resolve(false);
+            await new Promise<void>((release) => {
+              this.free = release;
+              resolve(true);
+            });
+          })
+          .catch(reject);
       });
-    });
+    if (await hold({ ifAvailable: true })) return true;
+    // Held: most likely by one of the Remote panel's reads, which lets go in milliseconds (LOCK_GRACE_MS).
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), LOCK_GRACE_MS);
+    try {
+      return await hold({ signal: ac.signal });
+    } catch (e) {
+      if (ac.signal.aborted) return false;
+      throw e;
+    } finally {
+      clearTimeout(t);
+    }
   }
 
   release(): void {

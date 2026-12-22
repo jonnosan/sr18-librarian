@@ -1,0 +1,252 @@
+// @vitest-environment happy-dom
+/**
+ * The Remote panel against the Demo unit (screen and run flag polled, keys pressed, the writer loaded once per
+ * connection, PLAY's untested code checked by the run flag after it), its pauses (another holder of the unit's Web
+ * Lock, a step of this page, a hidden tab), and the refusals of a sound-ROM read while the unit plays (the Library's
+ * live read and Back up ROM, at the start and between banks).
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { render } from "preact";
+import { App } from "../src/ui/App";
+import { DEMO_LABEL, demoConnection, demoRom, resetDemos } from "../src/ui/connection";
+import { BANK_BYTES, MemoryStores, binName, dumpStatus } from "../src/rom/dumpstore";
+import { FW_CODE, KEYS } from "../src/write/stub";
+import { PLAYING } from "../src/write/panel";
+import { PLAYING_TEXT, type SimSR18 } from "../src/sim/sim";
+import { LOCK_GRACE_MS, UNIT_LOCK, withUnitLock } from "../src/ui/guards";
+
+let root: HTMLElement;
+
+function mount(stores = new MemoryStores()) {
+  root = document.createElement("div");
+  document.body.append(root);
+  render(<App stores={stores} />, root);
+}
+
+function sim(): SimSR18 {
+  return demoConnection("demo-v207").sim as SimSR18;
+}
+
+beforeEach(() => resetDemos());
+
+afterEach(() => {
+  render(null, root);
+  root.remove();
+  delete (navigator as any).locks; // the own property fakeLocks set: happy-dom's getter (null) shows again
+  setVisibility("visible");
+  resetDemos();
+});
+
+async function until(cond: () => boolean, ms = 8000) {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`timed out; page says: ${root.textContent}`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function button(text: string, exact = false): HTMLButtonElement {
+  const b = [...root.querySelectorAll("button")].find((x) => (exact ? x.textContent === text : x.textContent?.includes(text)));
+  if (!b) throw new Error(`no button "${text}" in: ${root.textContent}`);
+  return b as HTMLButtonElement;
+}
+
+const lcd = () => root.querySelector(".lcd")?.textContent ?? "";
+const text = () => root.textContent!;
+
+function setVisibility(v: "visible" | "hidden") {
+  Object.defineProperty(document, "visibilityState", { value: v, configurable: true });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+/** A Web Locks stand-in: `other` holds the unit's lock (another tab, or a job) while true. */
+function fakeLocks() {
+  const state = { other: false };
+  const locks = {
+    async request(name: string, opts: { ifAvailable?: boolean; signal?: AbortSignal }, cb: (l: unknown) => Promise<unknown>) {
+      expect(name).toBe(UNIT_LOCK);
+      if (!state.other) return cb({ name });
+      if (opts.ifAvailable) return cb(null);
+      return new Promise((resolve, reject) => {
+        const t = setInterval(() => {
+          if (!state.other) {
+            clearInterval(t);
+            resolve(cb({ name }));
+          }
+        }, 10);
+        opts.signal?.addEventListener("abort", () => {
+          clearInterval(t);
+          reject(new DOMException("aborted", "AbortError"));
+        });
+      });
+    },
+  };
+  Object.defineProperty(navigator, "locks", { value: locks, configurable: true });
+  return state;
+}
+
+async function openRemote() {
+  mount();
+  await until(() => text().includes("not checked"));
+  button("Remote panel").click();
+  await until(() => lcd().includes("Rock 1"));
+}
+
+describe("the Remote panel with the Demo unit", () => {
+  it("is in the menu and shows the screen and the run flag, read live", async () => {
+    await openRemote();
+    expect(lcd()).toBe("Rock 1".padEnd(24, " "));
+    expect(text()).toContain("stopped");
+    expect(text()).toContain("read from the unit 3× a second");
+    expect(text()).toContain("Keys change the unit exactly as its own panel does, including erasing and saving.");
+    expect(text()).toContain("RECORD SETUP is not offered");
+    expect(text()).toContain("COUNT is not offered");
+    // the unit plays from its own panel: the page follows
+    sim().setRunning(true);
+    await until(() => lcd().startsWith(PLAYING_TEXT));
+    expect(text()).toContain("playing");
+    sim().setRunning(false);
+    await until(() => lcd().startsWith("Rock 1"));
+  });
+
+  it("keys: PLAY then STOP, the writer loaded once, the log, untested keys marked", async () => {
+    await openRemote();
+    const s = sim();
+    expect(button("▶ PLAY").classList.contains("untested")).toBe(true);
+    expect(button("■ STOP").classList.contains("untested")).toBe(false);
+    expect([...root.querySelectorAll("button.key")].some((b) => /RECORD SETUP|COUNT/.test(b.textContent!))).toBe(false);
+    button("▶ PLAY").click();
+    await until(() => text().includes("the unit is playing"));
+    expect(s.running()).toBe(true);
+    await until(() => lcd().startsWith(PLAYING_TEXT));
+    button("■ STOP").click();
+    await until(() => text().includes("the unit stopped"));
+    expect(s.running()).toBe(false);
+    button("ERASE").click();
+    await until(() => text().includes("ERASE ("));
+    expect(s.poked.filter(([a]) => a === FW_CODE).length).toBe(1); // the writer, once for this connection
+    const keyDowns = s.fnCalls.filter(([, a]) => a === 0x200000).map(([, , b]) => b);
+    expect(keyDowns).toEqual([KEYS.PLAY, KEYS.STOP, KEYS.ERASE]);
+    expect(s.violations).toEqual([]);
+    expect(root.textContent).toMatch(/Last keys: ERASE \(\d\d:\d\d:\d\d\) · ■ STOP \(\d\d:\d\d:\d\d\) the unit stopped · ▶ PLAY/);
+  });
+
+  it("PLAY that does not start the unit is reported against its untested code", async () => {
+    await openRemote();
+    const s = sim();
+    const orig = s.setRunning.bind(s);
+    s.setRunning = (on: boolean) => {
+      if (!on) orig(on); // the sim's PLAY is ignored, as if code 20 were not PLAY
+    };
+    button("▶ PLAY").click();
+    await until(() => text().includes("the unit is not playing (code 20, untested)"));
+  });
+
+  it("pauses while another holder has the unit's lock, and refuses keys then", async () => {
+    const locks = fakeLocks();
+    await openRemote();
+    locks.other = true;
+    await until(() => text().includes("paused: another step or tab holds the unit"));
+    button("■ STOP").click();
+    await until(() => text().includes("Not sent: the unit is busy"), LOCK_GRACE_MS + 3000);
+    expect(sim().fnCalls.length).toBe(0);
+    locks.other = false;
+    await until(() => text().includes("read from the unit 3× a second"));
+  });
+
+  it("a job waits out one of the panel's reads instead of being refused (the lock's grace)", async () => {
+    const locks = fakeLocks();
+    locks.other = true;
+    setTimeout(() => (locks.other = false), 100);
+    expect(await withUnitLock(async () => "ran")).toBe("ran");
+    locks.other = true;
+    expect(await withUnitLock(async () => "ran", 0)).toBe("busy");
+    locks.other = false;
+  });
+
+  it("stops reading while the tab is hidden, and starts again when it is shown", async () => {
+    await openRemote();
+    const s = sim();
+    let sent = 0;
+    const send = s.send.bind(s);
+    s.send = (m) => {
+      sent++;
+      send(m);
+    };
+    setVisibility("hidden");
+    await until(() => text().includes("paused while this tab is hidden"));
+    await sleep(100);
+    const at = sent;
+    await sleep(800);
+    expect(sent).toBe(at);
+    setVisibility("visible");
+    await until(() => sent > at + 2);
+  });
+
+  it("Live off stops the reads", async () => {
+    await openRemote();
+    const live = root.querySelector(".remote-head input[type=checkbox]") as HTMLInputElement;
+    live.click();
+    await until(() => text().includes("Live is off"));
+    sim().setRunning(true);
+    await sleep(700);
+    expect(lcd()).toContain("Rock 1");
+  });
+});
+
+describe("sound-ROM reads refuse a playing unit", () => {
+  it("the Library's live read: refused with the way to STOP, then works once stopped", async () => {
+    mount();
+    await until(() => text().includes("not checked"));
+    sim().setRunning(true);
+    button("Library").click();
+    await until(() => text().includes("read the lists from the unit itself"));
+    button("read the lists from the unit itself").click();
+    await until(() => text().includes(PLAYING.replace("Remote panel", "")) || text().includes("is playing"));
+    expect(root.querySelector(".playing")!.textContent).toContain(PLAYING);
+    expect(text()).not.toContain("outside");
+    // the link goes to the Remote panel, where STOP stops it
+    [...root.querySelectorAll(".playing button")].find((b) => b.textContent === "Remote panel")!.dispatchEvent(new Event("click", { bubbles: true }));
+    await until(() => !!root.querySelector(".lcd") && lcd().startsWith(PLAYING_TEXT));
+    button("■ STOP").click();
+    await until(() => text().includes("the unit stopped"));
+    button("Library").click();
+    await until(() => text().includes("read the lists from the unit itself"));
+    button("read the lists from the unit itself").click();
+    await until(() => text().includes("Samples 14"));
+  });
+
+  it("Back up ROM: refused at the start, and stopped between banks when the unit starts playing", async () => {
+    const stores = new MemoryStores();
+    const store = stores.open(DEMO_LABEL);
+    const rom = demoRom();
+    for (let b = 2; b < 32; b++) {
+      const bank = new Uint8Array(BANK_BYTES).fill(0xff);
+      bank.set(rom.subarray(b * BANK_BYTES, (b + 1) * BANK_BYTES));
+      await store.put(binName(b), bank);
+    }
+    mount(stores);
+    await until(() => text().includes("not checked"));
+    const s = sim();
+    s.setRunning(true);
+    button("3 Back up ROM").click();
+    await until(() => text().includes("Start the backup") || text().includes("Resume the backup"));
+    button("the backup").click();
+    await until(() => !!root.querySelector(".playing"));
+    expect(root.querySelector(".playing")!.textContent).toContain(`Not started: ${PLAYING}`);
+    expect((await dumpStatus(store)).done).toBe(30);
+    // stopped: the backup starts; the unit starts playing during bank 0, so bank 1 is not begun
+    s.setRunning(false);
+    button("the backup").click();
+    await until(() => [...root.querySelectorAll(".bank.part, .bank.current")].length > 0, 20000);
+    s.setRunning(true);
+    await until(() => !!root.querySelector(".playing"), 30000);
+    expect(root.querySelector(".playing")!.textContent).toContain(`Stopped between banks (Resume carries on from there): ${PLAYING}`);
+    const st = await dumpStatus(store);
+    expect(st.done).toBe(31); // bank 0 finished (the check is between banks), bank 1 not begun
+    expect(st.banks[1]!.bytes).toBe(0);
+    expect(s.bank).toBe(0); // the latch put back
+  }, 60000);
+});

@@ -12,6 +12,7 @@ import { FirmwareView } from "./FirmwareView";
 import { RecoveryView } from "./RecoveryView";
 import { BanksView } from "./BanksView";
 import { RestoreView } from "./RestoreView";
+import { RemotePanelView } from "./RemotePanelView";
 import { CaptureCard, captureName } from "./CaptureCard";
 import { HEADER_NAMES } from "../core/monitor";
 import { Xr20Note, productText, type Found } from "./product";
@@ -39,7 +40,7 @@ function monitorText(s: PingState): string {
   return s.state === "ok" ? `V2.07 monitor (${s.ver},${s.sig})` : s.state === "error" ? "error reply" : "no answer";
 }
 
-type View = "check" | "firmware" | "backup" | "banks" | "library" | "restore" | "recovery";
+type View = "check" | "firmware" | "backup" | "banks" | "library" | "restore" | "recovery" | "remote";
 
 /** The Demo unit takes a firmware update or a recovery this many times faster than the MIDI line. */
 export const DEMO_LOADER_SPEED = 10;
@@ -274,6 +275,10 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
             ·{" "}
             <StepLink view="recovery" current={view} go={setView}>
               Recovery
+            </StepLink>{" "}
+            ·{" "}
+            <StepLink view="remote" current={view} go={setView}>
+              Remote panel
             </StepLink>
           </span>
         </nav>
@@ -312,6 +317,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
           <div hidden={view !== "backup"}>
             <BackupView
               conn={conn}
+              goRemote={() => setView("remote")}
               stores={stores}
               label={label}
               setLabel={setRealLabel}
@@ -375,7 +381,24 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
           </div>
         )}
         {view === "library" && (
-          <LibraryView conn={conn} stores={stores} label={label} dumpsChanged={dumpsChanged} dumping={busy} />
+          <LibraryView
+            conn={conn}
+            stores={stores}
+            label={label}
+            dumpsChanged={dumpsChanged}
+            dumping={busy}
+            goRemote={() => setView("remote")}
+          />
+        )}
+        {view === "remote" && (
+          <RemotePanelView
+            conn={conn}
+            busy={busy}
+            status={
+              (status ? monitorText(status) : conn ? "not checked" : "no unit chosen") +
+              (status?.state === "ok" && found?.ok ? ` · ${found.id.product}` : "")
+            }
+          />
         )}
       </main>
 

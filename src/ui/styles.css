@@ -192,3 +192,18 @@ ul.checks { margin: 4px 0; padding-left: 18px; font-size: 0.9rem; }
 .demo-after { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
 .demo-btn { margin-left: 8px; font-size: 0.85rem; }
 table.plan td.mono { white-space: nowrap; }
+.remote-head { align-items: baseline; }
+.remote-head h2 { margin: 0; }
+.remote-head .run { font-variant-numeric: tabular-nums; }
+.lcd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.15rem; white-space: pre;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 8px 0 4px;
+  overflow-x: auto; max-width: 100%;
+}
+.lcd.stale { color: var(--muted); }
+.keys { display: grid; gap: 6px; margin: 10px 0; }
+.keyrow { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.keygroup { width: 6.5em; flex: none; font-size: 0.85rem; }
+.keybtns { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
+.key { min-width: 2.4em; font-variant-numeric: tabular-nums; }
+.key.untested { border-style: dashed; }

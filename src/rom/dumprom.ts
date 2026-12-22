@@ -12,8 +12,10 @@
  *   the unit first, the one it stopped in when it is complete).
  * - Bank 0 is latched again at the end, whatever happened. When all 32 banks are there, SHA256SUMS is written.
  *
- * Added for the page: `progress` (awaited, so the page can yield) and `shouldStop` (a pause, checked before each
- * piece; it throws DumpPaused and the next run carries on).
+ * Added for the page: `progress` (awaited, so the page can yield), `shouldStop` (a pause, checked before each
+ * piece; it throws DumpPaused and the next run carries on) and `beforeBank` (awaited before each bank that is read,
+ * not one skipped; what it throws stops the dump: the page checks there that the unit is not playing). Without
+ * them the frames are jtx-remote's.
  */
 import { hash16 } from "../write/hash";
 import { BANK, SECTOR, WINDOW, ensureWriter, norHash, type StubHost } from "../write/stub";
@@ -61,6 +63,8 @@ export interface DumpOptions {
   log?: (line: string) => void;
   progress?: (p: DumpProgress) => void | Promise<void>;
   shouldStop?: () => boolean;
+  /** Called before each bank that is read (not a skipped one); a throw stops the dump (bank 0 latched again). */
+  beforeBank?: (bank: number) => Promise<void>;
   now?: () => number;
   /** The bytes read of each bank (jtx-remote's tests patch W.BANK the same way); 1 MB on a unit. */
   bankBytes?: number;
@@ -128,6 +132,7 @@ export async function dumpRom(d: StubHost, store: DumpStore, opts: DumpOptions =
         await tell({ kind: "skip", bank: b });
         continue;
       }
+      if (opts.beforeBank) await opts.beforeBank(b);
       const part = partName(b);
       await store.touch(part);
       const have = (await store.size(part)) ?? 0;
