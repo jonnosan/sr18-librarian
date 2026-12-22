@@ -2,13 +2,14 @@
  * vectors/install.json: jtx-remote's install and factory_rom over the bank builder's outputs, against its
  * simulator, both stubs: a fresh install, the same again (nothing to write), an earlier song (refused without
  * `was`, then put back with it), a run stopped by a piece that did not land and run again, a foreign sector
- * (refused, then allowed with putBack), a note arriving mid-write (v1 verify fails; v2 is not moved), and
- * factoryRom (report, refused without `was`, put back with it). Same frames, logs, errors and final NOR.
+ * (refused, then allowed with putBack), a note arriving mid-write (v1 verify fails; v2 is not moved), factoryRom
+ * (report, refused without `was`, put back with it), a journal's part-written sector (`allow`), and an earlier
+ * build's stopped run explained by `was`. Same frames, logs, errors and final NOR.
  */
 import { describe, expect, it } from "vitest";
 import { fromHex } from "../src/core/wire";
 import { ForeignDump, factoryRom, install, planInstall } from "../src/write/install";
-import { WriteError } from "../src/write/stub";
+import { SECTOR, STAGE, WriteError } from "../src/write/stub";
 import { vector } from "./helpers";
 import { bankDump, bankRom, buildOf, norSha, sha, stubOf, transcriptOf, unit, untimed } from "./writer-helpers";
 
@@ -23,11 +24,22 @@ describe("install and factoryRom match jtx-remote (vectors/install.json)", () =>
       const dump = await bankDump(img);
       const { sim, d } = unit(img, { garblePokes: c.garble_pokes, noteBeforeOps: c.note_before_ops });
       for (const [at, h] of c.poke_nor ?? []) sim.writeNor(at, fromHex(h));
+      if (c.part_of) {
+        // an earlier build's run stopped part-way through its k-th sector: erased, then its pieces up to and
+        // including the first that differs from the dump programmed (vectors/gen_vectors.py _part_of)
+        const [s, target] = (await planInstall(dump.read, buildOf(c.part_of[0]))).sectors[c.part_of[1]] as [number, Uint8Array];
+        let first = 0;
+        while (sha(target.subarray(first, first + STAGE)) === sha(img.subarray(s + first, s + first + STAGE))) first += STAGE;
+        const part = new Uint8Array(SECTOR).fill(0xff);
+        part.set(target.subarray(0, first + STAGE));
+        expect([s, sha(part)]).toEqual([c.part_at, c.part_sha256]);
+        sim.writeNor(s, part);
+      }
       for (const r of c.runs) {
         const at = sim.transcript.length;
         const logs: string[] = [];
         const opts = {
-          log: (l: string) => logs.push(l), stub: stubOf(r.stub), was: (r.was ?? []).map(buildOf), putBack: r.put_back ?? 0,
+          log: (l: string) => logs.push(l), stub: stubOf(r.stub), was: (r.was ?? []).map(buildOf), putBack: r.put_back ?? 0, allow: r.allow ?? [],
           norEnd: v.nor_end, clock: () => sim.clock.t,
         };
         let err: WriteError | null = null;

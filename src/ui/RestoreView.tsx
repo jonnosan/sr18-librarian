@@ -230,10 +230,17 @@ export function RestoreView(props: {
         await journal.begin(images, stub.version);
       }
       const j = journal;
+      // Sectors a journal of this unit (this put-back's, or an install's) saw erased and never verified: finished
+      // from the backup whatever a piece holds, instead of being taken for another unit's.
+      const install = new InstallJournal(store);
+      await install.load().catch(() => null);
+      const allow = [...new Set([...(journal?.partWritten() ?? []), ...(install.state?.finished ? [] : install.partWritten())])];
+      const unitNow = conn.unit;
       const bad = await factoryRom(conn.unit, reader.read, {
         go,
         stub,
         was,
+        allow,
         journal: j
           ? async (n) => {
               await j.note(n);
@@ -250,6 +257,7 @@ export function RestoreView(props: {
             const n = (e.sector - 0x80000) / SECTOR + 1;
             if (n % 4 === 0 || n === e.of) setFactory({ phase: "comparing", n, of: e.of });
           } else if (e.kind === "sector") {
+            if (await running(unitNow)) throw new WriteError("the unit started playing. Press STOP on it, then put them back again (the sector before this one was verified; the next was not started).");
             setFactory({ phase: "writing", k: e.k, of: e.of, sector: e.sector, verified, eta: sectorEta(e.of - e.k + 1, doneSecs, demo) });
           } else {
             setFactory((cur) => (cur.phase === "writing" ? { ...cur, verified, eta: sectorEta(cur.of - cur.k + 1, doneSecs, demo) } : cur));

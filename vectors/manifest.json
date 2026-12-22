@@ -83,10 +83,10 @@
   "dumpstore.json": "45f8701f80da72e3de83bbf7cf378908de1ec48a2cda465a4472d60a1fcc6099",
   "firmware.json": "1f173483703721864f13390edb7a363c115d0c3441e1f23ccc80ee488f52219a",
   "hash16.json": "2e5e657cbda7ed674ba785999d940dd9f4ecfa40de095ed3a4f80cf4627c6c2a",
-  "install.json": "bb1a76cecc018552bd11120662edadd95b0fd4fea2aa58ce445d9746e874aaf6",
+  "install.json": "982bba3454f4a4aeef6b5d15f770f39dd1f938fe148fe3927e81791f5f6fd150",
   "loader_sim.json": "208dbaf5af3dfb9cd0403c33dfb2db3810dc0fe896fa00fae1a75c601610642b",
   "monitor.json": "c3faf176cb6145e048b123d0f639a2a704b1c02c0c347a36b911a424e53a4b00",
-  "restore.json": "8bc3b43adf8a809ed44a10be7404acc27d73756ee9d769f050b571204da6b8e9",
+  "restore.json": "57a4b6694b52d021ceff23b0b8d39812ee45a40dc2d247f6f6d7c713f50b60ab",
   "rmw.json": "5745bdb4e380112f875d2bed4fa3415c73a9e67dec5e6c1eb1b2aec0f69df025",
   "sim_raw.json": "f84d46bc646e579ee16bea44befe4725c141e3f3dfbe813d03c58c8fae8b8326",
   "soundrom.json": "f12ac9ef8a2445b0a3437262d012ce7b1c213071d5349643bd6740918f7fbadc",
@@ -98,7 +98,7 @@
  },
  "generator": 4,
  "jtx_remote": {
-  "commit": "905003468aac7b4f4e1d8d95dc837ef04d6ae7c6",
+  "commit": "e8de8e8a037906cbb0fa3e7e7f707ec5cef51aa8",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }

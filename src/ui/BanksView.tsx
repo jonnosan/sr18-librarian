@@ -24,7 +24,7 @@ import { ForeignDump, install, planInstall, uploadSet } from "../write/install";
 import { InstallJournal, buildSha, type JournalState } from "../write/journal";
 import { restore } from "../write/restore";
 import { WriteStopped } from "../write/sector";
-import { DEFAULT_STUB, RUNNING, TOC_SECTOR, type Stub } from "../write/stub";
+import { DEFAULT_STUB, RUNNING, TOC_SECTOR, WriteError, running, type Stub } from "../write/stub";
 import {
   DEMO_BACKUP_REFUSED,
   checkUnit,
@@ -110,6 +110,13 @@ type Run =
 const ACTIVE = new Set(["preparing", "scan", "rom", "user"]);
 
 class Refusal extends Error {}
+
+/** RestoreView's put-back journal (named here too, so the two views don't import each other). */
+const FACTORY_JOURNAL_NAME = "factory-journal.json";
+
+/** Checked before each sector and before the user memory: the sequencer must stay stopped for the whole write. */
+const PLAYING_MID_WRITE =
+  "the unit started playing. Press STOP on it, then run it again (the sector before this one was verified; the next was not started).";
 
 /** A pad's file name as the build will carry it: a .wav name without folders. */
 function wavName(name: string): string {
@@ -389,9 +396,15 @@ export function BanksView(props: {
       if (!romDone) {
         await journal.begin(sectors, stub.version);
         const j = journal;
+        const unitNow = conn.unit;
+        const fj = new InstallJournal(store, FACTORY_JOURNAL_NAME);
+        const factoryPart = (await fj.load().catch(() => null))?.finished ? [] : fj.partWritten();
         await install(conn.unit, r.read, up, {
           stub,
           was: saved.filter((b) => b.sha !== sha).map((b) => b.up),
+          // Sectors this journal saw erased and never verified (a stop, a power cut, a failed verify): the run reads
+          // them back and finishes them, whatever a piece holds.
+          allow: [...new Set([...journal.partWritten(), ...factoryPart])],
           journal: async (n) => {
             await j.note(n);
             if (n.state === "erasing") sectorT0 = performance.now();
@@ -406,6 +419,7 @@ export function BanksView(props: {
               const n = (e.sector - 0x80000) / 0x20000 + 1;
               if (n % 4 === 0 || n === e.of) setRun({ phase: "scan", n, of: e.of });
             } else if (e.kind === "sector") {
+              if (await running(unitNow)) throw new WriteError(PLAYING_MID_WRITE);
               setRun({ phase: "rom", k: e.k, of: e.of, sector: e.sector, verified, eta: sectorEta(e.of - e.k + 1, doneSecs, demo) });
             } else {
               setRun((cur) => (cur.phase === "rom" ? { ...cur, verified, eta: sectorEta(cur.of - cur.k + 1, doneSecs, demo) } : cur));
@@ -416,6 +430,7 @@ export function BanksView(props: {
         await journal.finish();
       }
       setRun({ phase: "user", done: 0, total: 1 });
+      if (await running(conn.unit)) throw new WriteError(PLAYING_MID_WRITE);
       await restore(conn.unit, job.files.get("restore.syx") as Uint8Array, {
         progress: async (done, total) => {
           setRun({ phase: "user", done, total });

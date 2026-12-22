@@ -28,8 +28,11 @@ import {
 
 const hx = (n: number) => "0x" + n.toString(16);
 
-/** (blocks, image padded to a 256-byte page) from a restore `.syx`, checked as the unit would. */
-export function restoreImage(syx: Uint8Array): { blocks: number; image: Uint8Array } {
+/**
+ * (blocks, image padded to a 256-byte page) from a restore `.syx`, checked as the unit would (`fsBlocks`: the unit's
+ * file system size in 64-byte blocks; the 1 MB user memory's by default).
+ */
+export function restoreImage(syx: Uint8Array, fsBlocks?: number): { blocks: number; image: Uint8Array } {
   const msgs: Uint8Array[] = [];
   for (let i = 0; i < syx.length; ) {
     const j = syx.indexOf(0xf7, i);
@@ -43,7 +46,7 @@ export function restoreImage(syx: Uint8Array): { blocks: number; image: Uint8Arr
   }
   const blocks = dumpBlocks(msgs);
   if (endCount(msgs[msgs.length - 1] as Uint8Array) !== blocks.length) throw new WriteError("its end message's count is not its packet count");
-  const bad = checkImage(blocks);
+  const bad = fsBlocks === undefined ? checkImage(blocks) : checkImage(blocks, fsBlocks);
   if (bad.length) throw new WriteError("the unit would free part of it: " + bad.slice(0, 4).join("; "));
   const len = blocks.length * 64;
   const image = new Uint8Array(len + ((SF_PAGE - (len % SF_PAGE)) % SF_PAGE)).fill(0xff);
@@ -69,6 +72,7 @@ export async function restore(d: StubHost, syx: Uint8Array, opts: RestoreOptions
   if ((total !== 0x100000 && total !== 0x20000) || img.length > total) {
     throw new WriteError(`unexpected user memory size ${hx(total)}, or the image is too big`);
   }
+  restoreImage(syx, total / 64); // again against this unit's own file system size (a 128 KB unit's)
   await loadWriter(d);
   const t0 = clock();
   const ffPage = new Uint8Array(SF_PAGE).fill(0xff);

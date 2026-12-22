@@ -41,7 +41,7 @@ jtx-remote's charter ("not a librarian GUI") stays as it is; the new repo credit
 
 The Python reference was jtx-remote `d52a635` when this was planned; parity is enforced against the commit pinned
 in `vectors/manifest.json` (M1: `e07d0e9`, which has U1, U3, U7, U8 and U9; M2: `6d7e924`, which adds U4; M3: `4b45611`,
-which adds U2; M4: `9050034`, which adds U5, U6 and U10).
+which adds U2; M4: `9050034`, which adds U5, U6 and U10, then `e8de8e8`: the guard takes a journal's part-written sectors and a stopped `was` build's pieces).
 
 | ID | TS module | Python source |
 |---|---|---|

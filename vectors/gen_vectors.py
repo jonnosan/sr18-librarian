@@ -1626,7 +1626,33 @@ INSTALL_CASES = [
     {"name": "factory_rom_v2", "runs": [
         {"do": "install", "build": "minimal", "stub": "v2"},
         {"do": "factory_rom", "go": True, "stub": "v2", "put_back": 3}]},
+    # a piece a power cut or a failed verify left as neither the target's nor erased: the journal's `allow`
+    {"name": "journal_allows_v1", "poke_nor": [[0xE0100, "00"]], "runs": [
+        {"do": "install", "build": "three", "stub": "v1", "allow": [0xC0000]},
+        {"do": "install", "build": "three", "stub": "v1", "allow": [0xE0000]}]},
+    {"name": "journal_allows_v2", "poke_nor": [[0xE0100, "00"]], "runs": [
+        {"do": "install", "build": "three", "stub": "v2", "allow": [0xE0000]}]},
+    # an earlier build's run that stopped part-way (`part_of`: [build, k]: its k-th sector erased, then its pieces
+    # up to and including the first that differs from the dump programmed): explained by `was`
+    {"name": "factory_rom_after_a_stopped_build", "part_of": ["override_span", 0], "runs": [
+        {"do": "factory_rom", "go": True, "stub": "v1"},
+        {"do": "factory_rom", "go": True, "stub": "v1", "was": ["override_span"]}]},
+    {"name": "install_after_a_stopped_build_v2", "part_of": ["three", 0], "runs": [
+        {"do": "install", "build": "second_song", "stub": "v2"},
+        {"do": "install", "build": "second_song", "stub": "v2", "was": ["three"]}]},
 ]
+
+
+def _part_of(dump_dir, img, build, k):
+    """(sector, bytes) an earlier build's run leaves when it stops part-way through its k-th sector."""
+    _, plan, _ = W.plan_install(str(dump_dir), build, build / "keymaps_nor.tsv")
+    sabs, target = plan[k]
+    first = next(o for o in range(0, W.SECTOR, W.STAGE)
+                 if target[o:o + W.STAGE] != img[sabs + o:sabs + o + W.STAGE])
+    out = bytearray(b"\xff" * W.SECTOR)
+    out[:first + W.STAGE] = target[:first + W.STAGE]
+    assert bytes(out) != target and bytes(out) != img[sabs:sabs + W.SECTOR]
+    return sabs, bytes(out)
 
 
 def install() -> dict:
@@ -1647,6 +1673,11 @@ def install() -> dict:
                            note_before_ops=c.get("note_before_ops", ()))
             for at, h in c.get("poke_nor", []):
                 sim.nor[at:at + len(bytes.fromhex(h))] = bytes.fromhex(h)
+            part = {}
+            if "part_of" in c:
+                at, b = _part_of(dump_dir, img, builds[c["part_of"][0]], c["part_of"][1])
+                sim.nor[at:at + W.SECTOR] = b
+                part = {"part_at": at, "part_sha256": sha(b)}
             d = S.SR18(sim, reply_timeout=0.2)
             runs = []
             for r in c["runs"]:
@@ -1659,16 +1690,17 @@ def install() -> dict:
                         if r["do"] == "install":
                             b = builds[r["build"]]
                             W.install(d, str(dump_dir), b, b / "keymaps_nor.tsv", log=logs.append, was=was,
-                                      stub=stub, put_back=r.get("put_back", 0))
+                                      stub=stub, put_back=r.get("put_back", 0), allow=r.get("allow", ()))
                         else:
                             res["bad"] = W.factory_rom(d, str(dump_dir), go=r["go"], log=logs.append, was=was,
-                                                       stub=stub, put_back=r.get("put_back", 0))
+                                                       stub=stub, put_back=r.get("put_back", 0),
+                                                       allow=r.get("allow", ()))
                     except (W.WriteError, S.SR18Error) as e:
                         res.update(_err_of(e))
                 res.update(_tr(sim, at0), logs=logs, bank=sim.bank, nor_sha256=sim.nor_sha256(),
                            rom_sha256=sha(sim.nor[:BANK_NOR_END]), violations=len(sim.violations))
                 runs.append({**r, **res})
-            out.append({**c, "runs": runs})
+            out.append({**c, **part, "runs": runs})
         return {"nor_end": BANK_NOR_END, "dump_sha256": sha(img), "cases": out}
     finally:
         shutil.rmtree(tmp)
@@ -1694,6 +1726,7 @@ def restore() -> dict:
         "count_wrong": b"".join(msgs[:-1]) + F.message(F.END, F.pack_k1((len(msgs) - 1).to_bytes(2, "little"))),
         "freed_block": b"".join(F.restore_messages([bytes(bad_block)])),
         "junk_after": syx + b"\x00\x01",
+        "empty_file": b"",
         "not_restore": b"".join(msgs[1:]),
         "empty_dump": b"".join(F.restore_messages([])),
         "two_files": b"".join(F.restore_messages(F.allocate({(F.SETUP, 0): F.setup_file(None),
@@ -1709,6 +1742,10 @@ def restore() -> dict:
             c.update(error="WriteError", message=str(e))
         except Exception as e:                       # noqa: BLE001 (the Python's own parse errors)
             c.update(error=type(e).__name__)
+        try:                                          # checked against a 128 KB user memory (2048 blocks)
+            c["fs_128kb"] = W.restore_image(b, 0x20000 // 64)[0]
+        except W.WriteError as e:
+            c["fs_128kb"] = str(e)
         images.append(c)
     runs = []
     for name, sf_len, syx_ in (("bank_1mb", 0x100000, syx), ("bank_128kb", 0x20000, syx),

@@ -133,6 +133,18 @@ export async function knownImages(read: Reader, builds: UploadSet[]): Promise<Ma
   return out;
 }
 
+/**
+ * sector base -> [image], for every sector of the given earlier builds: what a run of one of them that stopped
+ * part-way may have left there (the foreign-dump guard's pieces). jtx-remote `known_sectors`.
+ */
+export async function knownSectors(read: Reader, builds: UploadSet[]): Promise<Map<number, Uint8Array[]>> {
+  const out = new Map<number, Uint8Array[]>();
+  for (const up of builds) {
+    for (const [s, img] of (await planInstall(read, up)).sectors) out.set(s, [...(out.get(s) ?? []), img]);
+  }
+  return out;
+}
+
 async function base(d: StubHost, sabs: number, known: Map<number, Uint8Array>, stub: Stub): Promise<Uint8Array> {
   return known.get(await norHash(d, sabs, SECTOR, stub)) ?? peekSector(d, sabs, SECTOR, stub);
 }
@@ -172,6 +184,11 @@ export interface InstallOptions {
   stub?: Stub;
   /** How many unexplained sectors may be put back from the dump (the foreign-dump guard's allowance). */
   putBack?: number;
+  /**
+   * Sectors this unit's write-ahead journal records as erased and never verified: not counted by the guard (a power
+   * cut or a failed verify can leave a piece that is neither the target's nor erased). jtx-remote `allow`.
+   */
+  allow?: number[];
   /** The end of the sound ROM scanned (the tests' small ROMs); NOR_END by default. */
   norEnd?: number;
   clock?: () => number;
@@ -219,6 +236,8 @@ export async function install(d: StubHost, read: Reader, up: UploadSet, opts: In
     progress: (sector: number, piece: number) => opts.progress?.({ kind: "piece", sector, piece }) };
   const { sectors: plan, edits } = await planInstall(read, up);
   const known = await knownImages(read, opts.was ?? []);
+  const earlier = await knownSectors(read, opts.was ?? []);
+  const allow = new Set(opts.allow ?? []);
   const dump = dumpSectors(read);
   await loadWriter(d, stub);
   const target = new Map(plan);
@@ -239,7 +258,8 @@ export async function install(d: StubHost, read: Reader, up: UploadSet, opts: In
   }
   const unknown: number[] = [];
   for (const s of stale) {
-    const wants = [(await dump(s))[0], ...(target.has(s) ? [target.get(s) as Uint8Array] : [])];
+    if (allow.has(s)) continue;
+    const wants = [(await dump(s))[0], ...(target.has(s) ? [target.get(s) as Uint8Array] : []), ...(earlier.get(s) ?? [])];
     if (!(await explained(d, s, hashes.get(s) as number, known, wants, stub))) unknown.push(s);
   }
   refuseForeign(unknown, opts.putBack ?? 0, "install");
@@ -273,8 +293,9 @@ export interface FactoryOptions extends InstallOptions {
 
 /**
  * Every sound-ROM sector that differs from the dump is put back to it (`go`; otherwise report only). With `go`,
- * more than `putBack` sectors that neither an earlier build (`was`) nor a stopped run explains raise ForeignDump
- * before anything is written. Returns the sectors that differed.
+ * more than `putBack` sectors that neither an earlier build (`was`) nor a stopped run (of putting back, or of one of
+ * those builds) explains, and that `allow` does not name, raise ForeignDump before anything is written. Returns
+ * the sectors that differed.
  */
 export async function factoryRom(d: StubHost, read: Reader, opts: FactoryOptions = {}): Promise<number[]> {
   const stub = opts.stub ?? V1;
@@ -284,6 +305,8 @@ export async function factoryRom(d: StubHost, read: Reader, opts: FactoryOptions
   const so = { log, stub, clock, journal: opts.journal, shouldStop: opts.shouldStop,
     progress: (sector: number, piece: number) => opts.progress?.({ kind: "piece", sector, piece }) };
   const known = await knownImages(read, opts.was ?? []);
+  const earlier = await knownSectors(read, opts.was ?? []);
+  const allow = new Set(opts.allow ?? []);
   const dump = dumpSectors(read);
   await loadWriter(d, stub);
   const t0 = clock();
@@ -298,7 +321,11 @@ export async function factoryRom(d: StubHost, read: Reader, opts: FactoryOptions
   log(`${bad.length} sound-ROM sector(s) differ from the dump (${(clock() - t0).toFixed(0)} s)`);
   if (opts.go) {
     const unknown: number[] = [];
-    for (const s of bad) if (!(await explained(d, s, hashes.get(s) as number, known, [(await dump(s))[0]], stub))) unknown.push(s);
+    for (const s of bad) {
+      if (allow.has(s)) continue;
+      const wants = [(await dump(s))[0], ...(earlier.get(s) ?? [])];
+      if (!(await explained(d, s, hashes.get(s) as number, known, wants, stub))) unknown.push(s);
+    }
     refuseForeign(unknown, opts.putBack ?? 0, "factory-rom");
     const order = [...bad.filter((x) => x !== TOC_SECTOR), ...bad.filter((x) => x === TOC_SECTOR)];
     for (const [i, s] of order.entries()) {

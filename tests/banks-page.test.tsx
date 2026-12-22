@@ -18,6 +18,7 @@ import { BANK_BYTES, MemoryStores, SUMS, binName } from "../src/rom/dumpstore";
 import { sumsText } from "../src/rom/sums";
 import { wavBytes } from "../src/formats/wav";
 import { InstallJournal } from "../src/write/journal";
+import { RUNNING } from "../src/write/stub";
 import { FACTORY_JOURNAL } from "../src/ui/RestoreView";
 
 let root: HTMLElement;
@@ -195,12 +196,33 @@ describe("step 4 with the Demo unit", () => {
     await until(() => text().includes("A write stopped part-way"));
     expect(text()).toContain("Run it again below");
     expect(text()).not.toContain("4b. Plan");
+    // and the power was cut mid-program: a piece that is neither erased nor the target's. The journal names the
+    // sector, so the run takes it for its own (not another unit's) and finishes it from a read-back.
+    demoConnection("demo-v207").sim!.writeNor((part.partWritten()[0] as number) + 0x10, [0x00]);
     await passGate("Run it again");
     button("Run it again").click();
     await until(() => text().includes("✓ Done."), 60000);
     expect(text()).not.toContain("A write stopped part-way");
     button("Demo: power-cycle the unit").click();
     await until(() => (text().match(/the new sample \(/g) ?? []).length === 3);
+  }, 120000);
+
+  it("the unit set playing mid-write: stopped before the next sector, and run again", async () => {
+    const stores = await backedUp();
+    await toBanks(stores);
+    await until(() => text().includes("3 samples,"));
+    await passGate();
+    button("Write to the SR-18").click();
+    await until(() => text().includes("Checking the unit's sound ROM against the backup"), 60000);
+    const sim = demoConnection("demo-v207").sim!;
+    sim.ram[RUNNING] = 1; // during the scan (read only): the check before the first sector catches it
+    await until(() => text().includes("✗ The write stopped"), 60000);
+    expect(text()).toContain("the unit started playing");
+    sim.ram[RUNNING] = 0;
+    await until(() => text().includes("A write stopped part-way"));
+    await passGate("Run it again");
+    button("Run it again").click();
+    await until(() => text().includes("✓ Done."), 60000);
   }, 120000);
 
   it("a slot changed by hand stays pinned, and the plan follows it", async () => {

@@ -59,14 +59,21 @@ export class InstallJournal {
     await this.store.put(this.name, new TextEncoder().encode(JSON.stringify(this.state, null, 1) + "\n"));
   }
 
-  /** Start (or carry on) a run of this build: a journal of another build or stub is replaced. */
+  /**
+   * Start (or carry on) a run of this build. A journal of another build or stub is replaced, but the sectors an
+   * unfinished one last saw being erased are carried over: they stay possibly part-written until a run verifies them.
+   */
   async begin(sectors: [number, Uint8Array][], stub: 1 | 2): Promise<JournalState> {
     const build = await buildSha(sectors);
     const old = await this.load();
     if (old && old.build === build && old.stub === stub && !old.finished) return old;
+    const carried = old && !old.finished ? old.sectors.filter((x) => x.state === "erasing") : [];
     this.state = {
       build, stub, started: this.now().toISOString(), finished: null,
-      sectors: sectors.map(([s, img]) => ({ sector: s, base: null, target: hash16(img), state: "planned" })),
+      sectors: [
+        ...sectors.map(([s, img]): JournalSector => ({ sector: s, base: null, target: hash16(img), state: "planned" })),
+        ...carried,
+      ],
     };
     await this.save();
     return this.state;
@@ -79,6 +86,8 @@ export class InstallJournal {
     if (!e) this.state.sectors.push((e = { sector: n.sector, base: n.base, target: n.target, state: "planned" }));
     e.base = n.base;
     e.state = n.state;
+    // Verified: an older entry for this sector (another target, carried over from a stopped run) is settled too.
+    if (n.state === "written") for (const x of this.state.sectors) if (x.sector === n.sector && x.state === "erasing") x.state = "planned";
     await this.save();
   };
 
@@ -101,8 +110,8 @@ export class InstallJournal {
     await this.store.remove(this.name);
   }
 
-  /** Sectors last seen being erased and never verified: possibly part-written. */
+  /** Sectors last seen being erased and never verified since: possibly part-written. */
   partWritten(): number[] {
-    return (this.state?.sectors ?? []).filter((x) => x.state === "erasing").map((x) => x.sector);
+    return [...new Set((this.state?.sectors ?? []).filter((x) => x.state === "erasing").map((x) => x.sector))];
   }
 }

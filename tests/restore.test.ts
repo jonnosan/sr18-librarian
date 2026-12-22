@@ -23,6 +23,14 @@ describe("restore matches jtx-remote (vectors/restore.json)", () => {
       } else {
         expect(() => restoreImage(syx)).toThrow(); // the Python's own parse error (ValueError): refused here too
       }
+      let small: number | string;
+      try {
+        small = restoreImage(syx, 0x20000 / 64).blocks;
+      } catch (e) {
+        if (!(e instanceof WriteError)) throw e;
+        small = e.message;
+      }
+      expect(small, "against a 128 KB user memory").toEqual(c.fs_128kb);
     });
   }
   for (const r of v.runs) {
