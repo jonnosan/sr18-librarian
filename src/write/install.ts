@@ -344,12 +344,24 @@ export async function checkFactory(d: StubHost, table: FactorySet, opts: CheckFa
   await loadWriter(d, stub);
   const t0 = clock();
   const hashes = await soundRomHashes(d, stub, opts.norEnd ?? NOR_END, (_s, k, n) => opts.progress?.(k, n));
-  if (stub === V1) await d.selectBank(0);
-  const differ = all.filter((s, i) => hashes.get(s) !== table.hashes[i]);
+  const want = new Map(all.map((s, i) => [s, table.hashes[i]]));
+  let differ = all.filter((s) => hashes.get(s) !== want.get(s));
   const unknown = 2 * differ.length > all.length;
+  const first = differ.length;
+  if (differ.length && !unknown) {
+    // Each differing sector is hashed once more before it counts: with v1 a note between the host's latch poke and
+    // the hash moves the bank, and a factory unit must not fail on that. It can't make a false match (that takes a
+    // hash16 collision with the factory sector).
+    const again: number[] = [];
+    for (const s of differ) if ((await norHash(d, s, SECTOR, stub)) !== want.get(s)) again.push(s);
+    differ = again;
+  }
+  if (stub === V1) await d.selectBank(0);
   log(
     `${all.length - differ.length} of ${all.length} sound-ROM sectors match ${table.name}` +
-      `${unknown ? "; most differ: not this sound ROM" : ""} (${(clock() - t0).toFixed(0)} s)`,
+      `${unknown ? "; most differ: not this sound ROM" : ""}` +
+      `${first > differ.length ? `; ${first - differ.length} matched when hashed again` : ""}` +
+      ` (${(clock() - t0).toFixed(0)} s)`,
   );
   return { matches: differ.length === 0, differ, unknown };
 }

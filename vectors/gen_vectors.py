@@ -1715,6 +1715,9 @@ FACTORY_CASES = [
     {"name": "two_sectors", "stub": "v1", "table": "sim", "poke_nor": [[0x80000, "00"], [0xE0000, "00"]]},
     {"name": "three_sectors_unknown", "stub": "v1", "table": "sim",
      "poke_nor": [[0x80000, "00"], [0xA0000, "00"], [0xE0000, "00"]]},
+    {"name": "note_mid_sweep_v1", "stub": "v1", "table": "sim", "note_before_ops": [[5, 1]], "note_bank": 7},
+    {"name": "note_and_edit_v1", "stub": "v1", "table": "sim", "note_before_ops": [[5, 1]], "note_bank": 7,
+     "poke_nor": [[0xC0010, "00"]]},
     {"name": "another_sound_rom", "stub": "v1", "table": "other"},
     {"name": "the_embedded_set_on_a_small_rom", "stub": "v1", "table": "v104"},
 ]
@@ -1733,7 +1736,8 @@ def factory() -> dict:
                   "v104": FT.SOUNDROM_V104}
     out = []
     for c in FACTORY_CASES:
-        sim = WriteSim(nor=img, record=True)
+        sim = WriteSim(nor=img, record=True, note_before_ops=c.get("note_before_ops", ()),
+                       note_bank=c.get("note_bank", 0x10))
         for at, h in c.get("poke_nor", []):
             sim.nor[at:at + len(bytes.fromhex(h))] = bytes.fromhex(h)
         d = S.SR18(sim, reply_timeout=0.2)

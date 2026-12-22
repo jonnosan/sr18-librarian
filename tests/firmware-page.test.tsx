@@ -285,6 +285,19 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     await until(sendable);
   }, 30000);
 
+  it("a pass no longer counts once the Demo changes the sound ROM after it", async () => {
+    await stockStep();
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("All 252 sectors match"));
+    await until(sendable);
+    button("Demo: change a byte in sector 0x0080000").click();
+    await until(() => button("Send stock 1.02", main()).disabled);
+    expect(root.textContent).not.toContain("All 252 sectors match");
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("1 sector differs"));
+    expect(button("Send stock 1.02", main()).disabled).toBe(true);
+  }, 30000);
+
   it("a changed sector is listed, Restore offered, and nothing can be sent until it is back", async () => {
     const sim = await stockStep();
     const before = sim.nor.read(DEMO_EDIT_AT, 1)[0];
@@ -299,7 +312,7 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     expect(root.querySelector("input[aria-label='Type STOCK']")).toBeNull(); // no override for edits
     button("Demo: put that byte back").click();
     await settle();
-    button("Check again").click();
+    button("Check the sound ROM").click(); // the change cleared the last check
     await until(() => root.textContent!.includes("All 252 sectors match"));
     await until(sendable);
   }, 30000);

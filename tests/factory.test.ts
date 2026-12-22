@@ -1,6 +1,7 @@
 /**
  * vectors/factory.json: jtx-remote's check_factory against its simulator (the bank builder's ROM as the unit's):
- * a factory unit (both stubs), one sector edited (both stubs), two (not unknown), three of four (unknown), another
+ * a factory unit (both stubs), one sector edited (both stubs), a note moving the v1 latch mid-sweep (with and
+ * without an edit: the differing sector is hashed again), two (not unknown), three of four (unknown), another
  * sound ROM's set (unknown), and the embedded SOUNDROM V1.04 set on a 4-sector sweep (refused). Same frames, logs,
  * progress, report and errors. Also the page's copy of the embedded set, hash for hash.
  */
@@ -41,7 +42,7 @@ describe("checkFactory matches jtx-remote (vectors/factory.json)", () => {
 
   for (const c of v.cases) {
     it(c.name, async () => {
-      const { sim, d } = unit(img);
+      const { sim, d } = unit(img, { noteBeforeOps: c.note_before_ops ?? [], noteBank: c.note_bank ?? 0x10 });
       for (const [at, h] of c.poke_nor ?? []) sim.writeNor(at, fromHex(h));
       const logs: string[] = [];
       const seen: [number, number][] = [];

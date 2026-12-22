@@ -145,6 +145,10 @@ export function StockCheck(props: {
     const b = sim.nor.read(DEMO_EDIT_AT, 1)[0] as number;
     sim.writeNor(DEMO_EDIT_AT, [b ^ 0x5a]);
     setDemoEdited(!demoEdited);
+    // The sound ROM changed under the last check: it no longer counts (the send waits for a new one).
+    setRun({ r: "idle" });
+    setTyped("");
+    setTicked(false);
   }
 
   return (

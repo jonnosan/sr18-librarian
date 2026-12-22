@@ -161,8 +161,9 @@ export function FirmwareView(props: {
   async function ready(what: Target["what"]) {
     const bytes = what === "V2.07" ? v207 : stock;
     if (!bytes || !conn) return;
-    // Stock only after the sound-ROM check (or its override): after stock 1.02 the sound ROM can't be put back.
-    if (what === "stock 1.02" && !stockGate.ok && stage.s !== "stopped") return;
+    // Stock only after the sound-ROM check (or its override): after stock 1.02 the sound ROM can't be put back. No
+    // exception for a stopped send: LoaderSend resends a stopped stream itself, without coming through here.
+    if (what === "stock 1.02" && !stockGate.ok) return;
     const why = await refuseToSend(bytes, demo);
     if (why) {
       setFileNote(why);
