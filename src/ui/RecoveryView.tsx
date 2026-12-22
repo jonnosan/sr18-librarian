@@ -8,7 +8,7 @@ import { SECTOR, SOUND_ROM_AT, buildSectorDownload, checkSectorDownload, recover
 import { BANK_BYTES, DumpReader, NUM_BANKS, type Stores } from "../rom/dumpstore";
 import { OpfsStore } from "../rom/opfs";
 import { safetyCopy, safetyText, sha256Hex, type Safety } from "../rom/sums";
-import type { Connection } from "./connection";
+import { demoRom, type Connection } from "./connection";
 import { download } from "./download";
 import { UnitLock } from "./guards";
 import { DemoScreen, LoaderSend, type SendOutcome } from "./LoaderSend";
@@ -54,6 +54,13 @@ export function RecoveryView(props: {
   const lock = useRef(new UnitLock());
 
   useEffect(() => () => lock.current.release(), []);
+  // From "put it in Download Ready" until the stream is over, nothing else on the page may talk to the unit, and
+  // this view stays mounted.
+  const holding = stage.s === "ready" || stage.s === "stopped" || sending;
+  useEffect(() => {
+    props.onRunning?.(holding);
+  }, [holding]);
+  useEffect(() => () => props.onRunning?.(false), []);
   useEffect(() => {
     let live = true;
     setSafety(null);
@@ -69,8 +76,12 @@ export function RecoveryView(props: {
   }, [stores, label]);
   useEffect(() => {
     setStage({ s: "idle" });
+    setBuilt(null); // built for (and checked against) the unit chosen then
     lock.current.release();
   }, [conn]);
+  useEffect(() => {
+    if (stage.s === "idle" || stage.s === "sent") lock.current.release();
+  }, [stage.s]);
 
   async function build() {
     setNote(null);
@@ -84,6 +95,14 @@ export function RecoveryView(props: {
         return;
       }
       const reader = await DumpReader.open(store);
+      if (conn?.kind !== "demo") {
+        // The Demo unit's backup is made-up sound data: never write it into a real unit, whatever it is labelled.
+        const demoToc = demoRom().subarray(SOUND_ROM_AT, SOUND_ROM_AT + SECTOR);
+        if ((await sha256Hex(await reader.read(SOUND_ROM_AT, SECTOR))) === (await sha256Hex(demoToc))) {
+          setNote("Not built: this is the Demo unit's backup (made-up sounds), not a real SR-18's. Choose your unit's own backup in step 3.");
+          return;
+        }
+      }
       const syx = await buildSectorDownload(reader.read, base);
       checkSectorDownload(syx);
       setBuilt({ base, syx, sha: await sha256Hex(syx) });
@@ -95,10 +114,21 @@ export function RecoveryView(props: {
     }
   }
 
+  async function toReady() {
+    setNote(null);
+    if (!(await lock.current.take())) {
+      setNote("Something else is using the unit: a backup or a read on this page, or another tab of it. Let it finish (or close that tab) first.");
+      return;
+    }
+    setStage({ s: "ready" });
+  }
+
   function outcome(o: SendOutcome) {
-    lock.current.release();
-    if (o.ok) setStage({ s: "sent" });
-    else {
+    // After a stop the lock stays held: the unit is still in (or goes back to) Download Ready for a resend.
+    if (o.ok) {
+      lock.current.release();
+      setStage({ s: "sent" });
+    } else {
       setStage({
         s: "stopped",
         message: `${o.message} after ${o.sent} of ${o.total} blocks. The sector is not fully rewritten: power-cycle, enter Download Ready again and send again.`,
@@ -150,7 +180,7 @@ export function RecoveryView(props: {
           Sector{" "}
           <select
             value={String(base)}
-            disabled={sending}
+            disabled={holding}
             onChange={(e) => {
               setBase(Number((e.target as HTMLSelectElement).value));
               setBuilt(null);
@@ -165,7 +195,7 @@ export function RecoveryView(props: {
             ))}
           </select>
         </label>
-        <button disabled={!ok || busy || sending} onClick={build}>
+        <button disabled={!ok || busy || holding} onClick={build}>
           Build
         </button>
       </div>
@@ -184,7 +214,7 @@ export function RecoveryView(props: {
             Download .syx
           </button>
           {conn && stage.s === "idle" && (
-            <button class="primary" onClick={() => setStage({ s: "ready" })}>
+            <button class="primary" onClick={toReady}>
               Send
             </button>
           )}
@@ -215,12 +245,20 @@ export function RecoveryView(props: {
             waits={recoveryGaps(built.syx)}
             lock={lock.current}
             demoSpeed={props.demoSpeed}
-            onRunning={(on) => {
-              setSending(on);
-              props.onRunning?.(on);
-            }}
+            onRunning={setSending}
             onDone={outcome}
           />
+          {!sending && (
+            <button
+              class="link"
+              onClick={() => {
+                lock.current.release();
+                setStage({ s: "idle" });
+              }}
+            >
+              Not now
+            </button>
+          )}
         </>
       )}
       {built && conn && stage.s === "sent" && (

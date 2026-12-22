@@ -40,7 +40,7 @@ jtx-remote's charter ("not a librarian GUI") stays as it is; the new repo credit
 ## What gets ported
 
 The Python reference was jtx-remote `d52a635` when this was planned; parity is enforced against the commit pinned
-in `vectors/manifest.json` (M1: `e07d0e9`, which has U1, U3, U7, U8 and U9; M2: `6d7e924`, which adds U4; M3: `0ece8c0`,
+in `vectors/manifest.json` (M1: `e07d0e9`, which has U1, U3, U7, U8 and U9; M2: `6d7e924`, which adds U4; M3: `4b45611`,
 which adds U2).
 
 | ID | TS module | Python source |
@@ -74,7 +74,8 @@ The estimate is about 2,500 lines of TypeScript plus about 500 for the simulator
   - `hash16` throws on an odd length, as Python does.
 - Pacing:
   - timestamped `output.send(msg, ts)`, scheduled no more than about 1 s ahead;
-  - cancel stops the scheduling and calls `clear()`.
+  - each message at max(now, the previous one's time + its wait), so a late timer (a hidden tab) never bunches them;
+  - cancel stops the scheduling, calls `clear()` where there is one (Chrome has none) and settles only once what was handed over has gone out.
 - Transport limits:
   - an address allow-list: the latch, the stub and its parameters `0x425D00`–`0x426010`, the staging gap `0x1F35B8`–`0x200000`, and the Setup bytes;
   - the 6-poke rule is enforced;
@@ -110,7 +111,7 @@ The estimate is about 2,500 lines of TypeScript plus about 500 for the simulator
 These were found in the design review; each was checked in the code.
 
 Done for M1 (in jtx-remote `438f3e3`, pinned at `e07d0e9`): U1, U3, U7, U8 (the simulator; the vector script lives here, in
-`vectors/gen_vectors.py`), U9. Done for M2 (jtx-remote `6d7e924`): U4. Done for M3 (jtx-remote `0ece8c0`): U2. Open: U5, U6, U10.
+`vectors/gen_vectors.py`), U9. Done for M2 (jtx-remote `6d7e924`): U4. Done for M3 (jtx-remote `4b45611`): U2. Open: U5, U6, U10.
 
 M2 is built (22 Dec 2026): `dumpRom` with the on-unit check per sector, the OPFS store, import, export and the
 Library, all tried against the Demo unit; V4 and V5 are still to be run on a unit.

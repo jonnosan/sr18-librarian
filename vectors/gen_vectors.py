@@ -895,6 +895,7 @@ def download() -> dict:
         "bad_trailer": b"".join(msgs[:2] + [bad_trailer] + msgs[3:]),
         "duplicated": syx + msgs[7],
         "reordered": b"".join([msgs[0], msgs[2], msgs[1]] + msgs[3:]),
+        "base_again": b"".join(msgs[:300] + [msgs[0]] + msgs[300:]),
     }
     check_cases = []
     for name, b in checks.items():

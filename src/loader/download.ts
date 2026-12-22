@@ -147,8 +147,9 @@ function headerOk(m: Uint8Array): boolean {
 /**
  * The sector base a recovery `.syx` rewrites, after checking it is one `buildSectorDownload` would make: every
  * message a standard block with a good trailer and checksum, the first at the base of a sound-ROM sector (so the
- * loader erases it first), every block inside that sector, and the blocks covering it whole. Throws otherwise (a
- * firmware update, a cut or edited file), so a wrong file is never streamed to the loader.
+ * loader erases it first) and no later one there (it would erase it again), every block inside that sector, and
+ * the blocks covering it whole. Throws otherwise (a firmware update, a cut or edited file), so a wrong file is
+ * never streamed to the loader.
  */
 export function checkSectorDownload(syx: Uint8Array): number {
   const msgs = splitMessages(syx);
@@ -170,6 +171,11 @@ export function checkSectorDownload(syx: Uint8Array): number {
       if (base % SECTOR || base < SOUND_ROM_AT) {
         throw new DownloadError(`the first block is at ${hex(base)}, not the base of a sound-ROM sector`);
       }
+    } else if (addr === base) {
+      throw new DownloadError(
+        `message ${k} is at the sector base ${hex(base)} again: the loader would erase the sector a second time, ` +
+          `losing the blocks before it`,
+      );
     }
     if (!(base <= addr && addr <= base + SECTOR - BLOCK)) {
       throw new DownloadError(`message ${k} at ${hex(addr)} is outside sector ${hex(base)}`);
@@ -250,7 +256,8 @@ export async function streamDownload(output: TimedOutput, syx: Uint8Array, opts:
 
 /**
  * Stream a firmware update to a unit in Download Ready, each message followed by its line time x 1.3 + 15 ms (no
- * erase wait: the loader keeps up). The caller decides which files may be sent (`firmware.ts` `sendable`).
+ * erase wait: the loader keeps up). The caller decides which files may be sent (`firmware.ts` `refuseToSend`,
+ * which `LoaderSend` checks last).
  */
 export async function streamUpdate(output: TimedOutput, syx: Uint8Array, opts: StreamOptions = {}): Promise<number> {
   return stream(output, splitMessages(syx), updateGaps(syx), opts);

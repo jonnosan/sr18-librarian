@@ -5,7 +5,8 @@
  * asks first while the stream runs.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
-import { streamDownload, streamUpdate } from "../loader/download";
+import { checkSectorDownload, streamDownload, streamUpdate } from "../loader/download";
+import { refuseToSend } from "../loader/firmware";
 import type { Connection } from "./connection";
 import { timedOutput } from "./connection";
 import { KeepAwake, UnitLock, warnOnLeave } from "./guards";
@@ -50,7 +51,7 @@ export function LoaderSend(props: {
   const { conn, syx, waits } = props;
   const demo = conn.kind === "demo";
   const speed = demo ? props.demoSpeed : 1;
-  const [phase, setPhase] = useState<"ready" | "sending">("ready");
+  const [phase, setPhase] = useState<"ready" | "sending" | "stopping">("ready");
   const [sent, setSent] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -61,6 +62,16 @@ export function LoaderSend(props: {
 
   async function send() {
     setNote(null);
+    // The last gate, whatever the view did before: an update must be exactly Alesis' stock 1.02 or V2.07 (the
+    // Demo unit also takes its own made-up files), a recovery one whole sound-ROM sector.
+    try {
+      if (props.kind === "update") {
+        const why = await refuseToSend(syx, conn.kind === "demo" && conn.sim !== undefined);
+        if (why) return setNote(why);
+      } else checkSectorDownload(syx);
+    } catch (e) {
+      return setNote(`Refused: ${e instanceof Error ? e.message : String(e)}`);
+    }
     if (!(await props.lock.take())) {
       setNote("Another tab of this page is driving the unit. Close it, or finish there.");
       return;
@@ -104,7 +115,7 @@ export function LoaderSend(props: {
     }
   }
 
-  if (phase === "sending") {
+  if (phase === "sending" || phase === "stopping") {
     const left = waits.slice(sent).reduce((a, b) => a + b, 0) / speed;
     const pct = total ? (100 * sent) / total : 0;
     return (
@@ -117,15 +128,25 @@ export function LoaderSend(props: {
           </span>
         </div>
         <p>
-          <b>Do not touch the unit or the cable.</b> The unit's counter climbs as it writes.
+          <b>Do not touch the unit or the cable, and keep this tab in front.</b> The unit's counter climbs as it
+          writes.
         </p>
         {demo && <DemoScreen conn={conn} />}
         <div class="row">
-          <button onClick={() => abort.current?.abort()}>Cancel</button>
+          <button
+            disabled={phase === "stopping"}
+            onClick={() => {
+              setPhase("stopping");
+              abort.current?.abort();
+            }}
+          >
+            {phase === "stopping" ? "Stopping…" : "Cancel"}
+          </button>
           <span class="muted small">
             Cancel stops within about a second: this browser cannot take back messages already handed to MIDI (Chrome
-            has no MIDIOutput.clear()). A stream stopped part-way is safe: power-cycle, enter Download Ready and send
-            again.
+            has no MIDIOutput.clear()), so the page waits until they have gone out. A stream stopped part-way leaves
+            the unit unable to start until it gets a whole one; the boot loader itself is never written, so it can
+            always be done again: power-cycle, enter Download Ready and send again.
           </span>
         </div>
       </div>

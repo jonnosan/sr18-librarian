@@ -82,6 +82,11 @@
    "base": 4718592,
    "name": "reordered",
    "syx": null
+  },
+  {
+   "error": "message 300 is at the sector base 0x480000 again: the loader would erase the sector a second time, losing the blocks before it",
+   "name": "base_again",
+   "syx": null
   }
  ],
  "constants": {

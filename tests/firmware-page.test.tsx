@@ -85,6 +85,13 @@ describe("step 2 with the Demo unit", () => {
     button("Send V2.07 to the unit").click();
     await until(() => root.textContent!.includes("Hold REC and switch it on"));
     expect(root.textContent).toContain("1,707 messages, about");
+    // from here until the stream is over nothing else may talk to the unit: no header check, no unit change
+    const header = root.querySelector("header") as HTMLElement;
+    await until(() => button("Check unit", header).disabled);
+    expect((root.querySelector("select") as HTMLSelectElement).disabled).toBe(true);
+    button("1 Check").click();
+    expect(root.textContent).toContain("Hold REC and switch it on"); // the flow stays mounted (hidden)
+    button("2 Firmware").click();
     await flash("V2.07");
     expect(sim.downloadBytes).toBe(1706 * 192 + 80);
     expect(sim.downloadState).toBe("ready");
@@ -147,6 +154,58 @@ describe("step 2 with the Demo unit", () => {
     expect(root.textContent).not.toContain("4 edits applied");
     expect(sent).toEqual([]);
   });
+});
+
+async function realUnit(sent: unknown[]) {
+  const port = (id: string, extra: object) => ({
+    id,
+    name: "Fake 4i4o",
+    open: async () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    ...extra,
+  });
+  const access = {
+    inputs: new Map([["in1", port("in1", {})]]),
+    outputs: new Map([["out1", port("out1", { send: (d: unknown) => sent.push(d) })]]),
+    onstatechange: null,
+  };
+  (navigator as any).requestMIDIAccess = async () => access;
+}
+
+async function demoBackup(stores: MemoryStores, label: string) {
+  const store = stores.open(label);
+  const rom = demoRom();
+  for (let b = 0; b < 32; b++) {
+    const bank = new Uint8Array(BANK_BYTES).fill(0xff);
+    bank.set(rom.subarray(b * BANK_BYTES, Math.min((b + 1) * BANK_BYTES, rom.length)));
+    await store.put(binName(b), bank);
+  }
+  await store.put(SUMS, new TextEncoder().encode(await sumsText(store)));
+}
+
+describe("Recovery on a real unit", () => {
+  it("never builds from the Demo unit's backup, whatever it is labelled", async () => {
+    const sent: unknown[] = [];
+    await realUnit(sent);
+    const stores = new MemoryStores();
+    await demoBackup(stores, "My SR-18");
+    mount(stores);
+    const sel = root.querySelector("select") as HTMLSelectElement;
+    if (sel.value !== "midi") {
+      sel.value = "midi";
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    await until(() => root.textContent!.includes("Allow MIDI access"));
+    button("Allow MIDI access").click();
+    await until(() => root.textContent!.includes("not checked"));
+    button("Recovery").click();
+    await until(() => root.textContent!.includes("Complete: SHA256SUMS: 32 file(s) verified"));
+    button("Build", main()).click();
+    await until(() => root.textContent!.includes("the Demo unit's backup (made-up sounds)"));
+    expect(root.textContent).not.toContain("Recovery for sector");
+    expect(sent).toEqual([]);
+  }, 60000);
 });
 
 describe("Recovery with the Demo unit", () => {

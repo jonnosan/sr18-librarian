@@ -85,6 +85,18 @@ export function FirmwareView(props: {
     [],
   );
 
+  // From "put it in Download Ready" until the stream and the check are over, nothing else on the page may talk to
+  // the unit (the header's Check unit, the unit and port choices) and this view stays mounted.
+  const holding = stage.s === "ready" || stage.s === "stopped" || sending || check.c === "running";
+  useEffect(() => {
+    props.onRunning?.(holding);
+  }, [holding]);
+  useEffect(() => () => props.onRunning?.(false), []);
+
+  useEffect(() => {
+    if (stage.s === "choose") lock.current.release();
+  }, [stage.s]);
+
   // A different unit: start over (and let the unit go).
   useEffect(() => {
     setStage({ s: "choose" });
@@ -145,16 +157,24 @@ export function FirmwareView(props: {
       setFileNote(why);
       return;
     }
+    // Held from here (the unit is about to leave its app for the boot loader) until the check after the stream.
+    if (!(await lock.current.take())) {
+      setFileNote(
+        "Something else is using the unit: a backup or a read on this page, or another tab of it. Let it finish (or close that tab) first.",
+      );
+      return;
+    }
+    setFileNote(null);
     setCheck({ c: "idle" });
     setStage({ s: "ready", target: { what, bytes, name: file?.name ?? "" } });
   }
 
   function sentOutcome(target: Target, o: SendOutcome) {
+    // The lock stays held: after a stop the unit is still in (or goes back to) Download Ready for a resend; after
+    // a whole stream the check comes next. "Not now", the check, a new file or another unit let it go.
     if (o.ok) {
-      if (target.what !== "V2.07") lock.current.release(); // nothing to check over MIDI after stock
       setStage({ s: "sent", target });
     } else {
-      lock.current.release();
       setStage({
         s: "stopped",
         target,
@@ -262,10 +282,7 @@ export function FirmwareView(props: {
             waits={updateGaps(stage.target.bytes)}
             lock={lock.current}
             demoSpeed={props.demoSpeed}
-            onRunning={(on) => {
-              setSending(on);
-              props.onRunning?.(on);
-            }}
+            onRunning={setSending}
             onDone={(o) => sentOutcome(stage.target, o)}
           />
           {!sendingNow && (
@@ -293,20 +310,19 @@ export function FirmwareView(props: {
               <DemoScreen conn={conn} />
             </div>
           )}
-          {stage.target.what === "V2.07" ? (
-            <>
-              <div class="row">
-                <button class="primary" disabled={check.c === "running"} onClick={checkUnit}>
-                  Check unit
-                </button>
-                <span class="muted">(retries for 60 s)</span>
-              </div>
-              <CheckResult check={check} />
-            </>
-          ) : (
+          <div class="row">
+            <button class="primary" disabled={check.c === "running"} onClick={checkUnit}>
+              Check unit
+            </button>
+            <span class="muted">
+              {stage.target.what === "V2.07" ? "(retries for 60 s)" : "(listens for the V2.07 monitor for 60 s: stock 1.02 answers nothing)"}
+            </span>
+          </div>
+          <CheckResult check={check} want={stage.target.what} />
+          {stage.target.what !== "V2.07" && (
             <p>
-              Stock 1.02 answers nothing over MIDI. To see the version, hold SYSTEM SETUP while switching the unit on:
-              the screen shows VERSION V1.02.
+              Stock 1.02 answers nothing over MIDI, so silence is all this check can show. To see the version, hold
+              SYSTEM SETUP while switching the unit on: the screen shows VERSION V1.02.
             </p>
           )}
         </>
@@ -328,7 +344,7 @@ export function FirmwareView(props: {
   );
 }
 
-function CheckResult({ check }: { check: Check }) {
+function CheckResult({ check, want }: { check: Check; want: Target["what"] }) {
   if (check.c === "idle") return null;
   if (check.c === "running") {
     return (
@@ -338,6 +354,17 @@ function CheckResult({ check }: { check: Check }) {
     );
   }
   const r = check.result;
+  if (want !== "V2.07") {
+    if (r.state === "silent") {
+      return <p class="ok">✓ No V2.07 monitor answered in 60 s, as on stock 1.02. Confirm with SYSTEM SETUP at power-on.</p>;
+    }
+    return (
+      <p class="bad">
+        ✗ The V2.07 monitor still answers: the unit did not take stock 1.02. Was it in Download Ready? Switch it off,
+        hold REC while switching it on until the screen says "Download Ready", and send again.
+      </p>
+    );
+  }
   if (r.state === "ok") return <p class="ok">✓ The V2.07 monitor answers ({r.ver},{r.sig}). The update took.</p>;
   if (r.state === "error") {
     return (

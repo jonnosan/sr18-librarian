@@ -312,7 +312,9 @@ export interface PaceOptions {
  * Send `msgs` with timestamps (`output.send(msg, ts)`), each at line rate after the one before (or `delaysMs[i]`
  * after it), scheduling at most `aheadMs` into the future. On abort it stops scheduling, calls `output.clear()`
  * (drops what is queued in the browser where there is one: Chrome has none, so up to `aheadMs` of messages still
- * go out) and rejects. Resolves when the last message's time and its wait have passed.
+ * go out), waits until the last message handed over and its wait have passed, and rejects. Resolves when the last
+ * message's time and its wait have passed. A late timer (a hidden or throttled tab) never bunches messages: each
+ * goes at max(now, the previous one's time + its wait).
  */
 export async function pacedSend(output: TimedOutput, msgs: ArrayLike<number>[], opts: PaceOptions = {}): Promise<void> {
   const bps = opts.bytesPerSecond ?? 3125;
@@ -340,6 +342,11 @@ export async function pacedSend(output: TimedOutput, msgs: ArrayLike<number>[], 
     if (left > 0) await wait(left, signal);
   } catch (e) {
     output.clear?.();
+    // What was handed over still goes out where the browser cannot take it back (Chrome has no clear()), up to
+    // `aheadMs` of it: settle only once the line is quiet, so nothing sent next (a resend, a ping) can land on the
+    // wire among the tail of this stream.
+    const quiet = t - now();
+    if (quiet > 0) await wait(quiet).catch(() => undefined);
     throw e;
   }
 }

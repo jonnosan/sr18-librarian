@@ -248,6 +248,7 @@ describe("recovery downloads match jtx-remote", () => {
       empty: new Uint8Array(0),
       duplicated: join([...msgs, msgs[7] as Uint8Array]),
       reordered: join([msgs[0] as Uint8Array, msgs[2] as Uint8Array, msgs[1] as Uint8Array, ...msgs.slice(3)]),
+      base_again: join([...msgs.slice(0, 300), msgs[0] as Uint8Array, ...msgs.slice(300)]),
     };
     for (const c of dl.checks) {
       const b = c.syx ? fromHex(c.syx) : made[c.name];
@@ -367,6 +368,28 @@ describe("pacing matches jtx-remote", () => {
     };
     await expect(streamUpdate(out, stock, { now: f.now, wait: f.wait, signal: ctl.signal })).rejects.toBeTruthy();
     expect(f.sent.length).toBe(100);
+    // it settles only once the last message handed over (and its wait) is on the wire: nothing sent next can
+    // land among the tail of the cancelled stream
+    const want = updateGaps(stock);
+    const [, lastTs] = f.sent[99] as [number, number];
+    expect(f.now()).toBeGreaterThanOrEqual(lastTs + (want[99] as number) * 1000 - 1e-6);
+  });
+
+  it("a late timer (hidden or throttled tab) never bunches messages: every gap is at least its wait", async () => {
+    const f = fake();
+    let n = 0;
+    // every 7th wait oversleeps by 5 s, every 11th by 61 s (Chrome's intensive throttling of hidden tabs)
+    const late = async (ms: number) => {
+      n++;
+      f.advance(ms + (n % 11 === 0 ? 61_000 : n % 7 === 0 ? 5_000 : 0));
+    };
+    await streamUpdate(f.output, stock, { now: f.now, wait: late });
+    const want = updateGaps(stock);
+    expect(f.sent.length).toBe(1707);
+    for (let k = 1; k < f.sent.length; k++) {
+      const gap = (f.sent[k] as [number, number])[1] - (f.sent[k - 1] as [number, number])[1];
+      expect(gap).toBeGreaterThanOrEqual((want[k - 1] as number) * 1000 - 1e-6);
+    }
   });
 
   it("the Demo unit's speed divides every wait", async () => {

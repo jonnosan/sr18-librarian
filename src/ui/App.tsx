@@ -143,7 +143,9 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   }, [source, access, inId, outId]);
 
   async function runCheck() {
-    if (!conn) return;
+    // Never while a firmware update or a recovery holds the unit: a ping (and the cable test) to the boot loader
+    // between its blocks could hang it part-way.
+    if (!conn || busy) return;
     try {
       let result: PingState = { state: "silent" };
       let tries = 0;
@@ -266,6 +268,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
                 goBackup={() => setView("backup")}
                 goFirmware={() => setView("firmware")}
                 recheck={runCheck}
+                busy={busy}
               />
             </section>
 
@@ -368,12 +371,14 @@ function CheckView({
   goBackup,
   goFirmware,
   recheck,
+  busy,
 }: {
   check: Check;
   backup: DumpStatus | null;
   goBackup: () => void;
   goFirmware: () => void;
   recheck: () => void;
+  busy: boolean;
 }) {
   if (check.phase === "idle") {
     return <p>Connect the SR-18's MIDI IN and OUT to your interface, choose the ports above, then Check unit.</p>;
@@ -432,7 +437,9 @@ function CheckView({
       </p>
       <div class="row">
         <button onClick={goFirmware}>It says V1.0x → go to step 2</button>
-        <button onClick={recheck}>It says V2.07 → check again</button>
+        <button disabled={busy} onClick={recheck}>
+          It says V2.07 → check again
+        </button>
       </div>
     </div>
   );
