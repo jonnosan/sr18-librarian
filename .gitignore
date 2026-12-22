@@ -8,3 +8,7 @@ __pycache__/
 *.syx
 *.tt606bak
 .jtx-remote/
+# a ROM dump is Alesis content: it stays in your browser or your own folders
+bank_*.bin
+bank_*.part
+*.tar

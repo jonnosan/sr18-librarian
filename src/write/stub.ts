@@ -5,8 +5,9 @@
  *
  * Ops: 0 erase a 128 KB NOR sector, 3 program a RAM buffer into it, 4 copy a NOR range to RAM, 5 hash a range,
  * 6 write the serial flash, 7 read it, 8 call a firmware function, 0x7F do nothing.
- * Port of the constants in jtx-remote `sr18_writer.py`; the writer itself (op, pokeImage, rmwSector, install…)
- * comes with milestones M2-M4.
+ * Port of jtx-remote `sr18_writer.py`: its constants, and (M2) `loadWriter`, `op`, `norHash`, `ramHash` and
+ * `ensureWriter`; the parity vectors in vectors/stub.json hold their frames to the Python's. The sector writer
+ * (pokeImage, rmwSector, install) comes with M4.
  */
 import { fromHex } from "../core/wire";
 
@@ -54,3 +55,64 @@ export const RUNNING = 0x0042ee54;
 export const CUR_PLAYER = 0x0042ee84;
 export const SONG_MGR = 0x0042ef2c;
 export const REFUSED_KEYS = new Set([0x09]); // RECORD SETUP froze the unit, twice
+
+// -- the stub's ops over the monitor (jtx-remote sr18_writer.py: load_writer, op, nor_hash, ram_hash, ensure_writer)
+export const BANK = 0x100000; // one NOR bank, as the writer names it
+export const WINDOW = 0x20000000; // where the latched bank is mapped
+export const DESC = 0x124; // a sound's keymap (MSAMPTBL descriptor) bytes
+
+/** What the stub's ops need of the driver: `SR18` has all of it. */
+export interface StubHost {
+  replyTimeoutMs: number;
+  peek(addr: number, length: number): Promise<Uint8Array>;
+  poke(addr: number, data: ArrayLike<number>): Promise<void>;
+  call(target: number): Promise<number>;
+  selectBank(bank: number): Promise<void>;
+}
+
+function u32s(...vs: number[]): number[] {
+  const out: number[] = [];
+  for (const v of vs) {
+    const x = v >>> 0;
+    out.push(x & 0xff, (x >>> 8) & 0xff, (x >>> 16) & 0xff, (x >>> 24) & 0xff);
+  }
+  return out;
+}
+
+/** Poke the stub into RAM at FW_CODE (14 pokes of up to 48 bytes; they do not count towards the 6-poke rule). */
+export async function loadWriter(d: StubHost): Promise<void> {
+  await d.poke(FW_CODE, FLASHWRITE);
+}
+
+/** One stub call: the four parameters poked to FW_PARAMS, then `call` FW_CODE. Its d0. */
+export async function op(d: StubHost, code: number, off = 0, src = 0, n = 0, timeoutMs?: number): Promise<number> {
+  await d.poke(FW_PARAMS, u32s(code, off, src, n));
+  if (timeoutMs === undefined) return d.call(FW_CODE);
+  const old = d.replyTimeoutMs;
+  d.replyTimeoutMs = timeoutMs;
+  try {
+    return await d.call(FW_CODE);
+  } finally {
+    d.replyTimeoutMs = old;
+  }
+}
+
+/** The unit's hash16 of `length` bytes at absolute NOR offset `sabs` (the bank latched just before). */
+export async function norHash(d: StubHost, sabs: number, length = SECTOR): Promise<number> {
+  await d.selectBank(Math.floor(sabs / BANK));
+  return op(d, OP_HASH, 0, WINDOW + (sabs % BANK), length);
+}
+
+/** The unit's hash16 of `length` bytes of RAM at `addr` (an odd length hashes one byte less, as the stub does). */
+export function ramHash(d: StubHost, addr: number, length: number): Promise<number> {
+  return op(d, OP_HASH, 0, addr, length);
+}
+
+/**
+ * Load the stub unless it is in RAM already (peeked back): a power-cycle in the middle of a job loses it, and
+ * calling the stub when it is not there crashes the unit.
+ */
+export async function ensureWriter(d: StubHost): Promise<void> {
+  const got = await d.peek(FW_CODE, FLASHWRITE.length);
+  if (got.length !== FLASHWRITE.length || got.some((b, i) => b !== FLASHWRITE[i])) await loadWriter(d);
+}

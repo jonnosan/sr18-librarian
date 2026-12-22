@@ -86,3 +86,66 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 ol.plain { margin: 0; padding-left: 20px; }
 footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 24px; }
 @media (max-width: 600px) { .extras { margin-left: 0; width: 100%; } }
+
+/* M2: step links, the backup, the library */
+button.link, .step.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.step.link { text-decoration: none; }
+.step.link.current { font-weight: 600; color: var(--text); }
+.step.link:hover { text-decoration: underline; }
+input {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+.muted { color: var(--muted); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats { font-variant-numeric: tabular-nums; }
+.banks {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 4px;
+}
+.bank {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 4px;
+  font-size: 0.8rem;
+  display: flex;
+  justify-content: space-between;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.bank .n { color: var(--muted); }
+.bank.done { border-color: var(--ok); }
+.bank.done .v { color: var(--ok); font-weight: 600; }
+.bank.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.bank .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
+.done-box { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 6px; }
+.tabs .tab { border-radius: 6px; }
+.tabs .tab.on { border-color: var(--accent); font-weight: 600; }
+.scroll { overflow-x: auto; margin: 8px 0; }
+table.lib { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+table.lib th, table.lib td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.lib th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+table.lib th.num, table.lib td.num { text-align: right; }
+table.lib td.acts { white-space: nowrap; }
+table.lib td.acts button { padding: 1px 8px; margin-left: 4px; }

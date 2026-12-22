@@ -1,0 +1,476 @@
+{
+ "reader": {
+  "files": {
+   "bank_00.bin": {
+    "pattern": {
+     "add": 11,
+     "mul": 37,
+     "n": 1048576
+    }
+   },
+   "bank_01.part": {
+    "pattern": {
+     "add": 5,
+     "mul": 13,
+     "n": 768
+    }
+   },
+   "bank_02.bin": {
+    "pattern": {
+     "add": 0,
+     "mul": 1,
+     "n": 64
+    }
+   },
+   "bank_02.part": {
+    "pattern": {
+     "add": 0,
+     "mul": 3,
+     "n": 128
+    }
+   },
+   "bank_03.bin.part": {
+    "pattern": {
+     "add": 7,
+     "mul": 5,
+     "n": 256
+    }
+   }
+  },
+  "no_banks": "FileNotFoundError",
+  "reads": [
+   {
+    "head": "0b30557a9fc4e90e",
+    "len": 16,
+    "n": 16,
+    "off": 0,
+    "sha256": "cd7d620a0588e54dd46e114a6f4ae5212c82e48abe5a13703649a745861a0c60"
+   },
+   {
+    "head": "bbe0052a4f7499be",
+    "len": 32,
+    "n": 32,
+    "off": 1048560,
+    "sha256": "5c543eb35d84469e2b8247ae62e4a38c04311f412538841bc94983ee17c5d410"
+   },
+   {
+    "head": "bbe0052a4f7499be",
+    "len": 784,
+    "n": 784,
+    "off": 1048560,
+    "sha256": "3e5a518d1500ee1a10f341d4cde1258bab76cb84ef98228033896c1810156abf"
+   },
+   {
+    "head": "05121f2c39465360",
+    "len": 768,
+    "n": 768,
+    "off": 1048576,
+    "sha256": "1fb0670e77984e631844453e8ad48e1e67348244172eddfdecca852c655350a7"
+   },
+   {
+    "error": "EOFError",
+    "message": "flash 0x100300 not in the dump (bank 1)",
+    "n": 32,
+    "off": 1049328
+   },
+   {
+    "head": "0001020304050607",
+    "len": 64,
+    "n": 64,
+    "off": 2097152,
+    "sha256": "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108"
+   },
+   {
+    "error": "EOFError",
+    "message": "flash 0x200040 not in the dump (bank 2)",
+    "n": 32,
+    "off": 2097200
+   },
+   {
+    "head": "070c11161b20252a",
+    "len": 256,
+    "n": 256,
+    "off": 3145728,
+    "sha256": "abc9e198d12715ea176193c270a7921aadd83f3873a18a7b931681b1936599c8"
+   },
+   {
+    "head": "b7bcc1c6cbd0d5da",
+    "len": 16,
+    "n": 16,
+    "off": 3145968,
+    "sha256": "58106f98a14018769135848907cff2064c70052a6c0873e961fb2859c03f64be"
+   },
+   {
+    "error": "EOFError",
+    "message": "flash 0x400000 not in the dump (bank 4)",
+    "n": 1,
+    "off": 4194304
+   },
+   {
+    "error": "EOFError",
+    "message": "flash 0x200040 not in the dump (bank 2)",
+    "n": 1,
+    "off": 2097216
+   },
+   {
+    "head": "",
+    "len": 0,
+    "n": 0,
+    "off": 6291455,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  ]
+ },
+ "sums": [
+  {
+   "name": "no_arg",
+   "safety": {
+    "exit": "refusing: install needs a safety copy of the factory sound ROM first. It is the only way back.\nMake one with:  jtx-remote --port NAME sr18 dump-rom DIR   (about 6 hours), then pass --dump DIR.",
+    "out": []
+   }
+  },
+  {
+   "absent": true,
+   "name": "missing_dir",
+   "safety": {
+    "exit": "refusing: install needs a safety copy of the factory sound ROM first. It is the only way back.\nMake one with:  jtx-remote --port NAME sr18 dump-rom DIR   (about 6 hours), then pass --dump DIR.\nDIR/missing_dir doesn't exist.",
+    "out": []
+   }
+  },
+  {
+   "files": {},
+   "name": "empty_dir",
+   "safety": {
+    "exit": "refusing: install needs a safety copy of the factory sound ROM first. It is the only way back.\nMake one with:  jtx-remote --port NAME sr18 dump-rom DIR   (about 6 hours), then pass --dump DIR.\nDIR/empty_dir is empty.",
+    "out": []
+   },
+   "sums": null,
+   "verify": [
+    true,
+    "no SHA256SUMS present (dump integrity not checked)"
+   ]
+  },
+  {
+   "files": {
+    "bank_00.part": "030405060708090a0b0c0d0e0f101112"
+   },
+   "name": "partial_only",
+   "safety": {
+    "exit": "refusing: the safety copy in DIR/partial_only isn't finished (0 of 32 banks), so it can't be the way back yet.\nRun the same command again to carry on where it stopped:\n  jtx-remote --port NAME sr18 dump-rom DIR/partial_only\nWhen all 32 banks are in, it writes DIR/partial_only/SHA256SUMS and install will accept it.",
+    "out": []
+   },
+   "sums": null,
+   "verify": [
+    true,
+    "no SHA256SUMS present (dump integrity not checked)"
+   ]
+  },
+  {
+   "files": {
+    "bank_00.bin": "030405060708090a0b0c0d0e0f101112",
+    "bank_01.bin": "030507090b0d0f11131517191b1d1f21",
+    "bank_02.bin": "0306090c0f1215181b1e2124272a2d30"
+   },
+   "name": "no_sums_some_banks",
+   "safety": {
+    "exit": "refusing: the safety copy in DIR/no_sums_some_banks isn't finished (3 of 32 banks), so it can't be the way back yet.\nRun the same command again to carry on where it stopped:\n  jtx-remote --port NAME sr18 dump-rom DIR/no_sums_some_banks\nWhen all 32 banks are in, it writes DIR/no_sums_some_banks/SHA256SUMS and install will accept it.",
+    "out": []
+   },
+   "sums": null,
+   "verify": [
+    true,
+    "no SHA256SUMS present (dump integrity not checked)"
+   ]
+  },
+  {
+   "files": {
+    "bank_00.bin": "030405060708090a0b0c0d0e0f101112",
+    "bank_01.bin": "030507090b0d0f11131517191b1d1f21",
+    "bank_02.bin": "0306090c0f1215181b1e2124272a2d30",
+    "bank_03.bin": "03070b0f13171b1f23272b2f33373b3f",
+    "bank_04.bin": "03080d12171c21262b30353a3f44494e",
+    "bank_05.bin": "03090f151b21272d33393f454b51575d",
+    "bank_06.bin": "030a11181f262d343b424950575e656c",
+    "bank_07.bin": "030b131b232b333b434b535b636b737b",
+    "bank_08.bin": "030c151e273039424b545d666f78818a",
+    "bank_09.bin": "030d17212b353f49535d67717b858f99",
+    "bank_10.bin": "030e19242f3a45505b66717c87929da8",
+    "bank_11.bin": "030f1b27333f4b57636f7b87939fabb7",
+    "bank_12.bin": "03101d2a3744515e6b7885929facb9c6",
+    "bank_13.bin": "03111f2d3b49576573818f9dabb9c7d5",
+    "bank_14.bin": "031221303f4e5d6c7b8a99a8b7c6d5e4",
+    "bank_15.bin": "03132333435363738393a3b3c3d3e3f3",
+    "bank_16.bin": "031425364758697a8b9cadbecfe0f102",
+    "bank_17.bin": "031527394b5d6f8193a5b7c9dbedff11",
+    "bank_18.bin": "0316293c4f6275889baec1d4e7fa0d20",
+    "bank_19.bin": "03172b3f53677b8fa3b7cbdff3071b2f",
+    "bank_20.bin": "03182d42576c8196abc0d5eaff14293e",
+    "bank_21.bin": "03192f455b71879db3c9dff50b21374d",
+    "bank_22.bin": "031a31485f768da4bbd2e900172e455c",
+    "bank_23.bin": "031b334b637b93abc3dbf30b233b536b",
+    "bank_24.bin": "031c354e678099b2cbe4fd162f48617a",
+    "bank_25.bin": "031d37516b859fb9d3ed07213b556f89",
+    "bank_26.bin": "031e39546f8aa5c0dbf6112c47627d98",
+    "bank_27.bin": "031f3b57738fabc7e3ff1b37536f8ba7",
+    "bank_28.bin": "03203d5a7794b1ceeb0825425f7c99b6",
+    "bank_29.bin": "03213f5d7b99b7d5f3112f4d6b89a7c5",
+    "bank_30.bin": "032241607f9ebddcfb1a39587796b5d4",
+    "bank_31.bin": "0323436383a3c3e30323436383a3c3e3"
+   },
+   "name": "good",
+   "safety": {
+    "exit": null,
+    "out": [
+     "SHA256SUMS: 32 file(s) verified"
+    ]
+   },
+   "sums": "# made by the vectors\n\nb77d084fab3050b9672de0756fa7cb579f6beec5e34c6b99f81bb602e1c9e398  bank_00.bin\nf3a015c9d6b2460351f03b26ebd093ce55ccd442cbd7f506319107b91814f5a9  bank_01.bin\n52f73f169cd76c344549cd64e284d5139b46c2185cd64284d2b2f1d400f7b68a  bank_02.bin\naf6710e1fe57453e1c0aec0b0b79fbb66d3b99d5cb42faf6d4597e9496c47eed  bank_03.bin\nfe7e382bd920c1c5cefb62af6d213aa36280594e5a2e0731cefbaf98cbe8dc9b  bank_04.bin\n50c5dd5b40d4535ca1a30f057b73a391e0bf9548a4d9319319a30fb4ee782aa6  bank_05.bin\n9c94926dfb94433e790f2c209e2633b2dd3e922b2741ac687e164d488d1ff67c  bank_06.bin\n5f8f7bbde97d807c78a0e7a84359369a29bc3da6fa964357e1f5c1352d410322  bank_07.bin\ncd3c7af5be11d9b963987a813a5500982374feb1cafc20b43f41b528d014d2a3  bank_08.bin\n4314044dd59aeb90133ba47b3161d67658d5bdf0f165a4072ad9d66b8e443e08  bank_09.bin\n46a407a428c740f81dd1c81f7d584fffd55ce1fce95ceafdd2c8d1b4a8f52cfb  bank_10.bin\n0855a3ef9b9ea5563736b49e718f7a7631fe24f71339b88eeda9b0cdbb31ba74  bank_11.bin\n87f8bc5be5ebaad786bf84484044dd30184da15b7e231ff35cde498b4067fdb2  bank_12.bin\nea37b5657e7cf80f7dfc8cbbd085d13d4d23bad9eb441b901a02e78f1e604207  bank_13.bin\n1bc939b9fe361cdc5c8d99d68dc3fde1af7fdcdbb5edbd1ae1fd8a1cbbdfe968  bank_14.bin\n9e0664305a7bea14cb84e12499859c4a68ac83ad0f918a26c07872419b0626ae  bank_15.bin\na23d99f2cc2b11f42045500d5073b1128068fff05d23d61a8e90152099e1e647  bank_16.bin\naccc4eefaf3edc5a7545d7679e2059e3bd891bf37a5fa9c356606ac5e16cfb62  bank_17.bin\nf873f4ea4c0c683c9d5ddeddb2f70ab1a5f727abaf4fb214a4a0a8bbf6dd58dc  bank_18.bin\na6a9f25c9d7e0757ced3c1a9387169ff267ba5483e5c64912289e3d5570cf0c1  bank_19.bin\n9a9fdade821e04894cdf5257b495c8337113702bff476f9c044dfa4003cbcd7f  bank_20.bin\n45526b12399b4b568fc0af3c348043c8184e3f13d8e036e1b9cc25caef1cf19d  bank_21.bin\n79705788e249e570fb1825d503e321665c853e7ad0b4b58105167542d2c4d074  bank_22.bin\n611fbb519a6120f9bc29bf54a660857300e9543065e147e4a5b04250db795ceb  bank_23.bin\n037168ba5f7d604408b80de76c1c0a6153b9f2825dda9853c2cb528fdeff41f8  bank_24.bin\n271e9c45ca1935e54141f1c68f76b8bc8f38bade5b099b1136e1b4c0d78950da  bank_25.bin\n48dbbe1c15c6521d3a02a4769fbcbab63e76b9352738b53e124d695c1bbab006  bank_26.bin\n43742ee8dd1aea21bdce0dc7200efa509f71a8ce42fde10e1ee353ae4b986034  bank_27.bin\n1d4acc60cc78b3a25dbcdef569081191e9931a8e2867fe833fd2172ff17ea956  bank_28.bin\nc20259bb370e0d8a512a6cb9f98b2f62194a1a373396419ae81b1c4f5e1607fe  bank_29.bin\n02276bf3226fb5558f1b9c5a2345a7f1d283472259714e504212673d14954438  bank_30.bin\n0f55abab6a06cad288c506f992d6c74807b54a4f053d82448bf1cb67b3de537b  bank_31.bin\n",
+   "verify": [
+    true,
+    "SHA256SUMS: 32 file(s) verified"
+   ]
+  },
+  {
+   "files": {
+    "bank_00.bin": "030405060708090a0b0c0d0e0f101112",
+    "bank_01.bin": "030507090b0d0f11131517191b1d1f21",
+    "bank_02.bin": "0306090c0f1215181b1e2124272a2d30",
+    "bank_03.bin": "03070b0f13171b1f23272b2f33373b3f",
+    "bank_04.bin": "03080d12171c21262b30353a3f44494e",
+    "bank_05.bin": "03090f151b21272d33393f454b51575d",
+    "bank_06.bin": "030a11181f262d343b424950575e656c",
+    "bank_07.bin": "000b131b232b333b434b535b636b737b",
+    "bank_08.bin": "030c151e273039424b545d666f78818a",
+    "bank_09.bin": "030d17212b353f49535d67717b858f99",
+    "bank_10.bin": "030e19242f3a45505b66717c87929da8",
+    "bank_11.bin": "030f1b27333f4b57636f7b87939fabb7",
+    "bank_12.bin": "03101d2a3744515e6b7885929facb9c6",
+    "bank_13.bin": "03111f2d3b49576573818f9dabb9c7d5",
+    "bank_14.bin": "031221303f4e5d6c7b8a99a8b7c6d5e4",
+    "bank_15.bin": "03132333435363738393a3b3c3d3e3f3",
+    "bank_16.bin": "031425364758697a8b9cadbecfe0f102",
+    "bank_17.bin": "031527394b5d6f8193a5b7c9dbedff11",
+    "bank_18.bin": "0316293c4f6275889baec1d4e7fa0d20",
+    "bank_19.bin": "03172b3f53677b8fa3b7cbdff3071b2f",
+    "bank_20.bin": "03182d42576c8196abc0d5eaff14293e",
+    "bank_21.bin": "03192f455b71879db3c9dff50b21374d",
+    "bank_22.bin": "031a31485f768da4bbd2e900172e455c",
+    "bank_23.bin": "031b334b637b93abc3dbf30b233b536b",
+    "bank_24.bin": "031c354e678099b2cbe4fd162f48617a",
+    "bank_25.bin": "031d37516b859fb9d3ed07213b556f89",
+    "bank_26.bin": "031e39546f8aa5c0dbf6112c47627d98",
+    "bank_27.bin": "031f3b57738fabc7e3ff1b37536f8ba7",
+    "bank_28.bin": "03203d5a7794b1ceeb0825425f7c99b6",
+    "bank_29.bin": "03213f5d7b99b7d5f3112f4d6b89a7c5",
+    "bank_30.bin": "032241607f9ebddcfb1a39587796b5d4",
+    "bank_31.bin": "0323436383a3c3e30323436383a3c3e3"
+   },
+   "name": "bad_hash",
+   "safety": {
+    "exit": "refusing: the safety copy fails its checksums, so it is not a way back.\nbank_07.bin hash mismatch (dump is corrupt or stale)",
+    "out": []
+   },
+   "sums": "# made by the vectors\n\nb77d084fab3050b9672de0756fa7cb579f6beec5e34c6b99f81bb602e1c9e398  bank_00.bin\nf3a015c9d6b2460351f03b26ebd093ce55ccd442cbd7f506319107b91814f5a9  bank_01.bin\n52f73f169cd76c344549cd64e284d5139b46c2185cd64284d2b2f1d400f7b68a  bank_02.bin\naf6710e1fe57453e1c0aec0b0b79fbb66d3b99d5cb42faf6d4597e9496c47eed  bank_03.bin\nfe7e382bd920c1c5cefb62af6d213aa36280594e5a2e0731cefbaf98cbe8dc9b  bank_04.bin\n50c5dd5b40d4535ca1a30f057b73a391e0bf9548a4d9319319a30fb4ee782aa6  bank_05.bin\n9c94926dfb94433e790f2c209e2633b2dd3e922b2741ac687e164d488d1ff67c  bank_06.bin\n5f8f7bbde97d807c78a0e7a84359369a29bc3da6fa964357e1f5c1352d410322  bank_07.bin\ncd3c7af5be11d9b963987a813a5500982374feb1cafc20b43f41b528d014d2a3  bank_08.bin\n4314044dd59aeb90133ba47b3161d67658d5bdf0f165a4072ad9d66b8e443e08  bank_09.bin\n46a407a428c740f81dd1c81f7d584fffd55ce1fce95ceafdd2c8d1b4a8f52cfb  bank_10.bin\n0855a3ef9b9ea5563736b49e718f7a7631fe24f71339b88eeda9b0cdbb31ba74  bank_11.bin\n87f8bc5be5ebaad786bf84484044dd30184da15b7e231ff35cde498b4067fdb2  bank_12.bin\nea37b5657e7cf80f7dfc8cbbd085d13d4d23bad9eb441b901a02e78f1e604207  bank_13.bin\n1bc939b9fe361cdc5c8d99d68dc3fde1af7fdcdbb5edbd1ae1fd8a1cbbdfe968  bank_14.bin\n9e0664305a7bea14cb84e12499859c4a68ac83ad0f918a26c07872419b0626ae  bank_15.bin\na23d99f2cc2b11f42045500d5073b1128068fff05d23d61a8e90152099e1e647  bank_16.bin\naccc4eefaf3edc5a7545d7679e2059e3bd891bf37a5fa9c356606ac5e16cfb62  bank_17.bin\nf873f4ea4c0c683c9d5ddeddb2f70ab1a5f727abaf4fb214a4a0a8bbf6dd58dc  bank_18.bin\na6a9f25c9d7e0757ced3c1a9387169ff267ba5483e5c64912289e3d5570cf0c1  bank_19.bin\n9a9fdade821e04894cdf5257b495c8337113702bff476f9c044dfa4003cbcd7f  bank_20.bin\n45526b12399b4b568fc0af3c348043c8184e3f13d8e036e1b9cc25caef1cf19d  bank_21.bin\n79705788e249e570fb1825d503e321665c853e7ad0b4b58105167542d2c4d074  bank_22.bin\n611fbb519a6120f9bc29bf54a660857300e9543065e147e4a5b04250db795ceb  bank_23.bin\n037168ba5f7d604408b80de76c1c0a6153b9f2825dda9853c2cb528fdeff41f8  bank_24.bin\n271e9c45ca1935e54141f1c68f76b8bc8f38bade5b099b1136e1b4c0d78950da  bank_25.bin\n48dbbe1c15c6521d3a02a4769fbcbab63e76b9352738b53e124d695c1bbab006  bank_26.bin\n43742ee8dd1aea21bdce0dc7200efa509f71a8ce42fde10e1ee353ae4b986034  bank_27.bin\n1d4acc60cc78b3a25dbcdef569081191e9931a8e2867fe833fd2172ff17ea956  bank_28.bin\nc20259bb370e0d8a512a6cb9f98b2f62194a1a373396419ae81b1c4f5e1607fe  bank_29.bin\n02276bf3226fb5558f1b9c5a2345a7f1d283472259714e504212673d14954438  bank_30.bin\n0f55abab6a06cad288c506f992d6c74807b54a4f053d82448bf1cb67b3de537b  bank_31.bin\n",
+   "verify": [
+    false,
+    "bank_07.bin hash mismatch (dump is corrupt or stale)"
+   ]
+  },
+  {
+   "files": {
+    "bank_00.bin": "030405060708090a0b0c0d0e0f101112",
+    "bank_01.bin": "030507090b0d0f11131517191b1d1f21",
+    "bank_02.bin": "0306090c0f1215181b1e2124272a2d30",
+    "bank_03.bin": "03070b0f13171b1f23272b2f33373b3f",
+    "bank_04.bin": "03080d12171c21262b30353a3f44494e",
+    "bank_05.bin": "03090f151b21272d33393f454b51575d",
+    "bank_06.bin": "030a11181f262d343b424950575e656c",
+    "bank_07.bin": "030b131b232b333b434b535b636b737b",
+    "bank_08.bin": "030c151e273039424b545d666f78818a",
+    "bank_09.bin": "030d17212b353f49535d67717b858f99",
+    "bank_10.bin": "030e19242f3a45505b66717c87929da8",
+    "bank_11.bin": "030f1b27333f4b57636f7b87939fabb7",
+    "bank_12.bin": "03101d2a3744515e6b7885929facb9c6",
+    "bank_13.bin": "03111f2d3b49576573818f9dabb9c7d5",
+    "bank_14.bin": "031221303f4e5d6c7b8a99a8b7c6d5e4",
+    "bank_15.bin": "03132333435363738393a3b3c3d3e3f3",
+    "bank_16.bin": "031425364758697a8b9cadbecfe0f102",
+    "bank_17.bin": "031527394b5d6f8193a5b7c9dbedff11",
+    "bank_18.bin": "0316293c4f6275889baec1d4e7fa0d20",
+    "bank_19.bin": "03172b3f53677b8fa3b7cbdff3071b2f",
+    "bank_20.bin": "03182d42576c8196abc0d5eaff14293e",
+    "bank_21.bin": "03192f455b71879db3c9dff50b21374d",
+    "bank_22.bin": "031a31485f768da4bbd2e900172e455c",
+    "bank_23.bin": "031b334b637b93abc3dbf30b233b536b",
+    "bank_24.bin": "031c354e678099b2cbe4fd162f48617a",
+    "bank_25.bin": "031d37516b859fb9d3ed07213b556f89",
+    "bank_26.bin": "031e39546f8aa5c0dbf6112c47627d98",
+    "bank_27.bin": "031f3b57738fabc7e3ff1b37536f8ba7",
+    "bank_28.bin": "03203d5a7794b1ceeb0825425f7c99b6",
+    "bank_29.bin": "03213f5d7b99b7d5f3112f4d6b89a7c5",
+    "bank_30.bin": "032241607f9ebddcfb1a39587796b5d4"
+   },
+   "name": "listed_missing",
+   "safety": {
+    "exit": "refusing: the safety copy fails its checksums, so it is not a way back.\nSHA256SUMS lists bank_31.bin but it is missing",
+    "out": []
+   },
+   "sums": "# made by the vectors\n\nb77d084fab3050b9672de0756fa7cb579f6beec5e34c6b99f81bb602e1c9e398  bank_00.bin\nf3a015c9d6b2460351f03b26ebd093ce55ccd442cbd7f506319107b91814f5a9  bank_01.bin\n52f73f169cd76c344549cd64e284d5139b46c2185cd64284d2b2f1d400f7b68a  bank_02.bin\naf6710e1fe57453e1c0aec0b0b79fbb66d3b99d5cb42faf6d4597e9496c47eed  bank_03.bin\nfe7e382bd920c1c5cefb62af6d213aa36280594e5a2e0731cefbaf98cbe8dc9b  bank_04.bin\n50c5dd5b40d4535ca1a30f057b73a391e0bf9548a4d9319319a30fb4ee782aa6  bank_05.bin\n9c94926dfb94433e790f2c209e2633b2dd3e922b2741ac687e164d488d1ff67c  bank_06.bin\n5f8f7bbde97d807c78a0e7a84359369a29bc3da6fa964357e1f5c1352d410322  bank_07.bin\ncd3c7af5be11d9b963987a813a5500982374feb1cafc20b43f41b528d014d2a3  bank_08.bin\n4314044dd59aeb90133ba47b3161d67658d5bdf0f165a4072ad9d66b8e443e08  bank_09.bin\n46a407a428c740f81dd1c81f7d584fffd55ce1fce95ceafdd2c8d1b4a8f52cfb  bank_10.bin\n0855a3ef9b9ea5563736b49e718f7a7631fe24f71339b88eeda9b0cdbb31ba74  bank_11.bin\n87f8bc5be5ebaad786bf84484044dd30184da15b7e231ff35cde498b4067fdb2  bank_12.bin\nea37b5657e7cf80f7dfc8cbbd085d13d4d23bad9eb441b901a02e78f1e604207  bank_13.bin\n1bc939b9fe361cdc5c8d99d68dc3fde1af7fdcdbb5edbd1ae1fd8a1cbbdfe968  bank_14.bin\n9e0664305a7bea14cb84e12499859c4a68ac83ad0f918a26c07872419b0626ae  bank_15.bin\na23d99f2cc2b11f42045500d5073b1128068fff05d23d61a8e90152099e1e647  bank_16.bin\naccc4eefaf3edc5a7545d7679e2059e3bd891bf37a5fa9c356606ac5e16cfb62  bank_17.bin\nf873f4ea4c0c683c9d5ddeddb2f70ab1a5f727abaf4fb214a4a0a8bbf6dd58dc  bank_18.bin\na6a9f25c9d7e0757ced3c1a9387169ff267ba5483e5c64912289e3d5570cf0c1  bank_19.bin\n9a9fdade821e04894cdf5257b495c8337113702bff476f9c044dfa4003cbcd7f  bank_20.bin\n45526b12399b4b568fc0af3c348043c8184e3f13d8e036e1b9cc25caef1cf19d  bank_21.bin\n79705788e249e570fb1825d503e321665c853e7ad0b4b58105167542d2c4d074  bank_22.bin\n611fbb519a6120f9bc29bf54a660857300e9543065e147e4a5b04250db795ceb  bank_23.bin\n037168ba5f7d604408b80de76c1c0a6153b9f2825dda9853c2cb528fdeff41f8  bank_24.bin\n271e9c45ca1935e54141f1c68f76b8bc8f38bade5b099b1136e1b4c0d78950da  bank_25.bin\n48dbbe1c15c6521d3a02a4769fbcbab63e76b9352738b53e124d695c1bbab006  bank_26.bin\n43742ee8dd1aea21bdce0dc7200efa509f71a8ce42fde10e1ee353ae4b986034  bank_27.bin\n1d4acc60cc78b3a25dbcdef569081191e9931a8e2867fe833fd2172ff17ea956  bank_28.bin\nc20259bb370e0d8a512a6cb9f98b2f62194a1a373396419ae81b1c4f5e1607fe  bank_29.bin\n02276bf3226fb5558f1b9c5a2345a7f1d283472259714e504212673d14954438  bank_30.bin\n0f55abab6a06cad288c506f992d6c74807b54a4f053d82448bf1cb67b3de537b  bank_31.bin\n",
+   "verify": [
+    false,
+    "SHA256SUMS lists bank_31.bin but it is missing"
+   ]
+  },
+  {
+   "files": {
+    "bank_00.bin": "030405060708090a0b0c0d0e0f101112",
+    "bank_01.bin": "030507090b0d0f11131517191b1d1f21",
+    "bank_02.bin": "0306090c0f1215181b1e2124272a2d30",
+    "bank_03.bin": "03070b0f13171b1f23272b2f33373b3f",
+    "bank_04.bin": "03080d12171c21262b30353a3f44494e",
+    "bank_05.bin": "03090f151b21272d33393f454b51575d",
+    "bank_06.bin": "030a11181f262d343b424950575e656c",
+    "bank_07.bin": "030b131b232b333b434b535b636b737b",
+    "bank_08.bin": "030c151e273039424b545d666f78818a",
+    "bank_09.bin": "030d17212b353f49535d67717b858f99",
+    "bank_10.bin": "030e19242f3a45505b66717c87929da8",
+    "bank_11.bin": "030f1b27333f4b57636f7b87939fabb7",
+    "bank_12.bin": "03101d2a3744515e6b7885929facb9c6",
+    "bank_13.bin": "03111f2d3b49576573818f9dabb9c7d5",
+    "bank_14.bin": "031221303f4e5d6c7b8a99a8b7c6d5e4",
+    "bank_15.bin": "03132333435363738393a3b3c3d3e3f3",
+    "bank_16.bin": "031425364758697a8b9cadbecfe0f102",
+    "bank_17.bin": "031527394b5d6f8193a5b7c9dbedff11",
+    "bank_18.bin": "0316293c4f6275889baec1d4e7fa0d20",
+    "bank_19.bin": "03172b3f53677b8fa3b7cbdff3071b2f",
+    "bank_20.bin": "03182d42576c8196abc0d5eaff14293e",
+    "bank_21.bin": "03192f455b71879db3c9dff50b21374d",
+    "bank_22.bin": "031a31485f768da4bbd2e900172e455c",
+    "bank_23.bin": "031b334b637b93abc3dbf30b233b536b",
+    "bank_24.bin": "031c354e678099b2cbe4fd162f48617a",
+    "bank_25.bin": "031d37516b859fb9d3ed07213b556f89",
+    "bank_26.bin": "031e39546f8aa5c0dbf6112c47627d98",
+    "bank_27.bin": "031f3b57738fabc7e3ff1b37536f8ba7",
+    "bank_28.bin": "03203d5a7794b1ceeb0825425f7c99b6",
+    "bank_29.bin": "03213f5d7b99b7d5f3112f4d6b89a7c5",
+    "bank_30.bin": "032241607f9ebddcfb1a39587796b5d4",
+    "bank_31.bin": "0323436383a3c3e30323436383a3c3e3"
+   },
+   "name": "sums_cover_31",
+   "safety": {
+    "exit": "refusing: install needs a safety copy of the factory sound ROM first. It is the only way back.\nMake one with:  jtx-remote --port NAME sr18 dump-rom DIR   (about 6 hours), then pass --dump DIR.\nDIR/sums_cover_31/SHA256SUMS does not cover 1 of the 32 banks (bank_31.bin ...).",
+    "out": []
+   },
+   "sums": "b77d084fab3050b9672de0756fa7cb579f6beec5e34c6b99f81bb602e1c9e398  bank_00.bin\nf3a015c9d6b2460351f03b26ebd093ce55ccd442cbd7f506319107b91814f5a9  bank_01.bin\n52f73f169cd76c344549cd64e284d5139b46c2185cd64284d2b2f1d400f7b68a  bank_02.bin\naf6710e1fe57453e1c0aec0b0b79fbb66d3b99d5cb42faf6d4597e9496c47eed  bank_03.bin\nfe7e382bd920c1c5cefb62af6d213aa36280594e5a2e0731cefbaf98cbe8dc9b  bank_04.bin\n50c5dd5b40d4535ca1a30f057b73a391e0bf9548a4d9319319a30fb4ee782aa6  bank_05.bin\n9c94926dfb94433e790f2c209e2633b2dd3e922b2741ac687e164d488d1ff67c  bank_06.bin\n5f8f7bbde97d807c78a0e7a84359369a29bc3da6fa964357e1f5c1352d410322  bank_07.bin\ncd3c7af5be11d9b963987a813a5500982374feb1cafc20b43f41b528d014d2a3  bank_08.bin\n4314044dd59aeb90133ba47b3161d67658d5bdf0f165a4072ad9d66b8e443e08  bank_09.bin\n46a407a428c740f81dd1c81f7d584fffd55ce1fce95ceafdd2c8d1b4a8f52cfb  bank_10.bin\n0855a3ef9b9ea5563736b49e718f7a7631fe24f71339b88eeda9b0cdbb31ba74  bank_11.bin\n87f8bc5be5ebaad786bf84484044dd30184da15b7e231ff35cde498b4067fdb2  bank_12.bin\nea37b5657e7cf80f7dfc8cbbd085d13d4d23bad9eb441b901a02e78f1e604207  bank_13.bin\n1bc939b9fe361cdc5c8d99d68dc3fde1af7fdcdbb5edbd1ae1fd8a1cbbdfe968  bank_14.bin\n9e0664305a7bea14cb84e12499859c4a68ac83ad0f918a26c07872419b0626ae  bank_15.bin\na23d99f2cc2b11f42045500d5073b1128068fff05d23d61a8e90152099e1e647  bank_16.bin\naccc4eefaf3edc5a7545d7679e2059e3bd891bf37a5fa9c356606ac5e16cfb62  bank_17.bin\nf873f4ea4c0c683c9d5ddeddb2f70ab1a5f727abaf4fb214a4a0a8bbf6dd58dc  bank_18.bin\na6a9f25c9d7e0757ced3c1a9387169ff267ba5483e5c64912289e3d5570cf0c1  bank_19.bin\n9a9fdade821e04894cdf5257b495c8337113702bff476f9c044dfa4003cbcd7f  bank_20.bin\n45526b12399b4b568fc0af3c348043c8184e3f13d8e036e1b9cc25caef1cf19d  bank_21.bin\n79705788e249e570fb1825d503e321665c853e7ad0b4b58105167542d2c4d074  bank_22.bin\n611fbb519a6120f9bc29bf54a660857300e9543065e147e4a5b04250db795ceb  bank_23.bin\n037168ba5f7d604408b80de76c1c0a6153b9f2825dda9853c2cb528fdeff41f8  bank_24.bin\n271e9c45ca1935e54141f1c68f76b8bc8f38bade5b099b1136e1b4c0d78950da  bank_25.bin\n48dbbe1c15c6521d3a02a4769fbcbab63e76b9352738b53e124d695c1bbab006  bank_26.bin\n43742ee8dd1aea21bdce0dc7200efa509f71a8ce42fde10e1ee353ae4b986034  bank_27.bin\n1d4acc60cc78b3a25dbcdef569081191e9931a8e2867fe833fd2172ff17ea956  bank_28.bin\nc20259bb370e0d8a512a6cb9f98b2f62194a1a373396419ae81b1c4f5e1607fe  bank_29.bin\n02276bf3226fb5558f1b9c5a2345a7f1d283472259714e504212673d14954438  bank_30.bin\n",
+   "verify": [
+    true,
+    "SHA256SUMS: 31 file(s) verified"
+   ]
+  },
+  {
+   "files": {
+    "bank_00.bin": "030405060708090a0b0c0d0e0f101112",
+    "bank_01.bin": "030507090b0d0f11131517191b1d1f21",
+    "bank_02.bin": "0306090c0f1215181b1e2124272a2d30",
+    "bank_03.bin": "03070b0f13171b1f23272b2f33373b3f",
+    "bank_04.bin": "03080d12171c21262b30353a3f44494e",
+    "bank_05.bin": "03090f151b21272d33393f454b51575d",
+    "bank_06.bin": "030a11181f262d343b424950575e656c",
+    "bank_07.bin": "030b131b232b333b434b535b636b737b",
+    "bank_08.bin": "030c151e273039424b545d666f78818a",
+    "bank_09.bin": "030d17212b353f49535d67717b858f99",
+    "bank_10.bin": "030e19242f3a45505b66717c87929da8",
+    "bank_11.bin": "030f1b27333f4b57636f7b87939fabb7",
+    "bank_12.bin": "03101d2a3744515e6b7885929facb9c6",
+    "bank_13.bin": "03111f2d3b49576573818f9dabb9c7d5",
+    "bank_14.bin": "031221303f4e5d6c7b8a99a8b7c6d5e4",
+    "bank_15.bin": "03132333435363738393a3b3c3d3e3f3",
+    "bank_16.bin": "031425364758697a8b9cadbecfe0f102",
+    "bank_17.bin": "031527394b5d6f8193a5b7c9dbedff11",
+    "bank_18.bin": "0316293c4f6275889baec1d4e7fa0d20",
+    "bank_19.bin": "03172b3f53677b8fa3b7cbdff3071b2f",
+    "bank_20.bin": "03182d42576c8196abc0d5eaff14293e",
+    "bank_21.bin": "03192f455b71879db3c9dff50b21374d",
+    "bank_22.bin": "031a31485f768da4bbd2e900172e455c",
+    "bank_23.bin": "031b334b637b93abc3dbf30b233b536b",
+    "bank_24.bin": "031c354e678099b2cbe4fd162f48617a",
+    "bank_25.bin": "031d37516b859fb9d3ed07213b556f89",
+    "bank_26.bin": "031e39546f8aa5c0dbf6112c47627d98",
+    "bank_27.bin": "031f3b57738fabc7e3ff1b37536f8ba7",
+    "bank_28.bin": "03203d5a7794b1ceeb0825425f7c99b6",
+    "bank_29.bin": "03213f5d7b99b7d5f3112f4d6b89a7c5",
+    "bank_30.bin": "032241607f9ebddcfb1a39587796b5d4",
+    "bank_31.bin": "0323436383a3c3e30323436383a3c3e3"
+   },
+   "name": "single_space",
+   "safety": {
+    "exit": "refusing: the safety copy fails its checksums, so it is not a way back.\nSHA256SUMS lists b77d084fab3050b9672de0756fa7cb579f6beec5e34c6b99f81bb602e1c9e398 bank_00.bin but it is missing",
+    "out": []
+   },
+   "sums": "# made by the vectors\n\nb77d084fab3050b9672de0756fa7cb579f6beec5e34c6b99f81bb602e1c9e398 bank_00.bin\nf3a015c9d6b2460351f03b26ebd093ce55ccd442cbd7f506319107b91814f5a9  bank_01.bin\n52f73f169cd76c344549cd64e284d5139b46c2185cd64284d2b2f1d400f7b68a  bank_02.bin\naf6710e1fe57453e1c0aec0b0b79fbb66d3b99d5cb42faf6d4597e9496c47eed  bank_03.bin\nfe7e382bd920c1c5cefb62af6d213aa36280594e5a2e0731cefbaf98cbe8dc9b  bank_04.bin\n50c5dd5b40d4535ca1a30f057b73a391e0bf9548a4d9319319a30fb4ee782aa6  bank_05.bin\n9c94926dfb94433e790f2c209e2633b2dd3e922b2741ac687e164d488d1ff67c  bank_06.bin\n5f8f7bbde97d807c78a0e7a84359369a29bc3da6fa964357e1f5c1352d410322  bank_07.bin\ncd3c7af5be11d9b963987a813a5500982374feb1cafc20b43f41b528d014d2a3  bank_08.bin\n4314044dd59aeb90133ba47b3161d67658d5bdf0f165a4072ad9d66b8e443e08  bank_09.bin\n46a407a428c740f81dd1c81f7d584fffd55ce1fce95ceafdd2c8d1b4a8f52cfb  bank_10.bin\n0855a3ef9b9ea5563736b49e718f7a7631fe24f71339b88eeda9b0cdbb31ba74  bank_11.bin\n87f8bc5be5ebaad786bf84484044dd30184da15b7e231ff35cde498b4067fdb2  bank_12.bin\nea37b5657e7cf80f7dfc8cbbd085d13d4d23bad9eb441b901a02e78f1e604207  bank_13.bin\n1bc939b9fe361cdc5c8d99d68dc3fde1af7fdcdbb5edbd1ae1fd8a1cbbdfe968  bank_14.bin\n9e0664305a7bea14cb84e12499859c4a68ac83ad0f918a26c07872419b0626ae  bank_15.bin\na23d99f2cc2b11f42045500d5073b1128068fff05d23d61a8e90152099e1e647  bank_16.bin\naccc4eefaf3edc5a7545d7679e2059e3bd891bf37a5fa9c356606ac5e16cfb62  bank_17.bin\nf873f4ea4c0c683c9d5ddeddb2f70ab1a5f727abaf4fb214a4a0a8bbf6dd58dc  bank_18.bin\na6a9f25c9d7e0757ced3c1a9387169ff267ba5483e5c64912289e3d5570cf0c1  bank_19.bin\n9a9fdade821e04894cdf5257b495c8337113702bff476f9c044dfa4003cbcd7f  bank_20.bin\n45526b12399b4b568fc0af3c348043c8184e3f13d8e036e1b9cc25caef1cf19d  bank_21.bin\n79705788e249e570fb1825d503e321665c853e7ad0b4b58105167542d2c4d074  bank_22.bin\n611fbb519a6120f9bc29bf54a660857300e9543065e147e4a5b04250db795ceb  bank_23.bin\n037168ba5f7d604408b80de76c1c0a6153b9f2825dda9853c2cb528fdeff41f8  bank_24.bin\n271e9c45ca1935e54141f1c68f76b8bc8f38bade5b099b1136e1b4c0d78950da  bank_25.bin\n48dbbe1c15c6521d3a02a4769fbcbab63e76b9352738b53e124d695c1bbab006  bank_26.bin\n43742ee8dd1aea21bdce0dc7200efa509f71a8ce42fde10e1ee353ae4b986034  bank_27.bin\n1d4acc60cc78b3a25dbcdef569081191e9931a8e2867fe833fd2172ff17ea956  bank_28.bin\nc20259bb370e0d8a512a6cb9f98b2f62194a1a373396419ae81b1c4f5e1607fe  bank_29.bin\n02276bf3226fb5558f1b9c5a2345a7f1d283472259714e504212673d14954438  bank_30.bin\n0f55abab6a06cad288c506f992d6c74807b54a4f053d82448bf1cb67b3de537b  bank_31.bin\n",
+   "verify": [
+    false,
+    "SHA256SUMS lists b77d084fab3050b9672de0756fa7cb579f6beec5e34c6b99f81bb602e1c9e398 bank_00.bin but it is missing"
+   ]
+  },
+  {
+   "files": {
+    "bank_00.bin": "030405060708090a0b0c0d0e0f101112",
+    "bank_01.bin": "030507090b0d0f11131517191b1d1f21",
+    "bank_02.bin": "0306090c0f1215181b1e2124272a2d30",
+    "bank_03.bin": "03070b0f13171b1f23272b2f33373b3f",
+    "bank_04.bin": "03080d12171c21262b30353a3f44494e",
+    "bank_05.bin": "03090f151b21272d33393f454b51575d",
+    "bank_06.bin": "030a11181f262d343b424950575e656c",
+    "bank_07.bin": "030b131b232b333b434b535b636b737b",
+    "bank_08.bin": "030c151e273039424b545d666f78818a",
+    "bank_09.bin": "030d17212b353f49535d67717b858f99",
+    "bank_10.bin": "030e19242f3a45505b66717c87929da8",
+    "bank_11.bin": "030f1b27333f4b57636f7b87939fabb7",
+    "bank_12.bin": "03101d2a3744515e6b7885929facb9c6",
+    "bank_13.bin": "03111f2d3b49576573818f9dabb9c7d5",
+    "bank_14.bin": "031221303f4e5d6c7b8a99a8b7c6d5e4",
+    "bank_15.bin": "03132333435363738393a3b3c3d3e3f3",
+    "bank_16.bin": "031425364758697a8b9cadbecfe0f102",
+    "bank_17.bin": "031527394b5d6f8193a5b7c9dbedff11",
+    "bank_18.bin": "0316293c4f6275889baec1d4e7fa0d20",
+    "bank_19.bin": "03172b3f53677b8fa3b7cbdff3071b2f",
+    "bank_20.bin": "03182d42576c8196abc0d5eaff14293e",
+    "bank_21.bin": "03192f455b71879db3c9dff50b21374d",
+    "bank_22.bin": "031a31485f768da4bbd2e900172e455c",
+    "bank_23.bin": "031b334b637b93abc3dbf30b233b536b",
+    "bank_24.bin": "031c354e678099b2cbe4fd162f48617a",
+    "bank_25.bin": "031d37516b859fb9d3ed07213b556f89",
+    "bank_26.bin": "031e39546f8aa5c0dbf6112c47627d98",
+    "bank_27.bin": "031f3b57738fabc7e3ff1b37536f8ba7",
+    "bank_28.bin": "03203d5a7794b1ceeb0825425f7c99b6",
+    "bank_29.bin": "03213f5d7b99b7d5f3112f4d6b89a7c5",
+    "bank_30.bin": "032241607f9ebddcfb1a39587796b5d4",
+    "bank_31.bin": "0323436383a3c3e30323436383a3c3e3"
+   },
+   "name": "star_name",
+   "safety": {
+    "exit": "refusing: the safety copy fails its checksums, so it is not a way back.\nSHA256SUMS lists *bank_00.bin but it is missing",
+    "out": []
+   },
+   "sums": "# made by the vectors\n\nb77d084fab3050b9672de0756fa7cb579f6beec5e34c6b99f81bb602e1c9e398  *bank_00.bin\nf3a015c9d6b2460351f03b26ebd093ce55ccd442cbd7f506319107b91814f5a9  bank_01.bin\n52f73f169cd76c344549cd64e284d5139b46c2185cd64284d2b2f1d400f7b68a  bank_02.bin\naf6710e1fe57453e1c0aec0b0b79fbb66d3b99d5cb42faf6d4597e9496c47eed  bank_03.bin\nfe7e382bd920c1c5cefb62af6d213aa36280594e5a2e0731cefbaf98cbe8dc9b  bank_04.bin\n50c5dd5b40d4535ca1a30f057b73a391e0bf9548a4d9319319a30fb4ee782aa6  bank_05.bin\n9c94926dfb94433e790f2c209e2633b2dd3e922b2741ac687e164d488d1ff67c  bank_06.bin\n5f8f7bbde97d807c78a0e7a84359369a29bc3da6fa964357e1f5c1352d410322  bank_07.bin\ncd3c7af5be11d9b963987a813a5500982374feb1cafc20b43f41b528d014d2a3  bank_08.bin\n4314044dd59aeb90133ba47b3161d67658d5bdf0f165a4072ad9d66b8e443e08  bank_09.bin\n46a407a428c740f81dd1c81f7d584fffd55ce1fce95ceafdd2c8d1b4a8f52cfb  bank_10.bin\n0855a3ef9b9ea5563736b49e718f7a7631fe24f71339b88eeda9b0cdbb31ba74  bank_11.bin\n87f8bc5be5ebaad786bf84484044dd30184da15b7e231ff35cde498b4067fdb2  bank_12.bin\nea37b5657e7cf80f7dfc8cbbd085d13d4d23bad9eb441b901a02e78f1e604207  bank_13.bin\n1bc939b9fe361cdc5c8d99d68dc3fde1af7fdcdbb5edbd1ae1fd8a1cbbdfe968  bank_14.bin\n9e0664305a7bea14cb84e12499859c4a68ac83ad0f918a26c07872419b0626ae  bank_15.bin\na23d99f2cc2b11f42045500d5073b1128068fff05d23d61a8e90152099e1e647  bank_16.bin\naccc4eefaf3edc5a7545d7679e2059e3bd891bf37a5fa9c356606ac5e16cfb62  bank_17.bin\nf873f4ea4c0c683c9d5ddeddb2f70ab1a5f727abaf4fb214a4a0a8bbf6dd58dc  bank_18.bin\na6a9f25c9d7e0757ced3c1a9387169ff267ba5483e5c64912289e3d5570cf0c1  bank_19.bin\n9a9fdade821e04894cdf5257b495c8337113702bff476f9c044dfa4003cbcd7f  bank_20.bin\n45526b12399b4b568fc0af3c348043c8184e3f13d8e036e1b9cc25caef1cf19d  bank_21.bin\n79705788e249e570fb1825d503e321665c853e7ad0b4b58105167542d2c4d074  bank_22.bin\n611fbb519a6120f9bc29bf54a660857300e9543065e147e4a5b04250db795ceb  bank_23.bin\n037168ba5f7d604408b80de76c1c0a6153b9f2825dda9853c2cb528fdeff41f8  bank_24.bin\n271e9c45ca1935e54141f1c68f76b8bc8f38bade5b099b1136e1b4c0d78950da  bank_25.bin\n48dbbe1c15c6521d3a02a4769fbcbab63e76b9352738b53e124d695c1bbab006  bank_26.bin\n43742ee8dd1aea21bdce0dc7200efa509f71a8ce42fde10e1ee353ae4b986034  bank_27.bin\n1d4acc60cc78b3a25dbcdef569081191e9931a8e2867fe833fd2172ff17ea956  bank_28.bin\nc20259bb370e0d8a512a6cb9f98b2f62194a1a373396419ae81b1c4f5e1607fe  bank_29.bin\n02276bf3226fb5558f1b9c5a2345a7f1d283472259714e504212673d14954438  bank_30.bin\n0f55abab6a06cad288c506f992d6c74807b54a4f053d82448bf1cb67b3de537b  bank_31.bin\n",
+   "verify": [
+    false,
+    "SHA256SUMS lists *bank_00.bin but it is missing"
+   ]
+  },
+  {
+   "files": {},
+   "name": "sums_only",
+   "safety": {
+    "exit": "refusing: the safety copy fails its checksums, so it is not a way back.\nSHA256SUMS lists bank_00.bin but it is missing",
+    "out": []
+   },
+   "sums": "# made by the vectors\n\nb77d084fab3050b9672de0756fa7cb579f6beec5e34c6b99f81bb602e1c9e398  bank_00.bin\nf3a015c9d6b2460351f03b26ebd093ce55ccd442cbd7f506319107b91814f5a9  bank_01.bin\n52f73f169cd76c344549cd64e284d5139b46c2185cd64284d2b2f1d400f7b68a  bank_02.bin\naf6710e1fe57453e1c0aec0b0b79fbb66d3b99d5cb42faf6d4597e9496c47eed  bank_03.bin\nfe7e382bd920c1c5cefb62af6d213aa36280594e5a2e0731cefbaf98cbe8dc9b  bank_04.bin\n50c5dd5b40d4535ca1a30f057b73a391e0bf9548a4d9319319a30fb4ee782aa6  bank_05.bin\n9c94926dfb94433e790f2c209e2633b2dd3e922b2741ac687e164d488d1ff67c  bank_06.bin\n5f8f7bbde97d807c78a0e7a84359369a29bc3da6fa964357e1f5c1352d410322  bank_07.bin\ncd3c7af5be11d9b963987a813a5500982374feb1cafc20b43f41b528d014d2a3  bank_08.bin\n4314044dd59aeb90133ba47b3161d67658d5bdf0f165a4072ad9d66b8e443e08  bank_09.bin\n46a407a428c740f81dd1c81f7d584fffd55ce1fce95ceafdd2c8d1b4a8f52cfb  bank_10.bin\n0855a3ef9b9ea5563736b49e718f7a7631fe24f71339b88eeda9b0cdbb31ba74  bank_11.bin\n87f8bc5be5ebaad786bf84484044dd30184da15b7e231ff35cde498b4067fdb2  bank_12.bin\nea37b5657e7cf80f7dfc8cbbd085d13d4d23bad9eb441b901a02e78f1e604207  bank_13.bin\n1bc939b9fe361cdc5c8d99d68dc3fde1af7fdcdbb5edbd1ae1fd8a1cbbdfe968  bank_14.bin\n9e0664305a7bea14cb84e12499859c4a68ac83ad0f918a26c07872419b0626ae  bank_15.bin\na23d99f2cc2b11f42045500d5073b1128068fff05d23d61a8e90152099e1e647  bank_16.bin\naccc4eefaf3edc5a7545d7679e2059e3bd891bf37a5fa9c356606ac5e16cfb62  bank_17.bin\nf873f4ea4c0c683c9d5ddeddb2f70ab1a5f727abaf4fb214a4a0a8bbf6dd58dc  bank_18.bin\na6a9f25c9d7e0757ced3c1a9387169ff267ba5483e5c64912289e3d5570cf0c1  bank_19.bin\n9a9fdade821e04894cdf5257b495c8337113702bff476f9c044dfa4003cbcd7f  bank_20.bin\n45526b12399b4b568fc0af3c348043c8184e3f13d8e036e1b9cc25caef1cf19d  bank_21.bin\n79705788e249e570fb1825d503e321665c853e7ad0b4b58105167542d2c4d074  bank_22.bin\n611fbb519a6120f9bc29bf54a660857300e9543065e147e4a5b04250db795ceb  bank_23.bin\n037168ba5f7d604408b80de76c1c0a6153b9f2825dda9853c2cb528fdeff41f8  bank_24.bin\n271e9c45ca1935e54141f1c68f76b8bc8f38bade5b099b1136e1b4c0d78950da  bank_25.bin\n48dbbe1c15c6521d3a02a4769fbcbab63e76b9352738b53e124d695c1bbab006  bank_26.bin\n43742ee8dd1aea21bdce0dc7200efa509f71a8ce42fde10e1ee353ae4b986034  bank_27.bin\n1d4acc60cc78b3a25dbcdef569081191e9931a8e2867fe833fd2172ff17ea956  bank_28.bin\nc20259bb370e0d8a512a6cb9f98b2f62194a1a373396419ae81b1c4f5e1607fe  bank_29.bin\n02276bf3226fb5558f1b9c5a2345a7f1d283472259714e504212673d14954438  bank_30.bin\n0f55abab6a06cad288c506f992d6c74807b54a4f053d82448bf1cb67b3de537b  bank_31.bin\n",
+   "verify": [
+    false,
+    "SHA256SUMS lists bank_00.bin but it is missing"
+   ]
+  }
+ ]
+}

@@ -3,7 +3,12 @@ import type { PingState } from "../core/monitor";
 import { listPorts, midiSupport, openMidi, type PortChoice } from "../core/port";
 import { cableTest, type CableResult } from "../core/selftest";
 import { DumpCatcher, dumpSyx, type CapturedDump } from "../core/capture";
-import { DEMOS, demoConnection, demoDump, midiConnection, type Connection } from "./connection";
+import { DEMOS, DEMO_LABEL, demoConnection, demoDump, midiConnection, type Connection } from "./connection";
+import { MemoryStores, dumpStatus, type DumpStatus, type Stores } from "../rom/dumpstore";
+import { OpfsStores, opfsSupported } from "../rom/opfs";
+import { BackupView } from "./BackupView";
+import { LibraryView } from "./LibraryView";
+import { download } from "./download";
 
 const REAL = "midi";
 const TRIES = 3;
@@ -28,15 +33,10 @@ function monitorText(s: PingState): string {
   return s.state === "ok" ? `V2.07 monitor (${s.ver},${s.sig})` : s.state === "error" ? "error reply" : "no answer";
 }
 
-function download(name: string, data: Uint8Array): void {
-  const url = URL.createObjectURL(new Blob([data as BlobPart], { type: "application/octet-stream" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+type View = "check" | "backup" | "library";
+
+function defaultStores(): Stores {
+  return opfsSupported() ? new OpfsStores() : new MemoryStores();
 }
 
 function stamp(d: Date): string {
@@ -44,7 +44,8 @@ function stamp(d: Date): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
 }
 
-export function App() {
+export function App(props: { stores?: Stores } = {}) {
+  const [stores] = useState<Stores>(() => props.stores ?? defaultStores());
   const support = midiSupport();
   const [source, setSource] = useState<string>(support.ok ? REAL : (DEMOS[0]?.id ?? ""));
   const [access, setAccess] = useState<MIDIAccess | null>(null);
@@ -54,6 +55,22 @@ export function App() {
   const [outId, setOutId] = useState("");
   const [conn, setConn] = useState<Connection | null>(null);
   const [check, setCheck] = useState<Check>({ phase: "idle" });
+  const [view, setView] = useState<View>("check");
+  const [realLabel, setRealLabel] = useState("My SR-18");
+  const [dumpsChanged, setDumpsChanged] = useState(0);
+  const [backup, setBackup] = useState<DumpStatus | null>(null);
+  const label = conn?.label ?? (source === REAL ? realLabel : DEMO_LABEL);
+
+  useEffect(() => {
+    let live = true;
+    dumpStatus(stores.open(label)).then(
+      (s) => live && setBackup(s),
+      () => live && setBackup(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [stores, label, dumpsChanged]);
 
   // MIDI access and the port lists
   async function askMidi() {
@@ -183,16 +200,22 @@ export function App() {
           </button>
         </div>
         <nav class="steps" aria-label="Steps">
-          <span class="step current">1 Check</span>
+          <StepLink view="check" current={view} go={setView}>
+            1 Check
+          </StepLink>
           <span class="sep">›</span>
           <span class="step off" title="Coming in a later version">2 Firmware <em>coming</em></span>
           <span class="sep">›</span>
-          <span class="step off" title="Coming in a later version">3 Back up ROM <em>coming</em></span>
+          <StepLink view="backup" current={view} go={setView}>
+            3 Back up ROM
+          </StepLink>
           <span class="sep">›</span>
           <span class="step off" title="Coming in a later version">4 Banks <em>coming</em></span>
           <span class="extras">
-            <span class="step off">Library</span> · <span class="step off">Restore</span> ·{" "}
-            <span class="step off">Recovery</span>
+            <StepLink view="library" current={view} go={setView}>
+              Library
+            </StepLink>{" "}
+            · <span class="step off">Restore</span> · <span class="step off">Recovery</span>
           </span>
         </nav>
       </header>
@@ -207,27 +230,41 @@ export function App() {
           </p>
         )}
 
-        <section class="card">
-          <h2>1. Check unit</h2>
-          <CheckView check={check} />
-        </section>
+        {view === "check" && (
+          <>
+            <section class="card">
+              <h2>1. Check unit</h2>
+              <CheckView check={check} backup={backup} goBackup={() => setView("backup")} />
+            </section>
 
-        {conn && <CaptureCard conn={conn} />}
+            {conn && <CaptureCard conn={conn} />}
 
-        <section class="card muted">
-          <h2>Coming next</h2>
-          <ol class="plain">
-            <li>
-              <b>2 Firmware</b>: build V2.07 from your own Alesis 1.02 update file, in this browser, and send it.
-            </li>
-            <li>
-              <b>3 Back up ROM</b>: copy the 32 MB factory sound ROM into this browser (about 6 hours over MIDI).
-            </li>
-            <li>
-              <b>4 Banks</b>: put your own samples on a user Drum Set.
-            </li>
-          </ol>
-        </section>
+            <section class="card muted">
+              <h2>Coming next</h2>
+              <ol class="plain">
+                <li>
+                  <b>2 Firmware</b>: build V2.07 from your own Alesis 1.02 update file, in this browser, and send it.
+                </li>
+                <li>
+                  <b>4 Banks</b>: put your own samples on a user Drum Set.
+                </li>
+                <li>
+                  <b>Restore and Recovery</b>: put the factory sound ROM back from your backup.
+                </li>
+              </ol>
+            </section>
+          </>
+        )}
+        {view === "backup" && (
+          <BackupView
+            conn={conn}
+            stores={stores}
+            label={label}
+            setLabel={setRealLabel}
+            onChanged={() => setDumpsChanged((n) => n + 1)}
+          />
+        )}
+        {view === "library" && <LibraryView conn={conn} stores={stores} label={label} dumpsChanged={dumpsChanged} />}
       </main>
 
       <footer>
@@ -255,7 +292,25 @@ function BrowserStop({ reason }: { reason: "no-webmidi" | "safari" | "insecure" 
   );
 }
 
-function CheckView({ check }: { check: Check }) {
+function StepLink(props: { view: View; current: View; go: (v: View) => void; children: preact.ComponentChildren }) {
+  return (
+    <button
+      class={`step link${props.view === props.current ? " current" : ""}`}
+      aria-current={props.view === props.current ? "page" : undefined}
+      onClick={() => props.go(props.view)}
+    >
+      {props.children}
+    </button>
+  );
+}
+
+function backupText(b: DumpStatus | null): string {
+  if (!b || (!b.bytes && !b.sums)) return "none in this browser";
+  if (b.done === 32) return b.sums ? "complete, with SHA256SUMS" : "all 32 banks, no SHA256SUMS";
+  return `${b.done} of 32 banks so far`;
+}
+
+function CheckView({ check, backup, goBackup }: { check: Check; backup: DumpStatus | null; goBackup: () => void }) {
   if (check.phase === "idle") {
     return <p>Connect the SR-18's MIDI IN and OUT to your interface, choose the ports above, then Check unit.</p>;
   }
@@ -272,7 +327,14 @@ function CheckView({ check }: { check: Check }) {
             V2.07 (monitor {r.ver},{r.sig})
           </dd>
           <dt>ROM backup</dt>
-          <dd>none in this browser → step 3 (coming)</dd>
+          <dd>
+            {backupText(backup)}{" "}
+            {!(backup?.done === 32 && backup.sums) && (
+              <button class="link" onClick={goBackup}>
+                → step 3
+              </button>
+            )}
+          </dd>
         </dl>
       </div>
     );

@@ -5,7 +5,10 @@
  * Port of jtx-remote `jtxremote/devices/sr18_sim.py` (SimSR18), the parts milestone M1 needs: ping, peek, poke,
  * call, the NOR bank latch (a Note On re-latches it, as playing a sample does), a stock unit's silence, MIDI THRU
  * and duplicated replies, power cycles, and the rules the unit enforces by wedging. The RAM stub's ops are routed
- * to `stub.ts`, where M2-M4 add them; the boot loader (Download Ready) comes with M3.
+ * to `stub.ts` (M2: hash and copy; M4 adds the writes); the boot loader (Download Ready) comes with M3.
+ *
+ * A peek reply carries no checksum, so a byte garbled on the line arrives as data: `garble(norOff)` flips one byte
+ * of the next peek reply that covers that NOR offset (once), as a test of `dumpRom`'s on-unit check.
  *
  * Rules (strict: a broken rule throws SimRuleBroken; otherwise the sim wedges as the unit does and stops
  * replying until `powerCycle()`):
@@ -149,6 +152,8 @@ export class SimSR18 implements Port {
   readonly opSeconds: Record<number, number>;
   /** Download Ready messages received (the boot loader is modelled in M3). */
   downloads: Bytes[] = [];
+  /** NOR offsets whose next peek reply is garbled (once each). */
+  readonly garbles: number[] = [];
   private out: Bytes[] = [];
   private stored: Partial<Record<Layer, number>> = {};
   private readonly factory: Record<Layer, number> = { drums: 10, perc: 10, bass: 1 };
@@ -197,6 +202,11 @@ export class SimSR18 implements Port {
     } else this.os = this.osSetting;
   }
 
+  /** Flip one byte of the next peek reply that covers NOR `norOff` (the NOR itself is unchanged). */
+  garble(norOff: number): void {
+    this.garbles.push(norOff);
+  }
+
   /** What playing a sample does to the NOR latch. */
   relatch(bank: number): void {
     this.bank = bank;
@@ -228,7 +238,7 @@ export class SimSR18 implements Port {
       const a = fromV7(pl.slice(0, 5));
       const n = fromV7(pl.slice(5, 7));
       if (a + Math.max(n, 1) > CORE_MMR_LO) return this.break(`peek 0x${a.toString(16)}: the core MMRs halt the unit`, true);
-      this.reply(PEEK | REPLY, [...pl.slice(0, 7), ...nibbles(this.read(a, n))]);
+      this.reply(PEEK | REPLY, [...pl.slice(0, 7), ...nibbles(this.garbled(a, this.read(a, n)))]);
     } else if (op === POKE && pl.length >= 7) {
       this.pokeOp(pl);
     } else if (op === CALL && pl.length >= 5) {
@@ -330,6 +340,21 @@ export class SimSR18 implements Port {
       out[i] = a < RAM_BYTES ? (this.ram[a] as number) : (this.mem.get(a) ?? 0);
     }
     return out;
+  }
+
+  private garbled(addr: number, data: Uint8Array): Uint8Array {
+    if (!this.garbles.length || !(addr >= FLASH_WINDOW && addr < FLASH_WINDOW + FLASH_BANK_BYTES)) return data;
+    const o = this.bank * FLASH_BANK_BYTES + addr - FLASH_WINDOW;
+    for (let k = 0; k < this.garbles.length; k++) {
+      const g = this.garbles[k] as number;
+      if (o <= g && g < o + data.length) {
+        this.garbles.splice(k, 1);
+        const out = Uint8Array.from(data);
+        out[g - o] = (out[g - o] as number) ^ 0x01;
+        return out;
+      }
+    }
+    return data;
   }
 
   writeRam(addr: number, data: ArrayLike<number>): void {

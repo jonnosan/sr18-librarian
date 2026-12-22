@@ -23,13 +23,16 @@ import hashlib
 import json
 import os
 import pathlib
+import shutil
+import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 JTX = pathlib.Path(os.environ.get("JTX_REMOTE") or (HERE.parent.parent / "jtx-remote")).resolve()
-GENERATOR = 1                     # bump when the vector format changes
+GENERATOR = 2                     # bump when the vector format changes
 
 
 def _git(*args) -> str:
@@ -54,6 +57,10 @@ sys.path.insert(0, str(JTX))
 from jtxremote.devices import sr18 as S          # noqa: E402
 from jtxremote.devices import sr18_sim as M      # noqa: E402
 from jtxremote.devices import sr18_writer as W   # noqa: E402
+from jtxremote.devices import sr18_cli as C      # noqa: E402
+from jtxremote.devices import sr18_download as D  # noqa: E402
+from jtxremote.devices import sr18_soundrom as R  # noqa: E402
+from jtxremote.formats import _wav as WAV         # noqa: E402
 from jtxremote.formats import sr18file as F      # noqa: E402
 
 
@@ -296,6 +303,435 @@ def sr18file() -> dict:
     }
 
 
+# ---- the RAM stub: load, ops, hashes (M2) ----------------------------------------------------------------------
+def _since(sim, at: int) -> list:
+    return [[way, hx(m)] for way, m in sim.transcript[at:]]
+
+
+def stub() -> dict:
+    """The stub's own frames: load_writer, ensure_writer (loads once, then only peeks), op, nor_hash, ram_hash."""
+    sim = VectorSim(record=True)
+    sim.nor[0x80000:0xA0000] = pattern(0x20000, 37, 11)
+    sim.nor[0x1FE0000:0x1FE8000] = pattern(0x8000, 251, 3)
+    d = S.SR18(sim)
+    steps = []
+
+    def step(name, args, fn):
+        at = len(sim.transcript)
+        result = fn()
+        steps.append({"op": name, "args": args, "result": result, "frames": _since(sim, at), "bank": sim.bank})
+
+    step("ensure_writer", [], lambda: W.ensure_writer(d))
+    step("ensure_writer", [], lambda: W.ensure_writer(d))
+    step("op", [W.OP_NOP, 0, 0, 0], lambda: W.op(d, W.OP_NOP))
+    step("nor_hash", [0x80000, W.SECTOR], lambda: W.nor_hash(d, 0x80000))
+    step("nor_hash", [0x1FE0000, 0x8000], lambda: W.nor_hash(d, 0x1FE0000, 0x8000))
+    step("poke", [W.BUF, hx(pattern(0x60, 13, 7))], lambda: d.poke(W.BUF, pattern(0x60, 13, 7)))
+    step("ram_hash", [W.BUF, 0x60], lambda: W.ram_hash(d, W.BUF, 0x60))
+    step("ram_hash", [W.BUF, 0x61], lambda: W.ram_hash(d, W.BUF, 0x61))
+    step("op", [W.OP_HASH, 0, W.BUF, 0x20], lambda: W.op(d, W.OP_HASH, 0, W.BUF, 0x20, timeout=5.0))
+    step("op", [W.OP_COPY, 0x20, W.BUF, 0x40], lambda: W.op(d, W.OP_COPY, 0x20, W.BUF, 0x40))
+    step("peek", [W.BUF, 0x40], lambda: hx(d.peek(W.BUF, 0x40)))
+    step("power_cycle", [], lambda: sim.power_cycle())
+    step("ensure_writer", [], lambda: W.ensure_writer(d))        # after a power-cycle: loaded again
+    step("load_writer", [], lambda: W.load_writer(d))
+    return {"flashwrite": hx(W.FLASHWRITE), "steps": steps,
+            "hashes": {"nor_80000": W.hash16(pattern(0x20000, 37, 11)), "nor_1fe0000": W.hash16(pattern(0x8000, 251, 3))},
+            "violations": len(sim.violations)}
+
+
+# ---- dump_rom against the simulator, with its per-sector check on the unit (M2) ---------------------------------
+def ramp(n: int) -> bytes:
+    """The NOR contents jtx-remote's dump tests use."""
+    return bytes((i * 7 + (i >> 12)) & 0xFF for i in range(n))
+
+
+def _kinds(transcript) -> list:
+    """The host's frames by kind (latch, NOR peek, stub peek, stub load, params, call), runs collapsed."""
+    out = []
+    for way, m in transcript:
+        if way != "in":
+            continue
+        op, pl = S.parse(m)
+        a = S.from_v7(pl[0:5]) if op in (S.PEEK, S.POKE) else None
+        if op == S.PEEK:
+            k = "peek-stub" if W.FW_CODE <= a < W.FW_CODE + len(W.FLASHWRITE) else "peek-nor"
+        elif op == S.POKE:
+            k = {S.FLASH_BANK_LATCH: "latch", W.FW_PARAMS: "params"}.get(
+                a, "load" if W.FW_CODE <= a < W.FW_CODE + len(W.FLASHWRITE) else f"poke {a:#x}")
+        elif op == S.CALL:
+            k = "call"
+        else:
+            k = f"op {op}"
+        if out and out[-1][0] == k:
+            out[-1][1] += 1
+        else:
+            out.append([k, 1])
+    return out
+
+
+def digest(transcript) -> str:
+    h = hashlib.sha256()
+    for way, m in transcript:
+        h.update(f"{way} {bytes(m).hex()}\n".encode())
+    return h.hexdigest()
+
+
+def _make_file(spec, nor) -> bytes:
+    if "ramp" in spec:
+        lo, hi = spec["ramp"]
+        data = bytearray(nor[lo:hi])
+    else:
+        data = bytearray(pattern(**spec["pattern"]))
+    for off, x in spec.get("flip", []):
+        data[off] ^= x
+    return bytes(data)
+
+
+def _files(d: pathlib.Path) -> dict:
+    out = {}
+    for f in sorted(d.iterdir()):
+        b = f.read_bytes()
+        out[f.name] = {"size": len(b), "sha256": hashlib.sha256(b).hexdigest()}
+        if f.name == "SHA256SUMS":
+            out[f.name]["text"] = b.decode()
+    return out
+
+
+DUMP_CASES = [
+    {"name": "clean_two_sectors", "about": "one 256 KB bank (two sectors): pieces, the stub loaded once, a hash each",
+     "bank_bytes": 0x40000, "nor": 0x200000, "runs": [{"banks": [1]}]},
+    {"name": "garble_once", "about": "one byte of the second sector garbled on the line: that sector read again",
+     "bank_bytes": 0x40000, "nor": 0x200000, "runs": [{"banks": [1], "garbles": [0x100000 + 0x20000 + 0x1234]}]},
+    {"name": "give_up_then_resume", "about": "three garbled reads: DumpError, the .part cut back; run again: done",
+     "bank_bytes": 0x40000, "nor": 0x200000,
+     "runs": [{"banks": [0], "garbles": [0x20005] * 3}, {"banks": [0]}]},
+    {"name": "resume_part_after_power_cycle",
+     "about": "a .part with a bad first sector and part of the second, the stub lost to a power-cycle",
+     "bank_bytes": 0x40000, "nor": 0x200000,
+     "runs": [{"banks": [0], "load_writer": True, "power_cycle": True,
+               "files": {"bank_00.part": {"ramp": [0, 0x24000], "flip": [[0x100, 0xFF]]}}}]},
+    {"name": "resume_mid_piece", "about": "a .part that ends inside a piece: the rest read from there, short last piece",
+     "bank_bytes": 0x40000, "nor": 0x200000,
+     "runs": [{"banks": [0], "files": {"bank_00.part": {"ramp": [0, 0x2100A]}}}]},
+    {"name": "sums_when_all_banks_in", "about": "bank 05 already whole (skipped); bank 31 completes the set: SHA256SUMS",
+     "bank_bytes": 0x40000, "nor": 0x2000000,
+     "runs": [{"banks": [5, 31], "files": dict(
+         [(f"bank_{b:02d}.bin", {"pattern": {"n": 16, "mul": b + 1, "add": 1}}) for b in range(31) if b != 5]
+         + [("bank_05.bin", {"ramp": [0x500000, 0x540000]})])}]},
+    {"name": "full_bank", "about": "a whole 1 MB bank (eight sectors), one byte of sector 5 garbled once",
+     "bank_bytes": None, "nor": 0x300000,
+     "runs": [{"banks": [2], "garbles": [0x200000 + 5 * W.SECTOR + 77]}]},
+]
+
+
+def dump() -> list:
+    out = []
+    for case in DUMP_CASES:
+        nor = ramp(case["nor"])
+        sim = VectorSim(nor=nor, record=True)
+        d = S.SR18(sim)
+        tmp = pathlib.Path(tempfile.mkdtemp(prefix="sr18-vectors-"))
+        old_bank = W.BANK
+        runs = []
+        try:
+            if case["bank_bytes"]:
+                W.BANK = case["bank_bytes"]
+            for run in case["runs"]:
+                if run.get("load_writer"):
+                    W.load_writer(d)
+                if run.get("power_cycle"):
+                    sim.power_cycle()
+                for name, spec in run.get("files", {}).items():
+                    (tmp / name).write_bytes(_make_file(spec, nor))
+                for g in run.get("garbles", []):
+                    sim.garble(g)
+                at = len(sim.transcript)
+                logs, error = [], None
+                try:
+                    W.dump_rom(d, tmp, banks=run["banks"], log=logs.append)
+                except W.DumpError as e:
+                    error = str(e)
+                tr = sim.transcript[at:]
+                runs.append({**run, "error": error, "digest": digest(tr), "frames": len(tr), "kinds": _kinds(tr),
+                             "head": [[w, hx(m)] for w, m in tr[:40]],
+                             "logs": [x for x in logs if "KB/s" not in x], "files_after": _files(tmp), "bank": sim.bank,
+                             "violations": len(sim.violations), "garbles_left": len(sim.garbles)})
+        finally:
+            W.BANK = old_bank
+            shutil.rmtree(tmp)
+        out.append({"name": case["name"], "about": case["about"], "bank_bytes": case["bank_bytes"],
+                    "nor": case["nor"], "runs": runs})
+    return out
+
+
+# ---- the sound ROM: a synthetic one, built like jtx-remote's tests/test_sr18.py _build_rom (M2) -----------------
+TABLES = {"samples": 0x81000, "sounds": 0x82000, "patterns": 0x83000, "songs": 0x83200, "aux": 0x83300,
+          "bass": 0x83400, "drum": 0x84000}
+
+
+def build_rom(spec) -> bytes:
+    """A sound ROM from a spec: the TOC fields, the sample / sound / program tables (records, then bodies right after
+    them), the samples' headers and PCM. src/rom/buildrom.ts builds the same bytes from the same spec."""
+    img = bytearray(b"\xff" * spec["size"])
+
+    def put(off, data):
+        img[off:off + len(data)] = data
+
+    def field(addr, base):
+        put(addr, struct.pack("<I", (base - addr) & 0xFFFFFFFF))
+
+    def name8(s):
+        return s.encode("latin1")[:8].ljust(8, b"\0")
+
+    def table(fld, base, entries):
+        field(fld, base)
+        put(base, struct.pack("<I", len(entries)))
+        for i, (nm, at, ln) in enumerate(entries):
+            put(base + 4 + i * R.REC, struct.pack("<II", (at - (base + 4) - i * R.REC) & 0xFFFFFFFF, ln) + name8(nm))
+
+    t = spec["tables"]
+    ents = []
+    for s in spec["samples"]:
+        pcm = pattern(**s["pcm"])
+        loop = 0xFFFFFFFF if s["loop"] is None else s["loop"]
+        put(s["at"], struct.pack("<IHBBI", s["frames"], s["rate"], s["channels"], 2, loop) + pcm)
+        ents.append((s["id"], s["at"], s.get("length", R.HDR + len(pcm))))
+    table(R.SAMPLES, t["samples"], ents)
+    n, ents = len(spec["sounds"]), []
+    for i, snd in enumerate(spec["sounds"]):
+        at = t["sounds"] + 4 + n * R.REC + i * W.DESC
+        km = bytearray(W.DESC)
+        for z, sid in enumerate(snd["zones"]):
+            km[z * 18:z * 18 + 8] = name8(sid)
+        put(at, km)
+        ents.append((snd["name"], at, W.DESC))
+    table(R.MULTISAMPLES, t["sounds"], ents)
+    for kind in ("aux", "bass", "drum"):
+        progs = spec["programs"][kind]
+        n, ents = len(progs), []
+        for i, p in enumerate(progs):
+            at = t[kind] + 4 + n * R.REC + i * 0x1F8
+            body = bytearray(0x1F8)
+            body[21] = p["npads"]
+            for k, nm in enumerate(p["pads"][:24]):
+                body[24 + k * 20:24 + k * 20 + 8] = name8(nm)
+            put(at, body)
+            ents.append((p["name"], at, 0x1F8))
+        table(R.PROGRAMS[kind], t[kind], ents)
+    for key, fld in (("patterns", R.PATTERNS), ("songs", R.SONGS)):
+        field(fld, t[key])
+        put(t[key], struct.pack("<I", spec[key]))
+    return bytes(img)
+
+
+ROM_SPECS = [
+    {"name": "test_sr18", "about": "the same bytes as jtx-remote tests/test_sr18.py _build_rom",
+     "size": 0xA0000, "tables": TABLES, "patterns": 2, "songs": 1,
+     "samples": [{"id": "aaaa0001", "at": 0x90000, "frames": 4, "rate": 22050, "channels": 1, "loop": None,
+                  "pcm": {"n": 8, "mul": 1, "add": 0}},
+                 {"id": "bbbb0002", "at": 0x90100, "frames": 3, "rate": 44100, "channels": 2, "loop": 1,
+                  "pcm": {"n": 12, "mul": 1, "add": 0}}],
+     "sounds": [{"name": "TestKik", "zones": ["aaaa0001", "bbbb0002"]}],
+     "programs": {"aux": [], "bass": [], "drum": [{"name": "Kit1", "npads": 1, "pads": ["TestKik"]}]}},
+    {"name": "bank_span", "about": "over two banks (bank 1 only a .part): a sample across the bank edge, stereo, "
+                                   "loops, an unused sample, an empty one, unknown and repeated zones, 30 pads",
+     "size": 0x110000, "tables": TABLES, "patterns": 7, "songs": 3, "part_from": 0x100000,
+     "samples": [{"id": "kik00001", "at": 0x90000, "frames": 40, "rate": 22050, "channels": 1, "loop": None,
+                  "pcm": {"n": 80, "mul": 37, "add": 11}},
+                 {"id": "snr00002", "at": 0x90100, "frames": 30, "rate": 44100, "channels": 1, "loop": 10,
+                  "pcm": {"n": 60, "mul": 13, "add": 5}},
+                 {"id": "hat00003", "at": 0xA0000, "frames": 4000, "rate": 32000, "channels": 2, "loop": None,
+                  "pcm": {"n": 16000, "mul": 251, "add": 3}},
+                 {"id": "span0004", "at": 0xFFF80, "frames": 100, "rate": 22050, "channels": 1, "loop": 0,
+                  "pcm": {"n": 200, "mul": 7, "add": 1}},
+                 {"id": "unus0005", "at": 0x100200, "frames": 8, "rate": 48000, "channels": 1, "loop": None,
+                  "pcm": {"n": 16, "mul": 3, "add": 9}},
+                 {"id": "odd00006", "at": 0x100300, "frames": 0, "rate": 22050, "channels": 1, "loop": None,
+                  "pcm": {"n": 0, "mul": 1, "add": 0}, "length": 28}],
+     "sounds": [{"name": "Kick", "zones": ["kik00001"]},
+                {"name": "Snare", "zones": ["snr00002", "kik00001", "snr00002"]},
+                {"name": "Hat", "zones": ["hat00003", "zzzz9999", "", "span0004"]},
+                {"name": "SpanLong", "zones": ["span0004"]},
+                {"name": "Silent", "zones": []},
+                {"name": "Odd", "zones": ["odd00006"]}],
+     "programs": {"aux": [{"name": "Aux1", "npads": 2, "pads": ["Hat", "Kick"]}],
+                  "bass": [{"name": "ElecBas1", "npads": 1, "pads": ["SpanLong"]}],
+                  "drum": [{"name": "Kit1", "npads": 30, "pads": ["Kick", "Snare", "Kick", "", "Hat"]},
+                           {"name": "Kit2", "npads": 2, "pads": ["Snare", "Hat", "Kick"]},
+                           {"name": "Empty", "npads": 0, "pads": []}]}},
+]
+
+
+class _Dev:
+    def __init__(self, read):
+        self.read = read
+
+    def sound_rom(self):
+        return R.SoundRom(self.read)
+
+
+def _sample(s) -> dict:
+    return {"index": s.index, "id": s.id, "flash": s.flash, "length": s.length, "nsamples": s.nsamples,
+            "rate": s.rate, "channels": s.channels, "loop": s.loop,
+            "sectors": [s.sectors.start, s.sectors.stop]}
+
+
+CATALOGUE_FLAGS = [[], ["--samples"], ["--samples", "--detail"], ["--samples", "--usage"],
+                   ["--samples", "--detail", "--usage"], ["--sounds"], ["--sounds", "--usage"], ["--kits"]]
+
+
+def soundrom() -> list:
+    out = []
+    for spec in ROM_SPECS:
+        img = build_rom(spec)
+        tmp = pathlib.Path(tempfile.mkdtemp(prefix="sr18-vectors-"))
+        try:
+            cut = spec.get("part_from", len(img))
+            (tmp / "bank_00.bin").write_bytes(img[:cut] + b"\xff" * (R.BANK_BYTES - cut) if cut < R.BANK_BYTES
+                                              else img[:R.BANK_BYTES])
+            if cut >= R.BANK_BYTES:
+                (tmp / "bank_01.part").write_bytes(img[R.BANK_BYTES:])
+            rom = R.SoundRom(R.DumpReader(tmp).read)
+            wavs, pcms = {}, {}
+            for s in rom.samples():
+                s, pcm = rom.sample_pcm(s)
+                pcms[s.id] = {"sample": _sample(s), "pcm": hx(pcm)}
+                C._save_wav(tmp / "x.wav", s, pcm)
+                wavs[s.id] = hx((tmp / "x.wav").read_bytes())
+            catalogue = []
+            for flags in CATALOGUE_FLAGS:
+                lines = []
+                C.catalogue(_Dev(rom._read), flags, lines.append)
+                catalogue.append({"flags": flags, "lines": lines})
+            out.append({
+                "name": spec["name"], "about": spec["about"], "spec": spec,
+                "image_sha256": hashlib.sha256(img).hexdigest(), "image_len": len(img),
+                "counts": rom.counts(),
+                "samples": [_sample(s) for s in rom.samples()],
+                "samples_detail": [_sample(s) for s in rom.samples(detail=True)],
+                "sounds": [{"index": s.index, "name": s.name, "sample_ids": s.sample_ids} for s in rom.sounds()],
+                "sounds_bare": [{"index": s.index, "name": s.name, "sample_ids": s.sample_ids}
+                                for s in rom.sounds(with_samples=False)],
+                "kits": [[k, v] for k, v in rom.kits().items()],
+                "users": [[k, v] for k, v in C.rom_sample_users(rom).items()],
+                "sample_pcm": pcms, "wav": wavs, "catalogue": catalogue,
+            })
+        finally:
+            shutil.rmtree(tmp)
+    return out
+
+
+# ---- WAV bytes (formats/_wav.py) -------------------------------------------------------------------------------
+def wav() -> dict:
+    smpl_cases = [(22050, 60, 0, None), (22050, 60, 0, (10, 99)), (44100, 48, 0x80000000, (0, 0)), (32000, 60, 0, None),
+                  (48000, 72, 5, (7, 8)), (1, 60, 0, None), (3, 60, 0, None), (7, 0, 0, (1, 2)),
+                  (400000000, 60, 0, None), (80000000, 60, 0, None)]
+    wav_cases = [
+        {"data": hx(pattern(8, 1, 0)), "rate": 22050, "channels": 1, "bits": 16},
+        {"data": hx(pattern(12, 1, 0)), "rate": 44100, "channels": 2, "bits": 16, "smpl": [44100, 60, 0, [1, 2]]},
+        {"data": hx(pattern(7, 3, 1)), "rate": 8000, "channels": 1, "bits": 8, "pad": True},
+        {"data": hx(pattern(7, 3, 1)), "rate": 8000, "channels": 1, "bits": 8, "pad": False},
+        {"data": "", "rate": 22050, "channels": 1, "bits": 16, "smpl": [22050, 60, 0, None]},
+        {"data": hx(pattern(300, 37, 11)), "rate": 32000, "channels": 2, "bits": 16, "smpl": [32000, 60, 0, [0, 74]]},
+    ]
+    for c in wav_cases:
+        sm = c.get("smpl")
+        smpl = WAV.smpl_chunk(sm[0], root=sm[1], fraction=sm[2], loop=None if sm[3] is None else tuple(sm[3])) \
+            if sm else None
+        c["out"] = hx(WAV.wav_bytes(bytes.fromhex(c["data"]), c["rate"], c["channels"], c["bits"],
+                                    pad=c.get("pad", False), smpl=smpl))
+    return {"smpl": [{"rate": r, "root": k, "fraction": f, "loop": None if lp is None else list(lp),
+                      "out": hx(WAV.smpl_chunk(r, k, f, lp))} for r, k, f, lp in smpl_cases],
+            "wav": wav_cases}
+
+
+# ---- a dump folder: DumpReader, verify_sha256sums, the safety copy ----------------------------------------------
+READER_FILES = {"bank_00.bin": {"pattern": {"n": 0x100000, "mul": 37, "add": 11}},
+                "bank_01.part": {"pattern": {"n": 0x300, "mul": 13, "add": 5}},
+                "bank_02.bin": {"pattern": {"n": 0x40, "mul": 1, "add": 0}},
+                "bank_02.part": {"pattern": {"n": 0x80, "mul": 3, "add": 0}},
+                "bank_03.bin.part": {"pattern": {"n": 0x100, "mul": 5, "add": 7}}}
+READS = [(0, 16), (0xFFFF0, 0x20), (0xFFFF0, 0x310), (0x100000, 0x300), (0x1002F0, 0x20), (0x200000, 0x40),
+         (0x200030, 0x20), (0x300000, 0x100), (0x3000F0, 0x10), (0x400000, 1), (0x200040, 1), (0x5FFFFF, 0)]
+
+
+def _write_files(d: pathlib.Path, files: dict) -> None:
+    for name, spec in files.items():
+        (d / name).write_bytes(bytes.fromhex(spec["hex"]) if "hex" in spec else pattern(**spec["pattern"]))
+
+
+def dumpstore() -> dict:
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="sr18-vectors-"))
+    try:
+        d = tmp / "reader"
+        d.mkdir()
+        _write_files(d, READER_FILES)
+        reader = R.DumpReader(d)
+        reads = []
+        for off, n in READS:
+            try:
+                got = reader.read(off, n)
+                reads.append({"off": off, "n": n, "sha256": hashlib.sha256(got).hexdigest(), "len": len(got),
+                              "head": hx(got[:8])})
+            except EOFError as e:
+                reads.append({"off": off, "n": n, "error": "EOFError", "message": str(e)})
+        empty = tmp / "empty"
+        empty.mkdir()
+        try:
+            R.DumpReader(empty)
+            no_banks = None
+        except FileNotFoundError:
+            no_banks = "FileNotFoundError"
+
+        banks = {f"bank_{b:02d}.bin": pattern(16, b + 1, 3) for b in range(32)}
+        line = lambda name: f"{hashlib.sha256(banks[name]).hexdigest()}  {name}\n"
+        all_sums = "# made by the vectors\n\n" + "".join(line(n) for n in sorted(banks))
+        cases = [
+            ("no_arg", None, None),
+            ("missing_dir", "absent", None),
+            ("empty_dir", {}, None),
+            ("partial_only", {"bank_00.part": banks["bank_00.bin"]}, None),
+            ("no_sums_some_banks", {n: banks[n] for n in list(sorted(banks))[:3]}, None),
+            ("good", dict(banks), all_sums),
+            ("bad_hash", {**banks, "bank_07.bin": b"\x00" + banks["bank_07.bin"][1:]}, all_sums),
+            ("listed_missing", {n: banks[n] for n in sorted(banks) if n != "bank_31.bin"}, all_sums),
+            ("sums_cover_31", dict(banks), "".join(line(n) for n in sorted(banks)[:31])),
+            ("single_space", dict(banks), all_sums.replace("  bank_00.bin", " bank_00.bin")),
+            ("star_name", dict(banks), all_sums.replace("  bank_00.bin", "  *bank_00.bin")),
+            ("sums_only", {}, all_sums),
+        ]
+        sums = []
+        for name, files, text in cases:
+            entry = {"name": name}
+            if files is None:
+                where = None
+            elif files == "absent":
+                where = tmp / name
+                entry["absent"] = True
+            else:
+                where = tmp / name
+                where.mkdir()
+                for fn, b in files.items():
+                    (where / fn).write_bytes(b)
+                if text is not None:
+                    (where / "SHA256SUMS").write_text(text)
+                entry["files"] = {fn: hx(b) for fn, b in files.items()}
+                entry["sums"] = text
+            if where is not None and files != "absent":
+                entry["verify"] = list(D.verify_sha256sums(where))
+            said = []
+            try:
+                C._safety_copy(None if where is None else str(where), "install", said.append)
+                entry["safety"] = {"exit": None, "out": said}
+            except SystemExit as e:
+                entry["safety"] = {"exit": str(e).replace(str(tmp), "DIR"), "out": said}
+            sums.append(entry)
+        return {"reader": {"files": READER_FILES, "reads": reads, "no_banks": no_banks}, "sums": sums}
+    finally:
+        shutil.rmtree(tmp)
+
+
 def main() -> None:
     files = {
         "codec.json": codec(),
@@ -303,6 +739,11 @@ def main() -> None:
         "monitor.json": [run_case(c) for c in CASES],
         "sim_raw.json": sim_raw(),
         "sr18file.json": sr18file(),
+        "stub.json": stub(),
+        "dump.json": dump(),
+        "soundrom.json": soundrom(),
+        "wav.json": wav(),
+        "dumpstore.json": dumpstore(),
     }
     sums = {}
     for name, data in files.items():
@@ -327,7 +768,11 @@ def main() -> None:
                       "OP_ERASE": W.OP_ERASE, "OP_PROGRAM_BUF": W.OP_PROGRAM_BUF, "OP_COPY": W.OP_COPY,
                       "OP_HASH": W.OP_HASH, "OP_SF_WRITE": W.OP_SF_WRITE, "OP_SF_READ": W.OP_SF_READ,
                       "OP_CALL": W.OP_CALL, "OP_NOP": W.OP_NOP, "SECTOR": W.SECTOR, "SOUNDROM_LO": W.SOUNDROM_LO,
-                      "REFUSED_KEYS": sorted(W.REFUSED_KEYS), "LAYERS": dict(S.LAYERS)},
+                      "REFUSED_KEYS": sorted(W.REFUSED_KEYS), "LAYERS": dict(S.LAYERS),
+                      "PIECE_READ": W.PIECE_READ, "READ_TRIES": W.READ_TRIES, "NUM_BANKS": W.NUM_BANKS,
+                      "BANK": W.BANK, "WINDOW": W.WINDOW, "DESC": W.DESC, "TOC_AT": R.TOC_AT, "REC": R.REC,
+                      "HDR": R.HDR, "SAMPLES": R.SAMPLES, "MULTISAMPLES": R.MULTISAMPLES, "PATTERNS": R.PATTERNS,
+                      "SONGS": R.SONGS, "PROGRAMS": dict(R.PROGRAMS)},
     }
     (HERE / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     print(f"gen_vectors: jtx-remote {SHA[:12]}; wrote {', '.join(files)} and manifest.json")

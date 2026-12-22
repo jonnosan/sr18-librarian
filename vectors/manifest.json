@@ -1,9 +1,11 @@
 {
  "constants": {
+  "BANK": 1048576,
   "BUF": 2048000,
   "CALL": 3,
   "CORE_MMR_LO": 4292870144,
   "CUR_PLAYER": 4386436,
+  "DESC": 292,
   "ERROR": 127,
   "FILESYS_PTR": 4385760,
   "FLASHWRITE_len": 656,
@@ -14,6 +16,7 @@
   "FLASH_WINDOW": 536870912,
   "FW_CODE": 4349184,
   "FW_PARAMS": 4349952,
+  "HDR": 12,
   "LAYERS": {
    "bass": 2,
    "drums": 0,
@@ -23,6 +26,8 @@
   "MON_MAX_POKE": 48,
   "MON_SIG": 77,
   "MON_VER": 1,
+  "MULTISAMPLES": 524372,
+  "NUM_BANKS": 32,
   "OP_CALL": 8,
   "OP_COPY": 4,
   "OP_ERASE": 0,
@@ -31,34 +36,52 @@
   "OP_PROGRAM_BUF": 3,
   "OP_SF_READ": 7,
   "OP_SF_WRITE": 6,
+  "PATTERNS": 524388,
   "PEEK": 1,
+  "PIECE_READ": 16384,
   "PING": 0,
   "PING_TIMEOUT_MS": 500,
   "POKE": 2,
+  "PROGRAMS": {
+   "aux": 524292,
+   "bass": 524308,
+   "drum": 524340
+  },
+  "READ_TRIES": 3,
+  "REC": 16,
   "REFUSED_KEYS": [
    9
   ],
   "REPLY": 64,
   "RUN": 6,
   "RUNNING": 4386388,
+  "SAMPLES": 524420,
   "SAVE_SETUP": 63098,
   "SCREEN": 4385584,
   "SECTOR": 131072,
   "SETUP_BASE": 4386448,
+  "SONGS": 524436,
   "SONG_MGR": 4386604,
   "SOUNDROM_LO": 524288,
-  "STAGE": 32768
+  "STAGE": 32768,
+  "TOC_AT": 524288,
+  "WINDOW": 536870912
  },
  "files": {
   "codec.json": "c56e8c0cd726e115b26f8ef8982521e304bc158cdcd9a737b136e6f1f5bdc670",
+  "dump.json": "df6c5865acd2c9da2905a225f6dfe66f17ac3c351e14c53c7774cfc95ad7c2b4",
+  "dumpstore.json": "913d290797886220ec39abcebd176001d8725b2455a973dfbb33f2b7cafd4da9",
   "hash16.json": "2e5e657cbda7ed674ba785999d940dd9f4ecfa40de095ed3a4f80cf4627c6c2a",
   "monitor.json": "c3faf176cb6145e048b123d0f639a2a704b1c02c0c347a36b911a424e53a4b00",
   "sim_raw.json": "f84d46bc646e579ee16bea44befe4725c141e3f3dfbe813d03c58c8fae8b8326",
-  "sr18file.json": "c3b2746b2e42b89044e6a6aa43b771665f12f8491e6661798b8febe35c10f201"
+  "soundrom.json": "f12ac9ef8a2445b0a3437262d012ce7b1c213071d5349643bd6740918f7fbadc",
+  "sr18file.json": "c3b2746b2e42b89044e6a6aa43b771665f12f8491e6661798b8febe35c10f201",
+  "stub.json": "0fdc6ae17d4d467bc98207af6af5e73cd65671bb4bfe5a987285acfce1f9c6ff",
+  "wav.json": "6debecbb7313157567ed631a130344f7a0800e39a3e423695105164430ae800a"
  },
- "generator": 1,
+ "generator": 2,
  "jtx_remote": {
-  "commit": "e07d0e99c822c074ed5c6ac40579096d4d91cd4f",
+  "commit": "6d7e92454046b7ac9ffe2b225013e4a58714369d",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }

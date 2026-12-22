@@ -16,7 +16,7 @@ How the SR-18 works (the monitor, the memory map, the sound ROM, the update form
 
 Not made or endorsed by Alesis.
 
-## What works now (milestone M1)
+## What works now (milestone M2)
 
 | ID | Feature | Status |
 |---|---|---|
@@ -24,8 +24,11 @@ Not made or endorsed by Alesis.
 | W2 | **Cable self-test**, run after silence. The page sends one harmless SysEx and counts how often it comes back. With MIDI THRU on, once means the cables are OK; more than once means a loop | **untested** on a unit |
 | W3 | **Panel fallback.** How to read the version on the unit itself (hold SYSTEM SETUP at power-on) | done |
 | W4 | **User-memory capture.** The page listens while the unit sends SEND OUT MIDI from System Setup page 17. It keeps the dump in the tab and offers it as a `.syx` file | **untested** on a unit through the browser |
-| W5 | **Demo unit.** A simulated SR-18 in the page, to try everything without hardware. Four variants: V2.07; stock with THRU on; stock with THRU off; a unit that refuses ping | done |
-| W6 | Steps 2 to 4 (firmware, ROM backup, banks) and Library, Restore and Recovery | coming in milestones M2 to M5 ([docs/PLAN.md](docs/PLAN.md)) |
+| W5 | **Demo unit.** A simulated SR-18 in the page, to try everything without hardware. Four variants: V2.07; stock with THRU on; stock with THRU off; a unit that refuses ping. The V2.07 one holds a small made-up sound ROM (14 synthesised drums, made in code) and backs it up 400 times faster than a real unit | done |
+| W6 | **Back up the factory sound ROM** (step 3). All 32 MB into this browser (its Origin Private File System), 16 KB at a time, each 128 KB sector checked against the unit's own hash and read again if it differs. Pause and resume, also after a reload; progress per bank, rate and time left; the screen kept awake; one tab at a time drives the unit | done against the Demo unit; **untested** on a unit through the browser |
+| W7 | **Import and export a backup.** Import the folder `jtx-remote sr18 dump-rom` makes (its SHA256SUMS must pass and cover all 32 banks); download the backup as a folder or one `.tar`, in the CLI's layout | done; tested against the Demo unit and with the tests |
+| W8 | **Library.** The factory samples, sounds and kits from a backup: filter, what uses what, listen, download a sample's WAV (byte for byte what `jtx-remote sr18 get-sample` writes) or a sound's WAVs. Reading the lists live from the unit works too, but is slow | done; checked against a real dump (498 samples, 634 sounds, 153 kits) |
+| W9 | Steps 2 and 4 (firmware, banks), Restore and Recovery | coming in milestones M3 to M5 ([docs/PLAN.md](docs/PLAN.md)) |
 
 ## Your files stay yours
 
@@ -57,7 +60,7 @@ jtx-remote.
 ```sh
 npm ci
 npm run dev          # http://localhost:5173 (no CSP in dev; the build adds it)
-npm test             # vitest: parity vectors, reassembler, monitor, page
+npm test             # vitest: parity vectors, reassembler, monitor, dump, sound ROM, WAV, store, pages
 npm run typecheck
 npm run build        # dist/
 npm run vectors      # regenerate vectors/ from ../jtx-remote (or JTX_REMOTE=/path)
@@ -69,8 +72,10 @@ npm run vectors      # regenerate vectors/ from ../jtx-remote (or JTX_REMOTE=/pa
 | D2 | `src/core/port.ts` | The Port interface, the Web MIDI port, the reassembler and paced sending |
 | D3 | `src/core/monitor.ts` | The SR18 driver: ping, peek, poke, call, bank latch, NOR reads. One request at a time, plus an address allow-list |
 | D4 | `src/sim/` | The simulated SR-18 (the Demo unit), ported from jtx-remote's `sr18_sim` |
-| D5 | `src/write/` | Our RAM stub's constants and `hash16` |
+| D5 | `src/write/` | Our RAM stub: its bytes and constants, `hash16`, and the ops over the monitor (load, call, NOR and RAM hashes) |
 | D6 | `src/formats/sr18file.ts`, `src/core/capture.ts` | The SEND OUT MIDI dump format and its capture |
+| D8 | `src/rom/` | The ROM backup: `dumprom.ts` (the dump with its on-unit check), `dumpstore.ts` (the CLI's folder layout, in memory or in OPFS through `opfs.ts` and its worker), `sums.ts` (SHA256SUMS, the safety-copy gate), `transfer.ts` and `tar.ts` (import, export), `soundrom.ts` (samples, sounds, kits), `buildrom.ts` (synthetic sound ROMs: the tests' and the Demo unit's) |
+| D9 | `src/formats/wav.ts` | WAV out, with the `smpl` chunk for a loop |
 | D7 | `vectors/` | Parity vectors made by `gen_vectors.py` from jtx-remote. `manifest.json` pins the commit; CI regenerates them and fails on any difference |
 
 ## Credits and licence

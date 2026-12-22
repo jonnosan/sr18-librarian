@@ -1,0 +1,375 @@
+/**
+ * Step 3: back up the factory sound ROM into this browser (dumpRom into a DumpStore), import a jtx-remote dump
+ * folder instead, and download the backup as a folder or a .tar.
+ */
+import { useEffect, useRef, useState } from "preact/hooks";
+import { BANK_BYTES, NUM_BANKS, dumpStatus, type DumpStatus, type Stores } from "../rom/dumpstore";
+import { DumpError, DumpPaused, dumpRom, type DumpProgress } from "../rom/dumprom";
+import { safetyCopy, safetyText, type Safety } from "../rom/sums";
+import { dumpTar, exportToDirectory, folderName, fromDirectory, fromFileList, importDump, type PickedFile } from "../rom/transfer";
+import { OpfsStore } from "../rom/opfs";
+import type { Connection } from "./connection";
+import { download } from "./download";
+import { KeepAwake, persistStorage, warnOnLeave, withUnitLock, yieldToPage } from "./guards";
+
+const TOTAL = NUM_BANKS * BANK_BYTES;
+const UNIT_RATE = 1.47 * 1024; // bytes a second over DIN MIDI, as measured with the CLI
+/** The Demo unit is paced at this many times a real unit's rate: 32 MB in about a minute, slow enough to pause. */
+export const DEMO_SPEEDUP = 400;
+
+type Run =
+  | { phase: "idle" }
+  | { phase: "running"; bank: number; got: number; ms: number; rereads: number; checked: number }
+  | { phase: "paused" | "stopped"; message: string }
+  | { phase: "done"; message: string };
+
+export function mb(n: number): string {
+  return (n / BANK_BYTES).toFixed(1);
+}
+
+export function duration(s: number): string {
+  if (!Number.isFinite(s)) return "…";
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h) return `${h} h ${m} m`;
+  if (m) return `${m} m ${Math.floor(s % 60)} s`;
+  return `${Math.max(0, Math.round(s))} s`;
+}
+
+function Untested() {
+  return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
+}
+
+export function BackupView(props: {
+  conn: Connection | null;
+  stores: Stores;
+  label: string;
+  setLabel: (l: string) => void;
+  onChanged: () => void;
+}) {
+  const { conn, stores, label } = props;
+  const store = stores.open(label);
+  const [status, setStatus] = useState<DumpStatus | null>(null);
+  const [safety, setSafety] = useState<Safety | null>(null);
+  const [run, setRun] = useState<Run>({ phase: "idle" });
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [labels, setLabels] = useState<string[]>([]);
+  const [awake, setAwake] = useState(false);
+  const stop = useRef(false);
+  const live = useRef<DumpStatus | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const demo = conn?.kind === "demo";
+  const running = run.phase === "running";
+
+  async function refresh() {
+    const s = await dumpStatus(store);
+    live.current = s;
+    setStatus(s);
+    setSafety(s.sums ? await safetyCopy(store) : null);
+    setLabels(await stores.labels());
+  }
+
+  useEffect(() => {
+    setRun({ phase: "idle" });
+    setNote(null);
+    void refresh();
+  }, [label, stores]);
+
+  useEffect(() => () => {
+    stop.current = true;
+    warnOnLeave(false);
+  }, []);
+
+  async function start() {
+    if (!conn) return;
+    setNote(null);
+    const ping = await conn.unit.pingState();
+    if (ping.state !== "ok") {
+      setRun({ phase: "stopped", message: "The unit does not answer as V2.07. Check it in step 1 first (the backup needs the V2.07 monitor)." });
+      return;
+    }
+    const awakeKeeper = new KeepAwake();
+    stop.current = false;
+    const t = { rereads: 0, checked: 0 };
+    const outcome = await withUnitLock(async () => {
+      warnOnLeave(true);
+      await awakeKeeper.start();
+      setAwake(awakeKeeper.held);
+      await persistStorage();
+      setRun({ phase: "running", bank: -1, got: 0, ms: 0, ...t });
+      let lastPaint = 0;
+      const progress = async (p: DumpProgress) => {
+        const s = live.current;
+        const e = p.event;
+        if (s && "bank" in e) {
+          const row = s.banks[e.bank];
+          if (row) {
+            if (e.kind === "piece") {
+              row.state = "part";
+              s.bytes += Math.max(0, e.at - row.bytes);
+              row.bytes = Math.max(row.bytes, e.at);
+            } else if (e.kind === "bank-done") {
+              row.state = "done";
+              s.bytes += BANK_BYTES - row.bytes;
+              row.bytes = BANK_BYTES;
+              s.done++;
+            }
+          }
+        }
+        if (e.kind === "reread") t.rereads++;
+        if (e.kind === "checked") t.checked++;
+        const now = performance.now();
+        if (e.kind !== "piece" || now - lastPaint > 100) {
+          lastPaint = now;
+          setStatus(s ? { ...s, banks: [...s.banks] } : s);
+          setRun({ phase: "running", bank: "bank" in e ? e.bank : -1, got: p.got, ms: p.elapsedMs, ...t });
+          setAwake(awakeKeeper.held);
+        }
+        if (demo) {
+          const due = (p.got / (UNIT_RATE * DEMO_SPEEDUP)) * 1000 - p.elapsedMs;
+          if (due > 4) await new Promise((r) => setTimeout(r, due));
+          else await yieldToPage();
+        }
+      };
+      try {
+        await dumpRom(conn.unit, store, { progress, shouldStop: () => stop.current });
+        return { phase: "done", message: "" } as Run;
+      } catch (e) {
+        if (e instanceof DumpPaused) return { phase: "paused", message: "Paused. Resume carries on where it stopped." } as Run;
+        const msg = e instanceof DumpError ? e.message : `The backup stopped: ${e instanceof Error ? e.message : String(e)}`;
+        return { phase: "stopped", message: `${msg} Start again to carry on from there.` } as Run;
+      } finally {
+        awakeKeeper.stop();
+        setAwake(false);
+        warnOnLeave(false);
+        if (store instanceof OpfsStore) await store.release().catch(() => undefined);
+      }
+    });
+    if (outcome === "busy") {
+      setRun({ phase: "stopped", message: "Another tab of this page is driving the unit. Close it, or finish there." });
+      return;
+    }
+    if (outcome.phase === "done") {
+      const s = await dumpStatus(store);
+      outcome.message =
+        s.done === NUM_BANKS ? "All 32 banks are in." : `${s.done} of 32 banks are in.`;
+    }
+    setRun(outcome);
+    await refresh();
+    props.onChanged();
+  }
+
+  async function doImport(files: PickedFile[]) {
+    setNote(null);
+    setBusy("Checking the folder…");
+    try {
+      const res = await importDump(files, store, (k, n) => setBusy(`Checking and copying… ${Math.round((100 * k) / n)}%`));
+      setNote(res.ok ? `✓ Imported: ${res.note}.` : `✗ Not imported: ${res.why}`);
+      await persistStorage();
+    } catch (e) {
+      setNote(`✗ Not imported: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(null);
+      await refresh();
+      props.onChanged();
+    }
+  }
+
+  async function pickImport() {
+    const picker = (window as unknown as { showDirectoryPicker?: (o?: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
+    if (picker) {
+      try {
+        await doImport(await fromDirectory(await picker({ mode: "read" })));
+      } catch (e) {
+        if (!(e instanceof DOMException && e.name === "AbortError")) setNote(`✗ ${e instanceof Error ? e.message : String(e)}`);
+      }
+    } else fileInput.current?.click();
+  }
+
+  async function exportFolder() {
+    const picker = (window as unknown as { showDirectoryPicker?: (o?: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
+    if (!picker) return;
+    try {
+      setBusy("Writing the files…");
+      const name = await exportToDirectory(store, await picker({ mode: "readwrite" }));
+      setNote(`✓ Written to the folder ${name}.`);
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) setNote(`✗ ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function exportTar() {
+    setBusy("Building the .tar…");
+    try {
+      download(`${folderName(label)}.tar`, await dumpTar(store), "application/x-tar");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function remove() {
+    if (!confirm(`Delete the ROM backup "${label}" from this browser? Download it first if you want to keep it.`)) return;
+    await stores.removeLabel(label);
+    setRun({ phase: "idle" });
+    await refresh();
+    props.onChanged();
+  }
+
+  const s = status;
+  const stored = s?.bytes ?? 0;
+  const rate = run.phase === "running" && run.ms > 2000 ? (run.got * 1000) / run.ms : null;
+  const left = (TOTAL - stored) / (rate ?? (demo ? UNIT_RATE * DEMO_SPEEDUP : UNIT_RATE));
+  const complete = s?.done === NUM_BANKS;
+  const canFolder = typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === "function";
+
+  return (
+    <section class="card">
+      <h2>3. Back up the factory sound ROM</h2>
+      <p>
+        Back up the factory sound ROM: 32 MB in 32 banks, about 6 h over MIDI (about 11.5 min a bank). It is kept in
+        this browser and can be downloaded. Every write to the unit needs it. Keep this tab in front; the screen stays
+        awake. A stop resumes where it left off.
+      </p>
+      {demo && (
+        <p class="note">
+          Demo unit: it runs {DEMO_SPEEDUP} times faster than a real unit (about {(UNIT_RATE * DEMO_SPEEDUP / 1024).toFixed(0)} KB/s), so the
+          whole backup takes about a minute here instead of 6 hours. Its sound ROM is a small made-up one (14 samples),
+          and one byte is garbled on the way so you can see a sector read again.
+        </p>
+      )}
+      {stores.kind === "memory" && (
+        <p class="note bad">
+          This browser can't keep files for this page (no Origin Private File System), so the backup lasts only while
+          this tab is open. Download it when it is done.
+        </p>
+      )}
+      <div class="row">
+        <label>
+          Unit name{" "}
+          <input
+            list="labels"
+            value={label}
+            disabled={running || demo}
+            onChange={(e) => props.setLabel((e.target as HTMLInputElement).value.trim() || "My SR-18")}
+          />
+          <datalist id="labels">{labels.map((l) => <option value={l} key={l} />)}</datalist>
+        </label>
+        <span class="muted">One backup per unit: banks differ between units and firmware.</span>
+      </div>
+
+      {s && <BankGrid status={s} current={run.phase === "running" ? run.bank : -1} />}
+
+      <p class="stats">
+        {rate !== null ? `${(rate / 1024).toFixed(2)} KB/s · ` : ""}
+        {mb(stored)} / 32 MB
+        {!complete && ` · ${running ? "" : "about "}${duration(left)} left`}
+        {run.phase === "running" && (
+          <>
+            {" "}
+            · {run.checked} sector{run.checked === 1 ? "" : "s"} checked against the unit's own hash ✓
+            {run.rereads ? ` · ${run.rereads} read again` : ""}
+          </>
+        )}
+      </p>
+      {running && (
+        <p class="muted">
+          Do not play the unit or send it other MIDI meanwhile. {awake ? "The screen is kept awake." : "The screen may sleep: keep this tab in front."}
+        </p>
+      )}
+
+      <div class="row">
+        {!running && !complete && (
+          <button class="primary" disabled={!conn || !!busy} onClick={start}>
+            {stored ? "Resume the backup" : "Start the backup"}
+          </button>
+        )}
+        {running && (
+          <button
+            onClick={() => {
+              stop.current = true;
+            }}
+          >
+            Pause
+          </button>
+        )}
+        {!running && (
+          <button disabled={!!busy} onClick={pickImport}>
+            Import a jtx-remote dump folder
+          </button>
+        )}
+        <input
+          ref={fileInput}
+          type="file"
+          hidden
+          {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+          onChange={(e) => {
+            const f = (e.target as HTMLInputElement).files;
+            if (f?.length) void doImport(fromFileList(f));
+            (e.target as HTMLInputElement).value = "";
+          }}
+        />
+        {!running && (
+          <span class="muted">(bank_00.bin … bank_31.bin + SHA256SUMS; it replaces this browser's backup of “{label}”)</span>
+        )}
+      </div>
+      {!conn && !complete && <p class="muted">Choose a unit at the top (or a Demo unit) to back it up.</p>}
+
+      {run.phase === "paused" && <p class="warn">{run.message}</p>}
+      {run.phase === "stopped" && <p class="bad">{run.message}</p>}
+      {run.phase === "done" && <p class="ok">✓ {run.message}</p>}
+      {busy && <p class="busy">{busy}</p>}
+      {note && <p class={note.startsWith("✓") ? "ok" : "bad"}>{note}</p>}
+
+      {complete && (
+        <div class="done-box">
+          <p class={safety?.ok ? "ok" : "bad"}>
+            {safety?.ok ? "Done: SHA256SUMS ✓ all 32 banks" : safety ? safetyText(safety) : "All 32 banks are in, but there is no SHA256SUMS."}
+          </p>
+          <div class="row">
+            {canFolder && (
+              <button disabled={!!busy || running} onClick={exportFolder}>
+                Download as folder
+              </button>
+            )}
+            <button disabled={!!busy || running} onClick={exportTar}>
+              Download .tar
+            </button>
+          </div>
+          <p class="muted">The folder (and the .tar's one folder) is what jtx-remote reads: its install, factory-rom and build-recovery take it as --dump.</p>
+        </div>
+      )}
+      {!running && (stored > 0 || s?.sums) && (
+        <p>
+          <button class="link" onClick={remove}>
+            Delete this backup from the browser
+          </button>
+        </p>
+      )}
+      <p class="muted">
+        The check of each sector against the unit's own hash is <Untested /> on a unit through the browser; so is the
+        rate over hours in a tab.
+      </p>
+    </section>
+  );
+}
+
+function BankGrid({ status, current }: { status: DumpStatus; current: number }) {
+  return (
+    <ol class="banks" aria-label="Banks">
+      {status.banks.map((b) => {
+        const pct = Math.floor((100 * b.bytes) / BANK_BYTES);
+        const text = b.state === "done" ? "✓" : b.state === "part" ? `${pct}%` : "·";
+        return (
+          <li key={b.bank} class={`bank ${b.state}${b.bank === current ? " current" : ""}`} title={`bank ${b.bank}: ${b.state === "done" ? "done" : `${pct}%`}`}>
+            <span class="n">{String(b.bank).padStart(2, "0")}</span>
+            <span class="v">{text}</span>
+            {b.state === "part" && <span class="bar" style={{ width: `${pct}%` }} />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

@@ -1,0 +1,378 @@
+/**
+ * Library: the factory samples, sounds and kits, from a ROM backup in this browser (or, slowly, from the unit
+ * itself). Filter, see what uses what, listen (WebAudio, from the backup's bytes), and download WAVs.
+ */
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { DumpReader, type Stores } from "../rom/dumpstore";
+import { SoundRom, catalogueLines, sampleUsers, seconds, soundKits, type Reader, type Sample, type Sound } from "../rom/soundrom";
+import { sampleWav } from "../formats/wav";
+import { tarParts } from "../rom/tar";
+import type { Connection } from "./connection";
+import { download } from "./download";
+
+type Tab = "samples" | "sounds" | "kits";
+
+interface Lib {
+  rom: SoundRom;
+  source: string;
+  samples: Sample[];
+  sounds: Sound[];
+  kits: Map<string, string[]>;
+  users: Map<string, string[]>;
+  inKits: Map<string, string[]>;
+  byId: Map<string, Sample>;
+}
+
+async function load(read: Reader, source: string): Promise<Lib> {
+  const rom = new SoundRom(read);
+  const samples = await rom.samples(true);
+  const sounds = await rom.sounds(true);
+  const kits = await rom.kits();
+  return {
+    rom,
+    source,
+    samples,
+    sounds,
+    kits,
+    users: await sampleUsers(rom, sounds),
+    inKits: soundKits(kits),
+    byId: new Map(samples.map((s) => [s.id, s])),
+  };
+}
+
+let audio: AudioContext | null = null;
+let playing: AudioBufferSourceNode | null = null;
+
+/** Play a sample's 16-bit PCM once. */
+function play(s: Sample, pcm: Uint8Array): void {
+  audio ??= new AudioContext();
+  playing?.stop();
+  const ch = s.channels || 1;
+  const frames = Math.floor(pcm.length / (2 * ch));
+  if (!frames || !s.rate) return;
+  const buf = audio.createBuffer(ch, frames, s.rate);
+  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  for (let c = 0; c < ch; c++) {
+    const out = buf.getChannelData(c);
+    for (let i = 0; i < frames; i++) out[i] = view.getInt16(2 * (i * ch + c), true) / 32768;
+  }
+  const src = audio.createBufferSource();
+  src.buffer = buf;
+  src.connect(audio.destination);
+  src.start();
+  playing = src;
+}
+
+function fmtSecs(s: Sample): string {
+  const x = seconds(s);
+  return x === null ? "" : `${x.toFixed(2)} s`;
+}
+
+function matches(filter: string, ...cols: (string | number | null | undefined)[]): boolean {
+  if (!filter) return true;
+  const f = filter.toLowerCase();
+  return cols.some((c) => c !== null && c !== undefined && String(c).toLowerCase().includes(f));
+}
+
+const SHOW = 200;
+
+export function LibraryView(props: { conn: Connection | null; stores: Stores; label: string; dumpsChanged: number }) {
+  const { conn, stores, label } = props;
+  const [lib, setLib] = useState<Lib | null>(null);
+  const [labels, setLabels] = useState<string[]>([]);
+  const [from, setFrom] = useState<string>(label);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("samples");
+  const [filter, setFilter] = useState("");
+  const [all, setAll] = useState(false);
+  const cancel = useRef(false);
+
+  useEffect(() => {
+    void stores.labels().then((l) => {
+      setLabels(l);
+      setFrom((cur) => (l.includes(cur) ? cur : l.includes(label) ? label : (l[0] ?? "")));
+    });
+  }, [stores, label, props.dumpsChanged]);
+
+  async function openDump() {
+    setError(null);
+    setBusy("Reading the backup…");
+    try {
+      const reader = await DumpReader.open(stores.open(from));
+      setLib(await load(reader.read, `the backup “${from}” in this browser`));
+    } catch (e) {
+      setError(`Could not read the backup: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function openLive() {
+    if (!conn) return;
+    setError(null);
+    cancel.current = false;
+    let bytes = 0;
+    const t0 = performance.now();
+    const read: Reader = async (off, n) => {
+      if (cancel.current) throw new Error("stopped");
+      const out = await conn.unit.readFlash(off, n);
+      bytes += out.length;
+      setBusy(`Reading the unit… ${(bytes / 1024).toFixed(1)} KB in ${Math.round((performance.now() - t0) / 1000)} s`);
+      return out;
+    };
+    setBusy("Reading the unit…");
+    try {
+      setLib(await load(read, `the unit itself (live, slow)`));
+    } catch (e) {
+      setError(`Stopped: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function pcmOf(s: Sample): Promise<[Sample, Uint8Array]> {
+    if (!lib) throw new Error("no library");
+    return lib.rom.samplePcm({ ...s });
+  }
+
+  async function act(what: string, fn: () => Promise<void>) {
+    setError(null);
+    setBusy(what);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const playSample = (s: Sample) => act("Reading the sample…", async () => play(...(await pcmOf(s))));
+  const wavSample = (s: Sample) =>
+    act("Building the WAV…", async () => {
+      const [f, pcm] = await pcmOf(s);
+      download(`${s.id}.wav`, sampleWav(f, pcm), "audio/wav");
+    });
+  const playSound = (snd: Sound) => {
+    const s = lib?.byId.get(snd.sampleIds[0] ?? "");
+    if (s) void playSample(s);
+  };
+  const wavSound = (snd: Sound) =>
+    act("Building the WAVs…", async () => {
+      const files = [];
+      for (const sid of snd.sampleIds) {
+        const s = lib?.byId.get(sid);
+        if (!s) continue;
+        const [f, pcm] = await pcmOf(s);
+        files.push({ name: `${snd.name}_${sid}.wav`, data: sampleWav(f, pcm) });
+      }
+      if (files.length === 1) download(files[0]!.name, files[0]!.data, "audio/wav");
+      else if (files.length) download(`${snd.name}.tar`, tarParts(files), "application/x-tar");
+    });
+  const tsv = (t: Tab) =>
+    act("Building the table…", async () => {
+      if (!lib) return;
+      const flags = t === "samples" ? ["--samples", "--detail", "--usage"] : t === "sounds" ? ["--sounds", "--usage"] : ["--kits"];
+      download(`sr18-${t}.tsv`, new TextEncoder().encode((await catalogueLines(lib.rom, flags)).join("\n") + "\n"), "text/tab-separated-values");
+    });
+
+  const rows = useMemo(() => {
+    if (!lib) return { samples: [], sounds: [], kits: [] as [string, string[]][] };
+    return {
+      samples: lib.samples.filter((s) => matches(filter, s.id, ...(lib.users.get(s.id) ?? []))),
+      sounds: lib.sounds.filter((s) => matches(filter, s.name, ...s.sampleIds, ...(lib.inKits.get(s.name) ?? []))),
+      kits: [...lib.kits].filter(([k, v]) => matches(filter, k, ...v)),
+    };
+  }, [lib, filter]);
+
+  const live = conn?.kind === "midi";
+  return (
+    <section class="card">
+      <h2>Library</h2>
+      {!lib && (
+        <>
+          <p>The factory samples, sounds and kits, read from a ROM backup in this browser: listen to them, see what uses what, and download WAVs.</p>
+          <div class="row">
+            {labels.length > 0 ? (
+              <>
+                <label>
+                  Backup{" "}
+                  <select value={from} onChange={(e) => setFrom((e.target as HTMLSelectElement).value)}>
+                    {labels.map((l) => (
+                      <option value={l} key={l}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button class="primary" disabled={!!busy || !from} onClick={openDump}>
+                  Open the library
+                </button>
+              </>
+            ) : (
+              <span class="muted">No ROM backup in this browser yet: make or import one in step 3. A part-made one can be browsed as far as it goes.</span>
+            )}
+          </div>
+          {conn && (
+            <p>
+              Or{" "}
+              <button disabled={!!busy} onClick={openLive}>
+                read the lists from the unit itself
+              </button>{" "}
+              {live ? "(slow: several minutes for the lists over MIDI, and about a minute per 100 KB of sample)." : "(the Demo unit answers at once)."}
+            </p>
+          )}
+        </>
+      )}
+      {busy && (
+        <p class="busy">
+          {busy}{" "}
+          {busy.startsWith("Reading the unit") && (
+            <button
+              onClick={() => {
+                cancel.current = true;
+              }}
+            >
+              Stop
+            </button>
+          )}
+        </p>
+      )}
+      {error && <p class="bad">{error}</p>}
+      {lib && (
+        <>
+          <p class="muted">
+            From {lib.source}.{" "}
+            <button class="link" onClick={() => setLib(null)}>
+              Close
+            </button>
+          </p>
+          <div class="row tabs" role="tablist">
+            {(["samples", "sounds", "kits"] as Tab[]).map((t) => (
+              <button role="tab" aria-selected={tab === t} class={tab === t ? "tab on" : "tab"} onClick={() => setTab(t)} key={t}>
+                {t[0]!.toUpperCase() + t.slice(1)} {t === "samples" ? lib.samples.length : t === "sounds" ? lib.sounds.length : lib.kits.size}
+              </button>
+            ))}
+            <label>
+              filter{" "}
+              <input type="search" value={filter} onInput={(e) => setFilter((e.target as HTMLInputElement).value)} placeholder="kik" />
+            </label>
+            <button class="link" onClick={() => tsv(tab)}>
+              Download as TSV
+            </button>
+          </div>
+          <div class="scroll">
+            {tab === "samples" && (
+              <table class="lib">
+                <thead>
+                  <tr>
+                    <th>Sample</th>
+                    <th class="num">Bytes</th>
+                    <th class="num">Rate</th>
+                    <th>Ch</th>
+                    <th class="num">Length</th>
+                    <th>Loop</th>
+                    <th>Used by</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {(all ? rows.samples : rows.samples.slice(0, SHOW)).map((s) => {
+                    const u = lib.users.get(s.id) ?? [];
+                    return (
+                      <tr key={s.id}>
+                        <td class="mono">{s.id}</td>
+                        <td class="num">{s.length.toLocaleString()}</td>
+                        <td class="num">{s.rate} Hz</td>
+                        <td>{s.channels === 1 ? "mono" : s.channels === 2 ? "stereo" : s.channels}</td>
+                        <td class="num">{fmtSecs(s)}</td>
+                        <td>{s.loop === null ? "no loop" : `@${s.loop}`}</td>
+                        <td>
+                          {u.length ? `${u.length}: ${u.join(", ")}` : <span class="muted">none</span>}
+                        </td>
+                        <td class="acts">
+                          <button title="Listen" aria-label={`Listen to ${s.id}`} onClick={() => playSample(s)}>
+                            ▶
+                          </button>
+                          <button onClick={() => wavSample(s)}>WAV</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+            {tab === "sounds" && (
+              <table class="lib">
+                <thead>
+                  <tr>
+                    <th>Sound</th>
+                    <th>Samples</th>
+                    <th>In kits</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {(all ? rows.sounds : rows.sounds.slice(0, SHOW)).map((s) => {
+                    const k = lib.inKits.get(s.name) ?? [];
+                    return (
+                      <tr key={`${s.index}`}>
+                        <td>{s.name}</td>
+                        <td class="mono">
+                          {s.sampleIds.length}: {s.sampleIds.join(", ")}
+                        </td>
+                        <td>{k.length ? `${k.length}: ${k.join(", ")}` : <span class="muted">none</span>}</td>
+                        <td class="acts">
+                          <button title="Listen to its first sample" aria-label={`Listen to ${s.name}`} disabled={!s.sampleIds.length} onClick={() => playSound(s)}>
+                            ▶
+                          </button>
+                          <button disabled={!s.sampleIds.length} onClick={() => wavSound(s)} title={s.sampleIds.length > 1 ? "Its samples as WAVs in one .tar" : "Its sample as a WAV"}>
+                            {s.sampleIds.length > 1 ? "WAVs" : "WAV"}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+            {tab === "kits" && (
+              <table class="lib">
+                <thead>
+                  <tr>
+                    <th>Kit</th>
+                    <th>Kind</th>
+                    <th>Sounds</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(all ? rows.kits : rows.kits.slice(0, SHOW)).map(([k, v]) => {
+                    const [kind, name] = [k.slice(0, k.indexOf(":")), k.slice(k.indexOf(":") + 1)];
+                    return (
+                      <tr key={k}>
+                        <td>{name}</td>
+                        <td>{kind}</td>
+                        <td>
+                          {v.length}: {v.join(", ")}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+          {!all && rows[tab].length > SHOW && (
+            <p>
+              Showing {SHOW} of {rows[tab].length}.{" "}
+              <button class="link" onClick={() => setAll(true)}>
+                Show all
+              </button>
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
