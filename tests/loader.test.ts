@@ -299,10 +299,11 @@ describe("pacing matches jtx-remote", () => {
     const up = updateGaps(stock);
     expect(runs(up)).toEqual(dl.gaps.update.runs);
     expect(runs(splitMessages(stock).map((m) => m.length))).toEqual(dl.gaps.update.lengths);
-    expect(up.reduce((a, b) => a + b, 0)).toBe(dl.gaps.update.total);
+    // the total is correctly rounded (math.fsum): Python's sum() differs between versions in the last bits
+    expect(up.reduce((a, b) => a + b, 0)).toBeCloseTo(dl.gaps.update.total, 9);
     const rec = recoveryGaps(await buildSectorDownload(rampAt, dl.recovery.base));
     expect(runs(rec)).toEqual(dl.gaps.recovery.runs);
-    expect(rec.reduce((a, b) => a + b, 0)).toBe(dl.gaps.recovery.total);
+    expect(rec.reduce((a, b) => a + b, 0)).toBeCloseTo(dl.gaps.recovery.total, 9);
     const two = splitMessages(await buildSectorDownload(rampAt, dl.recovery.base)).slice(0, 2);
     expect(gaps(two)).toEqual(dl.gaps.erase_none_first);
   });

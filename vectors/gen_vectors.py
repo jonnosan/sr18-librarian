@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import pathlib
 import shutil
@@ -940,8 +941,8 @@ def download() -> dict:
         "split": split_cases,
         "sector_base_of": [{"in": a, "out": D.sector_base_of(a)} for a in (0, 0x1FFFF, 0x20000, 0x48ABCD, 0x1FFFFFF)],
         "message_gap": [{"len": n, "out": D.message_gap(n)} for n in (239, 111, 0, 1, 10, 1000)],
-        "gaps": {"update": {"runs": runs(up_gaps), "total": sum(up_gaps), "lengths": runs(len(m) for m in upd_msgs)},
-                 "recovery": {"runs": runs(rec_gaps), "total": sum(rec_gaps)},
+        "gaps": {"update": {"runs": runs(up_gaps), "total": math.fsum(up_gaps), "lengths": runs(len(m) for m in upd_msgs)},
+                 "recovery": {"runs": runs(rec_gaps), "total": math.fsum(rec_gaps)},
                  "erase_none_first": D.gaps(msgs[:2])},
     }
 
