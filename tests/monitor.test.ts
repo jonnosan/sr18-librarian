@@ -1,9 +1,46 @@
 import { describe, expect, it } from "vitest";
-import { FLASH_BANK_LATCH, SR18, TransportRefused, channelAddr } from "../src/core/monitor";
+import {
+  CORE_MMR_LO,
+  FLASH_BANK_BYTES,
+  FLASH_BANK_LATCH,
+  FLASH_NUM_BANKS,
+  FLASH_WINDOW,
+  LAYERS,
+  SAVE_SETUP,
+  SETUP_BASE,
+  SR18,
+  TransportRefused,
+  channelAddr,
+} from "../src/core/monitor";
+import { CALL, ERROR, MON_MAX_PEEK, MON_MAX_POKE, PEEK, PING, PING_TIMEOUT_MS, POKE, REPLY } from "../src/core/wire";
+import { MON_SIG, MON_VER } from "../src/sim/sim";
 import { cableTest } from "../src/core/selftest";
 import { SimSR18 } from "../src/sim/sim";
 import { SimNotModelled } from "../src/sim/stub";
-import { FLASHWRITE, FW_CODE, FW_PARAMS, OP_NOP } from "../src/write/stub";
+import {
+  BUF,
+  CUR_PLAYER,
+  FILESYS_PTR,
+  FLASHWRITE,
+  FW_CODE,
+  FW_PARAMS,
+  OP_CALL,
+  OP_COPY,
+  OP_ERASE,
+  OP_HASH,
+  OP_NOP,
+  OP_PROGRAM_BUF,
+  OP_SF_READ,
+  OP_SF_WRITE,
+  REFUSED_KEYS,
+  RUN,
+  RUNNING,
+  SCREEN,
+  SECTOR,
+  SONG_MGR,
+  SOUNDROM_LO,
+  STAGE,
+} from "../src/write/stub";
 import { createHash } from "node:crypto";
 import { vector } from "./helpers";
 
@@ -41,7 +78,7 @@ describe("transport limits", () => {
     await d.poke(FW_CODE, FLASHWRITE); // 14 pokes of the stub's own code: not counted
     for (let i = 0; i < 6; i++) await d.poke(0x1f4000 + 48 * i, new Uint8Array(48).fill(i));
     await d.selectBank(2); // the latch: not counted
-    await expect(d.poke(0x1f4200, [1])).rejects.toThrow(/6 pokes without a call/);
+    await expect(d.poke(0x1f4200, [1])).rejects.toThrow(/after 6 without a call/);
     await expect(d.poke(0x1f4000, new Uint8Array(49))).rejects.toBeInstanceOf(TransportRefused);
     await d.poke(FW_PARAMS, [OP_NOP, 0, 0, 0]).catch((e) => e); // a 7th data poke: refused too
     expect(d.pokesSinceCall).toBe(6);
@@ -56,12 +93,37 @@ describe("transport limits", () => {
     expect(d.pokesSinceCall).toBe(2);
   });
 
+  it("a poke whose chunks would pass the count is refused whole, before any chunk is sent", async () => {
+    const { sim, d } = unit();
+    for (let i = 0; i < 5; i++) await d.poke(0x1f4000, [i]);
+    const before = sim.transcript.length;
+    await expect(d.poke(0x1f4000, new Uint8Array(96))).rejects.toBeInstanceOf(TransportRefused);
+    expect(sim.transcript.length).toBe(before);
+    expect(d.pokesSinceCall).toBe(5);
+  });
+
+  it("a peek reply that carries no data is an error, not an endless loop", async () => {
+    const sim = new SimSR18();
+    const send = sim.send.bind(sim);
+    const port = Object.assign(Object.create(sim), {
+      send: (m: ArrayLike<number>) => {
+        const a = Array.from(m);
+        if (a[6] === 0x01) sim.sendOutMidi([[...a.slice(0, 6), 0x41, ...a.slice(7, 14), 0xf7]]);
+        else send(m);
+      },
+    });
+    const d = new SR18(port, { now: () => sim.clock.t * 1000 });
+    await expect(d.peek(0x1f4000, 4)).rejects.toThrow(/no data/);
+  });
+
   it("guard off: the sim records the broken rule instead", async () => {
     const sim = new SimSR18({ strict: false });
     const d = new SR18(sim, { now: () => sim.clock.t * 1000, guard: false, replyTimeoutMs: 50 });
     for (let i = 0; i < 6; i++) await d.poke(0x1f4000, [i]);
-    await expect(d.poke(0x1f4000, [9])).rejects.toThrow(/no poke reply/);
+    await d.poke(0x1f4000, [9]); // stored and answered, as the unit does
     expect(sim.violations).toHaveLength(1);
+    expect(sim.wedged).toBeNull();
+    expect(sim.ram[0x1f4000]).toBe(9);
   });
 });
 
@@ -141,6 +203,20 @@ describe("the Demo unit", () => {
     expect(createHash("sha256").update(FLASHWRITE).digest("hex")).toBe(m.constants.FLASHWRITE_sha256);
     expect(FW_CODE).toBe(m.constants.FW_CODE);
     expect(FW_PARAMS).toBe(m.constants.FW_PARAMS);
+  });
+
+  it("every constant the manifest records from jtx-remote matches the TypeScript", () => {
+    const c = vector("manifest.json").constants;
+    const ts: Record<string, unknown> = {
+      MON_VER, MON_SIG, FW_CODE, FW_PARAMS, SCREEN, RUNNING, CUR_PLAYER, SONG_MGR, FILESYS_PTR, SETUP_BASE, RUN,
+      BUF, STAGE, SAVE_SETUP, FLASH_WINDOW, FLASH_BANK_LATCH, FLASH_BANK_BYTES, FLASH_NUM_BANKS, CORE_MMR_LO,
+      MON_MAX_PEEK, MON_MAX_POKE, PING_TIMEOUT_MS, PING, PEEK, POKE, CALL, REPLY, ERROR, OP_ERASE, OP_PROGRAM_BUF,
+      OP_COPY, OP_HASH, OP_SF_WRITE, OP_SF_READ, OP_CALL, OP_NOP, SECTOR, SOUNDROM_LO,
+      REFUSED_KEYS: [...REFUSED_KEYS].sort(),
+      LAYERS: { ...LAYERS },
+    };
+    for (const k of Object.keys(c)) if (!k.startsWith("FLASHWRITE")) expect([k, ts[k]]).toEqual([k, c[k]]);
+    expect(Object.keys(c).length).toBeGreaterThan(30);
   });
 });
 

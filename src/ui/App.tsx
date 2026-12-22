@@ -71,7 +71,7 @@ export function App() {
       setAccess(a);
     } catch (e) {
       setMidiError(
-        e instanceof DOMException && e.name === "SecurityError"
+        e instanceof DOMException && (e.name === "SecurityError" || e.name === "NotAllowedError")
           ? "The browser refused MIDI with SysEx. Allow it for this site (the icon in the address bar), then try again."
           : `MIDI could not be opened: ${e instanceof Error ? e.message : String(e)}`,
       );

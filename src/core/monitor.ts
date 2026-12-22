@@ -238,6 +238,7 @@ export class SR18 {
         throw new SR18Error(`peek ${hex(a)}: reply echoes a different request`);
       }
       const data = fromNibbles(p.slice(7)).subarray(0, n);
+      if (data.length === 0) throw new SR18Error(`peek ${hex(a)}: the reply carries no data`); // else: forever
       parts.push(data);
       got += data.length;
     }
@@ -261,23 +262,36 @@ export class SR18 {
     }
   }
 
-  private countPoke(addr: number, length: number): void {
+  /** Does a wire poke of `length` bytes at `addr` count towards the 6-poke rule? */
+  private static counts(addr: number, length: number): boolean {
     const inStub = addr >= FW_CODE && addr + length <= FW_CODE + FLASHWRITE.length;
-    if (inStub || addr === FLASH_BANK_LATCH) return;
-    if (this.guard && this.pokesSinceCall >= RUN) {
-      throw new TransportRefused(`poke ${hex(addr)}: already ${RUN} pokes without a call (at most ${RUN}). Refused.`);
+    return !(inStub || addr === FLASH_BANK_LATCH);
+  }
+
+  /** Refuse, before any byte is sent, a poke whose 48-byte chunks would take the count past the 6-poke rule. */
+  private checkCount(addr: number, length: number): void {
+    if (!this.guard) return;
+    let n = 0;
+    for (let done = 0; done < length; done += MON_MAX_POKE) {
+      if (SR18.counts(addr + done, Math.min(MON_MAX_POKE, length - done))) n++;
     }
-    this.pokesSinceCall++;
+    if (this.pokesSinceCall + n > RUN) {
+      throw new TransportRefused(
+        `poke ${hex(addr)} (+${length}): ${n} more poke${n === 1 ? "" : "s"} after ${this.pokesSinceCall} without a ` +
+          `call (at most ${RUN}). Refused.`,
+      );
+    }
   }
 
   private async pokeNow(addr: number, data: ArrayLike<number>): Promise<void> {
     const bytes = Uint8Array.from(data);
     refuseCoreMmr(addr, bytes.length, "poke");
     this.checkPoke(addr, bytes.length);
+    this.checkCount(addr, bytes.length);
     for (let done = 0; done < bytes.length; done += MON_MAX_POKE) {
       const chunk = bytes.subarray(done, done + MON_MAX_POKE);
       const a = addr + done;
-      this.countPoke(a, chunk.length);
+      if (SR18.counts(a, chunk.length)) this.pokesSinceCall++;
       this.port.drain();
       this.send(POKE, [...v7(a, 5), ...v7(chunk.length, 2), ...nibbles(chunk)]);
       const p = await this.awaitReply(POKE | REPLY);

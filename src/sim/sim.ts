@@ -12,9 +12,9 @@
  * - a peek or poke of the Blackfin core MMRs (>= 0xFFE00000) halts the unit;
  * - a poke into 0x200210-0x20023F (live app code; measured) wedges it;
  * - the stub called before it is loaded crashes it;
- * - more than `run` (6) data pokes between two calls: recorded, that poke is not done and gets no reply, but the
- *   sim does not wedge (the writer's policy, not a limit of the unit). Pokes of the stub's code and of the latch
- *   do not count.
+ * - more than `run` (6) data pokes between two calls: recorded (thrown when strict), then the poke is stored and
+ *   answered as the unit does; no wedge (the writer's policy, not a limit of the unit). Pokes of the stub's code
+ *   and of the latch do not count.
  */
 import type { Bytes, Port } from "../core/port";
 import { sleep } from "../core/port";
@@ -356,10 +356,8 @@ export class SimSR18 implements Port {
     if (!inStub && a !== FLASH_BANK_LATCH) {
       this.pokesSinceCall++;
       if (this.pokesSinceCall > this.runMax) {
-        return this.break(
-          `poke 0x${a.toString(16)}: ${this.pokesSinceCall} pokes without a call (at most ${this.runMax})`,
-          false,
-        );
+        // recorded; the unit stores it and answers
+        this.break(`poke 0x${a.toString(16)}: ${this.pokesSinceCall} pokes without a call (at most ${this.runMax})`, false);
       }
     }
     this.poked.push([a, data.length]);

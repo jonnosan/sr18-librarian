@@ -317,7 +317,17 @@ def main() -> None:
                       "FW_PARAMS": W.FW_PARAMS, "FLASHWRITE_sha256": hashlib.sha256(W.FLASHWRITE).hexdigest(),
                       "FLASHWRITE_len": len(W.FLASHWRITE), "SCREEN": W.SCREEN, "RUNNING": W.RUNNING,
                       "CUR_PLAYER": W.CUR_PLAYER, "SONG_MGR": W.SONG_MGR, "FILESYS_PTR": W.FILESYS_PTR,
-                      "SETUP_BASE": S.SETUP_BASE, "RUN": W.RUN, "BUF": W.BUF},
+                      "SETUP_BASE": S.SETUP_BASE, "RUN": W.RUN, "BUF": W.BUF, "STAGE": W.STAGE,
+                      "SAVE_SETUP": S.SAVE_SETUP, "FLASH_WINDOW": S.FLASH_WINDOW,
+                      "FLASH_BANK_LATCH": S.FLASH_BANK_LATCH, "FLASH_BANK_BYTES": S.FLASH_BANK_BYTES,
+                      "FLASH_NUM_BANKS": S.FLASH_NUM_BANKS, "CORE_MMR_LO": S.CORE_MMR_LO,
+                      "MON_MAX_PEEK": S.MON_MAX_PEEK, "MON_MAX_POKE": S.MON_MAX_POKE,
+                      "PING_TIMEOUT_MS": round(S.PING_TIMEOUT * 1000), "PING": S.PING, "PEEK": S.PEEK,
+                      "POKE": S.POKE, "CALL": S.CALL, "REPLY": S.REPLY, "ERROR": S.ERROR,
+                      "OP_ERASE": W.OP_ERASE, "OP_PROGRAM_BUF": W.OP_PROGRAM_BUF, "OP_COPY": W.OP_COPY,
+                      "OP_HASH": W.OP_HASH, "OP_SF_WRITE": W.OP_SF_WRITE, "OP_SF_READ": W.OP_SF_READ,
+                      "OP_CALL": W.OP_CALL, "OP_NOP": W.OP_NOP, "SECTOR": W.SECTOR, "SOUNDROM_LO": W.SOUNDROM_LO,
+                      "REFUSED_KEYS": sorted(W.REFUSED_KEYS), "LAYERS": dict(S.LAYERS)},
     }
     (HERE / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     print(f"gen_vectors: jtx-remote {SHA[:12]}; wrote {', '.join(files)} and manifest.json")
