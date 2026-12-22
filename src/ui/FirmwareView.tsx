@@ -64,7 +64,7 @@ function kindText(f: FirmwareFile): string {
 export function FirmwareView(props: {
   conn: Connection | null;
   demoSpeed: number;
-  /** Where this unit's ROM backup is kept: the stock check compares with it when the unit's sound ROM isn't V1.04. */
+  /** Where this unit's ROM backup is kept: the stock check compares with it when the unit's sound ROM isn't V1.06d. */
   stores: Stores;
   label: string;
   onRunning?: (on: boolean) => void;

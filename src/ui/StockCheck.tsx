@@ -3,19 +3,19 @@
  * the revert the sound ROM can't be checked or rewritten over MIDI: a bank's samples would stay there for good (until
  * the unit runs V2.07 again). So before the stock send is offered, the unit (answering as V2.07) hashes each of its
  * 252 sound-ROM sectors and the page compares them with the factory hashes it carries (`checkFactory` against
- * SOUNDROM_V104: one unit's SOUNDROM V1.04 dump; other versions untested). No ROM backup is needed for that.
+ * SOUNDROM_V106D: one unit's SOUNDROM V1.06d dump; other versions untested). No ROM backup is needed for that.
  *
  * Outcomes: all match (the send is enabled); some differ (listed; put back through Restore first, then check again);
  * an unknown sound ROM (most differ: compare with this unit's own backup if the browser has it, else a typed
  * override); the unit silent (already stock, the cables, or Download Ready already: a tick to send anyway).
  *
  * The Demo unit is checked against its own made-up factory set, so every outcome can be tried: a Demo button
- * changes a byte of one sector, and another compares it with SOUNDROM V1.04 instead (which it isn't).
+ * changes a byte of one sector, and another compares it with SOUNDROM V1.06d instead (which it isn't).
  */
 import { useEffect, useState } from "preact/hooks";
 import { DumpReader, type Stores } from "../rom/dumpstore";
 import { OpfsStore } from "../rom/opfs";
-import { SOUNDROM_V104, tableFromDump, tableFromImage, type FactorySet } from "../rom/factory";
+import { SOUNDROM_V106D, tableFromDump, tableFromImage, type FactorySet } from "../rom/factory";
 import { safetyCopy, safetyText } from "../rom/sums";
 import { checkFactory, type FactoryReport } from "../write/install";
 import { DEFAULT_STUB, NOR_END, SECTOR, SOUNDROM_LO } from "../write/stub";
@@ -62,7 +62,7 @@ export function StockCheck(props: {
   const [ticked, setTicked] = useState(false);
   const [backupOk, setBackupOk] = useState<boolean | null>(null);
   const [backupNote, setBackupNote] = useState<string | null>(null);
-  const [demoV104, setDemoV104] = useState(false);
+  const [demoV106D, setDemoV106D] = useState(false);
   const [demoEdited, setDemoEdited] = useState(false);
   const [lastOwn, setLastOwn] = useState(false);
   const busy = run.r === "pinging" || run.r === "hashing";
@@ -81,7 +81,7 @@ export function StockCheck(props: {
     setDemoEdited(conn.sim ? conn.sim.nor.read(DEMO_EDIT_AT, 1)[0] !== demoRom()[DEMO_EDIT_AT] : false);
   }, [conn]);
 
-  // Is there a complete ROM backup of this unit in the browser (the set to compare with when the unit's isn't V1.04)?
+  // Is there a complete ROM backup of this unit in the browser (the set to compare with when the unit's isn't V1.06d)?
   useEffect(() => {
     let live = true;
     safetyCopy(props.stores.open(props.label))
@@ -122,7 +122,7 @@ export function StockCheck(props: {
         } finally {
           if (store instanceof OpfsStore) await store.release().catch(() => undefined);
         }
-      } else set = demo && !demoV104 ? demoFactorySet() : SOUNDROM_V104;
+      } else set = demo && !demoV106D ? demoFactorySet() : SOUNDROM_V106D;
       let ping = await conn.unit.pingState();
       for (let i = 1; i < 3 && ping.state !== "ok"; i++) ping = await conn.unit.pingState();
       if (ping.state !== "ok") return { r: "silent", error: ping.state === "error" } as Run;
@@ -164,7 +164,7 @@ export function StockCheck(props: {
       <p class="muted small">
         The unit must be switched on normally and answer as V2.07 (not in Download Ready), and stay stopped. It hashes
         each of its {SECTORS} sound-ROM sectors and the page compares them with the factory hashes it carries:{" "}
-        {SOUNDROM_V104.name}, from one unit's dump. Other sound-ROM versions are untested. No ROM backup is needed.
+        {SOUNDROM_V106D.name}, from one unit's dump. Other sound-ROM versions are untested. No ROM backup is needed.
       </p>
       {demo && (
         <div class="row">
@@ -172,8 +172,8 @@ export function StockCheck(props: {
             {demoEdited ? "Demo: put that byte back" : `Demo: change a byte in sector ${hx7(DEMO_EDIT_AT - (DEMO_EDIT_AT % SECTOR))}`}
           </button>
           <label class="check">
-            <input type="checkbox" checked={demoV104} disabled={busy} onChange={(e) => setDemoV104((e.target as HTMLInputElement).checked)} />
-            Demo: compare with {SOUNDROM_V104.name} instead of the Demo unit's own made-up set
+            <input type="checkbox" checked={demoV106D} disabled={busy} onChange={(e) => setDemoV106D((e.target as HTMLInputElement).checked)} />
+            Demo: compare with {SOUNDROM_V106D.name} instead of the Demo unit's own made-up set
           </label>
         </div>
       )}

@@ -1866,12 +1866,12 @@
    "head": [],
    "kinds": [],
    "logs": [],
-   "message": "SOUNDROM V1.04: 252 sector hashes, the sound ROM has 4",
+   "message": "SOUNDROM V1.06d: 252 sector hashes, the sound ROM has 4",
    "name": "the_embedded_set_on_a_small_rom",
    "nor_sha256": "c76f41614c35c33368bd8433d635c28d0591bfcfe750620a2e075a72c1c9cead",
    "progress": [],
    "stub": "v1",
-   "table": "v104",
+   "table": "v106d",
    "violations": 0
   }
  ],
@@ -1897,7 +1897,7 @@
    "name": "sim"
   }
  },
- "v104": {
+ "v106d": {
   "hashes": [
    871979470,
    971674734,
@@ -2152,8 +2152,8 @@
    2326729989,
    195416009
   ],
-  "name": "SOUNDROM V1.04",
-  "provenance": "SOUNDROM V1.04, one unit's dump (sr18 dump-rom, each sector checked on the unit); other sound-ROM versions untested",
+  "name": "SOUNDROM V1.06d",
+  "provenance": "SOUNDROM V1.06d, one unit's dump (sr18 dump-rom, each sector checked on the unit); other sound-ROM versions untested",
   "sha256": "73701000e990ae797ea154afa0d79ee0fad67404aa842d30cb219d7e07fef3f6"
  }
 }

@@ -127,7 +127,7 @@ run end to end against the Demo unit (plan, install, restore, power-cycle, the n
 Drum Set in user memory). On a real dump the page's builder gives the CLI's files byte for byte. The pages, the RAM
 staging bench and V8-V11 are still to come.
 
-The stock check is built (23 Dec 2026): before step 2 offers stock 1.02, the unit hashes its 252 sound-ROM sectors and the page compares them with the embedded SOUNDROM V1.04 hashes (U11; one unit's set, other versions untested), with the four outcomes (match, edits, unknown sound ROM, silent) tried against the Demo unit; V13 is still to be run on a unit.
+The stock check is built (23 Dec 2026): before step 2 offers stock 1.02, the unit hashes its 252 sound-ROM sectors and the page compares them with the embedded SOUNDROM V1.06d hashes (U11; one unit's set, other versions untested), with the four outcomes (match, edits, unknown sound ROM, silent) tried against the Demo unit; V13 is still to be run on a unit.
 
 M3 is built (22 Dec 2026): step 2 (V2.07 from the user's stock file, Download Ready, the paced stream, the 60 s ping,
 and back to stock) and Recovery (one sector from the backup in the browser), both tried against the Demo unit, whose
@@ -145,7 +145,7 @@ from a real dump were checked byte for byte against the CLI's, off line. V6 and 
 | U7 | Split `build_v207` into `apply_edits` plus the SHA checks, so it can be tested without Alesis bytes | `sr18_firmware.py:69` |
 | U8 | Add the merged Python simulator and `gen_vectors.py` | `tests/` |
 | U9 | Correct the docstrings: the sector is 128 KB, not "64 KB" | `sr18_soundrom.py` |
-| U11 | **Back to stock 1.02 only over a factory sound ROM** (Jonno, 23 Dec 2026). Stock 1.02 has no monitor, so the sound ROM can't be put back after the revert. `check_factory`: each sound-ROM sector hashed on the unit (the sweep `factory_rom` uses) against embedded factory hashes, no dump needed; most sectors differing means an unknown sound ROM, not edits. The embedded set is **one unit's SOUNDROM V1.04**; other versions untested. CLI `sr18 check-factory`, and `firmware-send` of stock refuses unless it passes (`--rom-not-factory-ok`) | `sr18_factory`, `sr18_writer.check_factory`, `sr18_cli` |
+| U11 | **Back to stock 1.02 only over a factory sound ROM** (Jonno, 23 Dec 2026). Stock 1.02 has no monitor, so the sound ROM can't be put back after the revert. `check_factory`: each sound-ROM sector hashed on the unit (the sweep `factory_rom` uses) against embedded factory hashes, no dump needed; most sectors differing means an unknown sound ROM, not edits. The embedded set is **one unit's SOUNDROM V1.06d**; other versions untested. CLI `sr18 check-factory`, and `firmware-send` of stock refuses unless it passes (`--rom-not-factory-ok`) | `sr18_factory`, `sr18_writer.check_factory`, `sr18_cli` |
 | U10 | A `bank` builder: user WAVs → slots → re-pointed host sounds (keymaps) → one user Drum Set (24 pads) → `restore.syx` | a slim, numpy-free version of `songkit/build.py`'s kit path |
 
 Every fix follows jtx-remote's own rules (tests; public commits as "Jonno <jonnosan@gmail.com>").
@@ -194,7 +194,7 @@ Each milestone ends with something to try on a unit.
   - stereo samples, or rates other than 22050 Hz;
   - Firefox and Android;
   - whether the SEND OUT MIDI `.syx` restores cleanly through the monitor path.
-  - the stock check's embedded factory set: one unit's SOUNDROM V1.04; other sound-ROM versions are untested.
+  - the stock check's embedded factory set: one unit's SOUNDROM V1.06d; other sound-ROM versions are untested.
 - **Refused:** writing to an XR20.
 - **Alesis content, your own use only:** the dump and the stock file.
 
@@ -214,7 +214,7 @@ Each milestone ends with something to try on a unit.
 | V10 | A browser-written slot plays after a power-cycle | M4 |
 | V11 | A SEND OUT MIDI `.syx` restores through `restore` | M4 |
 | V12 | A full `factoryRom` from the page | M5 |
-| V13 | The stock check on a unit: 252 on-unit hashes match the embedded SOUNDROM V1.04 set (our unit), and how long it takes | M5 |
+| V13 | The stock check on a unit: 252 on-unit hashes match the embedded SOUNDROM V1.06d set (our unit), and how long it takes | M5 |
 
 Each on-unit check is run with a restore image in hand: firmware and ROM writes are never tried without one.
 

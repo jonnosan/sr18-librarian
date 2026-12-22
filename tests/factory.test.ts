@@ -2,12 +2,12 @@
  * vectors/factory.json: jtx-remote's check_factory against its simulator (the bank builder's ROM as the unit's):
  * a factory unit (both stubs), one sector edited (both stubs), a note moving the v1 latch mid-sweep (with and
  * without an edit: the differing sector is hashed again), two (not unknown), three of four (unknown), another
- * sound ROM's set (unknown), and the embedded SOUNDROM V1.04 set on a 4-sector sweep (refused). Same frames, logs,
+ * sound ROM's set (unknown), and the embedded SOUNDROM V1.06d set on a 4-sector sweep (refused). Same frames, logs,
  * progress, report and errors. Also the page's copy of the embedded set, hash for hash.
  */
 import { describe, expect, it } from "vitest";
 import { fromHex } from "../src/core/wire";
-import { SOUNDROM_V104, hashesOf, tableFromImage, type FactorySet } from "../src/rom/factory";
+import { SOUNDROM_V106D, hashesOf, tableFromImage, type FactorySet } from "../src/rom/factory";
 import { checkFactory, factoryRom, type FactoryReport } from "../src/write/install";
 import { V1, WriteError } from "../src/write/stub";
 import { pattern, vector } from "./helpers";
@@ -19,13 +19,13 @@ describe("checkFactory matches jtx-remote (vectors/factory.json)", () => {
   const img = bankRom();
   it("the unit's ROM is the vectors' synthetic ROM", () => expect(sha(img)).toBe(v.dump_sha256));
 
-  it("the embedded set is jtx-remote's SOUNDROM V1.04, hash for hash", () => {
-    expect(SOUNDROM_V104.name).toBe("SOUNDROM V1.04");
-    expect(SOUNDROM_V104.provenance).toBe(v.v104.provenance);
-    expect(SOUNDROM_V104.provenance).toContain("one unit's dump");
-    expect(SOUNDROM_V104.sha256).toBe(v.v104.sha256);
-    expect([...SOUNDROM_V104.hashes]).toEqual(v.v104.hashes);
-    expect(SOUNDROM_V104.hashes.length).toBe(252);
+  it("the embedded set is jtx-remote's SOUNDROM V1.06d, hash for hash", () => {
+    expect(SOUNDROM_V106D.name).toBe("SOUNDROM V1.06d");
+    expect(SOUNDROM_V106D.provenance).toBe(v.v106d.provenance);
+    expect(SOUNDROM_V106D.provenance).toContain("one unit's dump");
+    expect(SOUNDROM_V106D.sha256).toBe(v.v106d.sha256);
+    expect([...SOUNDROM_V106D.hashes]).toEqual(v.v106d.hashes);
+    expect(SOUNDROM_V106D.hashes.length).toBe(252);
   });
 
   it("tableFromImage and hashesOf give the Python's sets", async () => {
@@ -37,7 +37,7 @@ describe("checkFactory matches jtx-remote (vectors/factory.json)", () => {
   const tables: Record<string, FactorySet> = {
     sim: { name: v.tables.sim.name, provenance: "", sha256: "", hashes: v.tables.sim.hashes },
     other: { name: v.tables.other.name, provenance: "", sha256: "", hashes: v.tables.other.hashes },
-    v104: SOUNDROM_V104,
+    v106d: SOUNDROM_V106D,
   };
 
   for (const c of v.cases) {

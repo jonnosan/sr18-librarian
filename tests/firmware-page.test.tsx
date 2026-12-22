@@ -269,7 +269,7 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     await until(() => root.textContent!.includes("Your stock update file"));
     button("Demo: use the Demo unit's made-up stock file").click();
     await until(() => root.textContent!.includes("Check the sound ROM is factory"));
-    expect(root.textContent).toContain("SOUNDROM V1.04, from one unit's dump. Other sound-ROM versions are untested");
+    expect(root.textContent).toContain("SOUNDROM V1.06d, from one unit's dump. Other sound-ROM versions are untested");
     expect(button("Send stock 1.02", main()).disabled).toBe(true);
     return demoConnection(unitId).sim!;
   }
@@ -319,10 +319,10 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
 
   it("an unknown sound ROM with no backup: sent only after STOCK is typed", async () => {
     await stockStep();
-    (main().querySelector("label.check input") as HTMLInputElement).click(); // Demo: compare with SOUNDROM V1.04
+    (main().querySelector("label.check input") as HTMLInputElement).click(); // Demo: compare with SOUNDROM V1.06d
     await settle();
     button("Check the sound ROM").click();
-    await until(() => root.textContent!.includes("isn't the SOUNDROM V1.04 set this page knows"));
+    await until(() => root.textContent!.includes("isn't the SOUNDROM V1.06d set this page knows"));
     expect(root.textContent).toContain("they stay in the sound ROM after going back to stock 1.02");
     expect(button("Send stock 1.02", main()).disabled).toBe(true);
     const typed = main().querySelector("input[aria-label='Type STOCK']") as HTMLInputElement;

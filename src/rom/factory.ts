@@ -5,14 +5,14 @@
  * Why: stock 1.02 has no monitor, so after going back to it the sound ROM can no longer be checked or rewritten over
  * MIDI. The page checks it is factory before it offers the stock send.
  *
- * The one set known is SOUNDROM V1.04, from one unit's dump. Other sound-ROM versions are untested, and banks can
+ * The one set known is SOUNDROM V1.06d, from one unit's dump. Other sound-ROM versions are untested, and banks can
  * differ between units: another version shows up as "unknown" (most sectors differ). Then the unit's own complete
  * backup, if this browser has one, is the set to compare with (`tableFromDump`).
  */
 import { hash16 } from "../write/hash";
 import { NOR_END, SECTOR, SOUNDROM_LO } from "../write/stub";
 import type { Reader } from "./soundrom";
-import { V104_HASHES, V104_NAME, V104_PROVENANCE, V104_SHA256 } from "./factory-v104";
+import { V106D_HASHES, V106D_NAME, V106D_PROVENANCE, V106D_SHA256 } from "./factory-v106d";
 
 export interface FactorySet {
   name: string;
@@ -23,7 +23,7 @@ export interface FactorySet {
   hashes: readonly number[];
 }
 
-export const SOUNDROM_V104: FactorySet = { name: V104_NAME, provenance: V104_PROVENANCE, sha256: V104_SHA256, hashes: V104_HASHES };
+export const SOUNDROM_V106D: FactorySet = { name: V106D_NAME, provenance: V106D_PROVENANCE, sha256: V106D_SHA256, hashes: V106D_HASHES };
 
 /** hash16 of each sound-ROM sector from SOUNDROM_LO up to `end`, through `read`. */
 export async function hashesOf(read: Reader, end = NOR_END): Promise<number[]> {

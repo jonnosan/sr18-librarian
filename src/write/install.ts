@@ -328,7 +328,7 @@ export interface CheckFactoryOptions {
 
 /**
  * Is the unit's sound ROM factory? Each sound-ROM sector hashed on the unit (as `factoryRom` does) against a known
- * factory set's hashes (`table`: SOUNDROM_V104 for a real unit, or the unit's own backup), so no backup is needed.
+ * factory set's hashes (`table`: SOUNDROM_V106D for a real unit, or the unit's own backup), so no backup is needed.
  * Read only. The check before going back to stock 1.02, which has no monitor: after it the sound ROM can no longer be
  * put back. `unknown`: most sectors differ, so this is another sound ROM (another version, or another unit's banks),
  * not edits to this one. jtx-remote `check_factory`.

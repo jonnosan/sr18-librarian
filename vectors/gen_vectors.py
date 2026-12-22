@@ -1719,21 +1719,21 @@ FACTORY_CASES = [
     {"name": "note_and_edit_v1", "stub": "v1", "table": "sim", "note_before_ops": [[5, 1]], "note_bank": 7,
      "poke_nor": [[0xC0010, "00"]]},
     {"name": "another_sound_rom", "stub": "v1", "table": "other"},
-    {"name": "the_embedded_set_on_a_small_rom", "stub": "v1", "table": "v104"},
+    {"name": "the_embedded_set_on_a_small_rom", "stub": "v1", "table": "v106d"},
 ]
 
 
 def factory() -> dict:
     """jtx-remote `check_factory` against the simulator: the bank builder's ROM as the unit's, checked against a
     set made from that ROM ("sim"), from another image ("other": pattern(0x100000, 7, 3)) and the embedded SOUNDROM
-    V1.04 set (refused: 252 hashes for a 4-sector sweep). Also the embedded set itself (hashes only, no ROM bytes),
+    V1.06d set (refused: 252 hashes for a 4-sector sweep). Also the embedded set itself (hashes only, no ROM bytes),
     for the page's copy of it."""
     from jtxremote.devices import sr18_factory as FT
     img = build_rom(BANK_ROM)
     with _Patched(M.SimClock(), BANK_NOR_END):
         tables = {"sim": FT.table_from_image(img, "sim"),
                   "other": FT.table_from_image(pattern(BANK_NOR_END, 7, 3), "other"),
-                  "v104": FT.SOUNDROM_V104}
+                  "v106d": FT.SOUNDROM_V106D}
     out = []
     for c in FACTORY_CASES:
         sim = WriteSim(nor=img, record=True, note_before_ops=c.get("note_before_ops", ()),
@@ -1751,10 +1751,10 @@ def factory() -> dict:
         res.update(_tr(sim, 0), logs=logs, progress=seen, bank=sim.bank, nor_sha256=sim.nor_sha256(),
                    violations=len(sim.violations))
         out.append({**c, **res})
-    v = FT.SOUNDROM_V104
+    v = FT.SOUNDROM_V106D
     return {"nor_end": BANK_NOR_END, "dump_sha256": sha(img),
-            "tables": {k: {"name": t.name, "hashes": list(t.hashes)} for k, t in tables.items() if k != "v104"},
-            "v104": {"name": v.name, "provenance": v.provenance, "sha256": v.sha256, "hashes": list(v.hashes)},
+            "tables": {k: {"name": t.name, "hashes": list(t.hashes)} for k, t in tables.items() if k != "v106d"},
+            "v106d": {"name": v.name, "provenance": v.provenance, "sha256": v.sha256, "hashes": list(v.hashes)},
             "cases": out}
 
 

@@ -2,14 +2,14 @@
  * The known factory sound ROM, as hashes only: hash16 of each 128 KB sound-ROM sector, 0x80000 up to 32 MB
  * (252 sectors), and the SHA-256 of the whole dump they came from. No ROM bytes.
  *
- * Copied from jtx-remote `jtxremote/devices/sr18_factory_v104.py` (made there by
+ * Copied from jtx-remote `jtxremote/devices/sr18_factory_v106d.py` (made there by
  * `python -m jtxremote.devices.sr18_factory DUMP_DIR`); tests/factory.test.ts checks it against vectors/factory.json.
- * SOUNDROM V1.04, one unit's dump (sr18 dump-rom, each sector checked on the unit); other sound-ROM versions untested.
+ * SOUNDROM V1.06d, one unit's dump (sr18 dump-rom, each sector checked on the unit); other sound-ROM versions untested.
  */
-export const V104_NAME = "SOUNDROM V1.04";
-export const V104_PROVENANCE = "SOUNDROM V1.04, one unit's dump (sr18 dump-rom, each sector checked on the unit); other sound-ROM versions untested";
-export const V104_SHA256 = "73701000e990ae797ea154afa0d79ee0fad67404aa842d30cb219d7e07fef3f6";
-export const V104_HASHES: readonly number[] = [
+export const V106D_NAME = "SOUNDROM V1.06d";
+export const V106D_PROVENANCE = "SOUNDROM V1.06d, one unit's dump (sr18 dump-rom, each sector checked on the unit); other sound-ROM versions untested";
+export const V106D_SHA256 = "73701000e990ae797ea154afa0d79ee0fad67404aa842d30cb219d7e07fef3f6";
+export const V106D_HASHES: readonly number[] = [
   0x33f959ce, 0x39ea946e, 0xf7a41f67, 0x87384236, 0xfbda3708, 0x2d94980e,
   0xc6bf4c99, 0x35142d2f, 0xbc66cc37, 0x9746fc50, 0xf3c497cb, 0xfc42428e,
   0xd55d4a63, 0xe421a9f8, 0xea6be42c, 0xb1317eb6, 0x4f12272f, 0x0db50cad,
