@@ -14,6 +14,43 @@ export async function withUnitLock<T>(fn: () => Promise<T>): Promise<T | "busy">
   return locks.request(UNIT_LOCK, { ifAvailable: true }, async (lock) => (lock ? fn() : "busy")) as Promise<T | "busy">;
 }
 
+/**
+ * The unit's Web Lock held across user steps (Download Ready, the stream, the power cycle, the check): `take()`
+ * resolves true once held (or where the browser has no Web Locks), false when another tab holds it; `release()`
+ * lets it go. A view releases it when its flow ends or the view goes away.
+ */
+export class UnitLock {
+  private free: (() => void) | null = null;
+
+  get held(): boolean {
+    return this.free !== null;
+  }
+
+  async take(): Promise<boolean> {
+    if (this.free) return true;
+    const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+    if (!locks?.request) {
+      this.free = () => undefined;
+      return true;
+    }
+    return new Promise<boolean>((resolve) => {
+      void locks.request(UNIT_LOCK, { ifAvailable: true }, async (lock) => {
+        if (!lock) return resolve(false);
+        await new Promise<void>((release) => {
+          this.free = release;
+          resolve(true);
+        });
+      });
+    });
+  }
+
+  release(): void {
+    const f = this.free;
+    this.free = null;
+    f?.();
+  }
+}
+
 export class KeepAwake {
   private sentinel: WakeLockSentinel | null = null;
   private active = false;

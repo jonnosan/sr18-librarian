@@ -69,9 +69,12 @@
  },
  "files": {
   "codec.json": "c56e8c0cd726e115b26f8ef8982521e304bc158cdcd9a737b136e6f1f5bdc670",
+  "download.json": "171e5b66016d2007a9f025f2b1b88569bdd311a9fe13d220ff15b6a5d688d9f6",
   "dump.json": "df6c5865acd2c9da2905a225f6dfe66f17ac3c351e14c53c7774cfc95ad7c2b4",
-  "dumpstore.json": "913d290797886220ec39abcebd176001d8725b2455a973dfbb33f2b7cafd4da9",
+  "dumpstore.json": "45f8701f80da72e3de83bbf7cf378908de1ec48a2cda465a4472d60a1fcc6099",
+  "firmware.json": "1f173483703721864f13390edb7a363c115d0c3441e1f23ccc80ee488f52219a",
   "hash16.json": "2e5e657cbda7ed674ba785999d940dd9f4ecfa40de095ed3a4f80cf4627c6c2a",
+  "loader_sim.json": "208dbaf5af3dfb9cd0403c33dfb2db3810dc0fe896fa00fae1a75c601610642b",
   "monitor.json": "c3faf176cb6145e048b123d0f639a2a704b1c02c0c347a36b911a424e53a4b00",
   "sim_raw.json": "f84d46bc646e579ee16bea44befe4725c141e3f3dfbe813d03c58c8fae8b8326",
   "soundrom.json": "f12ac9ef8a2445b0a3437262d012ce7b1c213071d5349643bd6740918f7fbadc",
@@ -79,9 +82,9 @@
   "stub.json": "0fdc6ae17d4d467bc98207af6af5e73cd65671bb4bfe5a987285acfce1f9c6ff",
   "wav.json": "6debecbb7313157567ed631a130344f7a0800e39a3e423695105164430ae800a"
  },
- "generator": 2,
+ "generator": 3,
  "jtx_remote": {
-  "commit": "6d7e92454046b7ac9ffe2b225013e4a58714369d",
+  "commit": "0ece8c00cbe4346136ff39c32d5348119c366bf9",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }

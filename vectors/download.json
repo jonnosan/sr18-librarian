@@ -1,0 +1,275 @@
+{
+ "builds": [
+  {
+   "base": 4718593,
+   "error": "sector_base 0x480001 is not 0x20000-aligned"
+  },
+  {
+   "base": 393216,
+   "error": "sector 0x60000 is below the sound ROM (0x80000): the boot loader and the app live there; the app is put back with a firmware update, never a recovery"
+  },
+  {
+   "base": 0,
+   "error": "sector 0x0 is below the sound ROM (0x80000): the boot loader and the app live there; the app is put back with a firmware update, never a recovery"
+  },
+  {
+   "base": 524287,
+   "error": "sector_base 0x7ffff is not 0x20000-aligned"
+  },
+  {
+   "base": 524288,
+   "error": "reader returned 131071 bytes for sector 0x80000, need 131072",
+   "short_reader": true
+  }
+ ],
+ "checks": [
+  {
+   "base": 4718592,
+   "name": "ok",
+   "sha256": "7e7a7201407063521727e0f21f36d525ab3cbb874caa1d0b4d286fdac6037459"
+  },
+  {
+   "error": "the blocks do not cover the whole sector",
+   "name": "tail_missing",
+   "syx": null
+  },
+  {
+   "error": "the first block is at 0x4800c0, not the base of a sound-ROM sector",
+   "name": "no_first_block",
+   "syx": null
+  },
+  {
+   "error": "message 682 at 0x4a0000 is outside sector 0x480000",
+   "name": "next_sector",
+   "syx": null
+  },
+  {
+   "error": "message 5: bad trailer or checksum",
+   "name": "bad_checksum",
+   "syx": null
+  },
+  {
+   "error": "the first block is at 0x60000, not the base of a sound-ROM sector",
+   "name": "app_sector",
+   "syx": null
+  },
+  {
+   "error": "the first block is at 0x20000, not the base of a sound-ROM sector",
+   "name": "firmware_file",
+   "sha256": "c4ecc98482cf4f69cb3e0b272c75b8e45733ca3edcdc03e65a4601e50a49e9ed"
+  },
+  {
+   "error": "the blocks do not cover the whole sector",
+   "name": "empty",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "error": "message 3 is not a standard 192-byte download block",
+   "name": "bad_header",
+   "syx": null
+  },
+  {
+   "error": "message 2: bad trailer or checksum",
+   "name": "bad_trailer",
+   "syx": null
+  },
+  {
+   "base": 4718592,
+   "name": "duplicated",
+   "syx": null
+  },
+  {
+   "base": 4718592,
+   "name": "reordered",
+   "syx": null
+  }
+ ],
+ "constants": {
+  "BLOCK": 192,
+  "ERASE_WAIT": 4.0,
+  "LINE_MARGIN": 1.3,
+  "MSG_GAP": 0.015,
+  "SECTOR": 131072,
+  "SOUND_ROM_AT": 524288,
+  "TRAILER": 11
+ },
+ "gaps": {
+  "erase_none_first": [
+   0.11442400000000001,
+   0.11442400000000001
+  ],
+  "recovery": {
+   "runs": [
+    [
+     4.0,
+     1
+    ],
+    [
+     0.11442400000000001,
+     682
+    ]
+   ],
+   "total": 82.03716799999975
+  },
+  "update": {
+   "lengths": [
+    [
+     239,
+     1706
+    ],
+    [
+     111,
+     1
+    ]
+   ],
+   "runs": [
+    [
+     0.11442400000000001,
+     1706
+    ],
+    [
+     0.06117600000000001,
+     1
+    ]
+   ],
+   "total": 195.26852000000773
+  }
+ },
+ "message_gap": [
+  {
+   "len": 239,
+   "out": 0.11442400000000001
+  },
+  {
+   "len": 111,
+   "out": 0.06117600000000001
+  },
+  {
+   "len": 0,
+   "out": 0.015
+  },
+  {
+   "len": 1,
+   "out": 0.015416
+  },
+  {
+   "len": 10,
+   "out": 0.01916
+  },
+  {
+   "len": 1000,
+   "out": 0.43100000000000005
+  }
+ ],
+ "recovery": {
+  "base": 4718592,
+  "last_sector": {
+   "base": 33423360,
+   "sha256": "ce79d232353b70478254524a7ea8a3490b77ec31724233623ca5f0fb1ec9945c"
+  },
+  "len": 163237,
+  "messages": 683,
+  "picks": [
+   {
+    "decoded": [
+     4718592,
+     "80878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9"
+    ],
+    "k": 0,
+    "msg": "f000000e2d03402171692c72472a586e177c3637295b713a3e0f3f780a0c09464412413c6c3d22126a254b014e6e3a5f10385446311f532b364b5e0b13506b775c5e674f740104036261691056321c50087472553863351c2f077c1a1b144d68551b055e7d4566347b2e0f235f767e41013110644027170d27441a2922582f594d57236e05094825736a2d32673a6072197d3677496b793e200038382a1c114a4613417d0c4d2a166c264b416e7e426312395506512f5b2f384c5e4b3360737b5e5f600c14110c0764626950764224540a75731558733d2031087c5a3b24556c5710000110000000000000000a0df7"
+   },
+   {
+    "decoded": [
+     4718784,
+     "c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f9"
+    ],
+    "k": 1,
+    "msg": "f000000e2d036031796d2e73476a787e1f703034281b110a260339790a4c29564c16433d6c7d422272294d024f2e5a6f183c5647315f733b3e4f580812100b474452614c744124136a656b1156723c60107874563923552c370b7e1b1b546d785d1f075f7c050604632209205e361e51093512654067371d2f481c2a23184f69555b256f054968357b6e2f33677a004201713074482b190e28043a392a5c315a4e17437e0d0d4a26742a4d426f3e62731a3d5707516f7b3f204058483220134b4653620d14512c176c666b51770244641279751659335d30390c7e5b3b64757c5f1c000110000000000000000a4df7"
+   },
+   {
+    "decoded": [
+     4849344,
+     "dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a1118"
+    ],
+    "k": 681,
+    "msg": "f000000e2d036f795d5f276c0409080563622930663a205209753275486b391e30083c3a2b1c516a561b457f0d4d6a367c2e4f436f7e024302315104502f1b0f28445a493260335b4e57640e15114c27746a6d52774264741a7d771759737d00210078583a24154c4714021d1c552e186d270b617f064665133a152661375f31394d1e6b4368777d5f50202c2419100965632971064a28560b763335687b412232093c7a4b2c596e581c463f2d5d723a7e2f48000e0e0a4704325144703f23132a455b0952703b5f5058644e3521542b766b6e1317526c781c7e775778030504230c077912000000000000000a72f7"
+   },
+   {
+    "decoded": [
+     4849472,
+     "5f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c838a9198"
+    ],
+    "k": 682,
+    "msg": "f000000e2d032f594d57236e05094825736a2d32673a6072197d3677496b793e200038382a1c114a4613417d0c4d2a166c264b416e7e426312395506512f5b2f384c5e4b3360737b5e5f600c14110c0764626950764224540a75731558733d2031087c5a3b24556c571c061f1d556e387d2f0f637e0606450332112460371f1129451a694268375d4f58242e25195029756b2d73074a68761b7e3737697b0102220138784a2c194e4814423d2c5d321a6e274c020f0e4a67143a5546713f63333a4d5f0b53707b7f4050604c3421140b66636a1116522c580c767355790345243304077d12000000000000000b73f7"
+   }
+  ],
+  "sector_sha256": "2f144dbf1a2930acddb13c808a2137d5b8d728e820dfc90c204f1316b157cb8a",
+  "sha256": "7e7a7201407063521727e0f21f36d525ab3cbb874caa1d0b4d286fdac6037459",
+  "tiles": {
+   "count": 683,
+   "first": [
+    0,
+    192,
+    384
+   ],
+   "last": [
+    130560,
+    130752,
+    130880
+   ]
+  }
+ },
+ "sector_base_of": [
+  {
+   "in": 0,
+   "out": 0
+  },
+  {
+   "in": 131071,
+   "out": 0
+  },
+  {
+   "in": 131072,
+   "out": 131072
+  },
+  {
+   "in": 4762573,
+   "out": 4718592
+  },
+  {
+   "in": 33554431,
+   "out": 33423360
+  }
+ ],
+ "split": [
+  {
+   "in": "f001f7f0f7f00203f7",
+   "name": "three",
+   "out": [
+    "f001f7",
+    "f0f7",
+    "f00203f7"
+   ]
+  },
+  {
+   "in": "",
+   "name": "empty",
+   "out": []
+  },
+  {
+   "error": "expected F0 at 0",
+   "in": "00f001f7",
+   "name": "junk_first"
+  },
+  {
+   "error": "expected F0 at 3",
+   "in": "f001f705f0f7",
+   "name": "junk_between"
+  },
+  {
+   "error": "ValueError",
+   "in": "f00102",
+   "name": "no_end"
+  }
+ ]
+}

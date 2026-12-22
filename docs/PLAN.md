@@ -40,7 +40,8 @@ jtx-remote's charter ("not a librarian GUI") stays as it is; the new repo credit
 ## What gets ported
 
 The Python reference was jtx-remote `d52a635` when this was planned; parity is enforced against the commit pinned
-in `vectors/manifest.json` (M1: `e07d0e9`, which has U1, U3, U7, U8 and U9; M2: `6d7e924`, which adds U4).
+in `vectors/manifest.json` (M1: `e07d0e9`, which has U1, U3, U7, U8 and U9; M2: `6d7e924`, which adds U4; M3: `0ece8c0`,
+which adds U2).
 
 | ID | TS module | Python source |
 |---|---|---|
@@ -109,10 +110,15 @@ The estimate is about 2,500 lines of TypeScript plus about 500 for the simulator
 These were found in the design review; each was checked in the code.
 
 Done for M1 (in jtx-remote `438f3e3`, pinned at `e07d0e9`): U1, U3, U7, U8 (the simulator; the vector script lives here, in
-`vectors/gen_vectors.py`), U9. Done for M2 (jtx-remote `6d7e924`): U4. Open: U2, U5, U6, U10.
+`vectors/gen_vectors.py`), U9. Done for M2 (jtx-remote `6d7e924`): U4. Done for M3 (jtx-remote `0ece8c0`): U2. Open: U5, U6, U10.
 
 M2 is built (22 Dec 2026): `dumpRom` with the on-unit check per sector, the OPFS store, import, export and the
 Library, all tried against the Demo unit; V4 and V5 are still to be run on a unit.
+
+M3 is built (22 Dec 2026): step 2 (V2.07 from the user's stock file, Download Ready, the paced stream, the 60 s ping,
+and back to stock) and Recovery (one sector from the backup in the browser), both tried against the Demo unit, whose
+boot loader is ported from jtx-remote's simulator. The V2.07 built from a real stock file and a recovery `.syx` built
+from a real dump were checked byte for byte against the CLI's, off line. V6 and V7 are still to be run on a unit.
 
 | ID | Fix | Where |
 |---|---|---|

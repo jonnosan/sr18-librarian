@@ -67,6 +67,8 @@ describe("verify_sha256sums and the safety copy match jtx-remote", () => {
       if (c.verify) expect(await verifySha256Sums(store as MemoryStore)).toEqual(c.verify);
       const got: any = await safetyCopy(store);
       const want: any = pythonSays(c.safety);
+      // U2: build-recovery takes the same gate as install (the page's recovery uses safetyCopy too)
+      expect(pythonSays(c.safety_recovery)).toEqual(want);
       if (got.reason === "uncovered") {
         expect({ ok: false, reason: "uncovered", count: got.missing.length, first: got.missing[0] }).toEqual(want);
       } else expect(got).toEqual(want);

@@ -4,7 +4,8 @@
  */
 import { SR18 } from "../core/monitor";
 import type { Port } from "../core/port";
-import { WebMidiPort } from "../core/port";
+import { WebMidiPort, type TimedOutput } from "../core/port";
+import { APP_AT, demoStockImage, demoV207Image } from "../loader/firmware";
 import { restoreMessages } from "../formats/sr18file";
 import { buildRom, demoRomSpec } from "../rom/buildrom";
 import { SimSR18, type SimOptions } from "../sim/sim";
@@ -13,12 +14,19 @@ export interface DemoKind {
   id: string;
   name: string;
   opts: SimOptions;
+  /** Starts on the made-up stock 1.02 app. */
+  stock?: boolean;
 }
 
+/**
+ * The Demo units. All but the error one run whatever app their NOR holds (`os: "auto"`), so flashing one in step 2
+ * changes how it answers after a power cycle: the stock ones start on the made-up stock 1.02 app, the V2.07 one
+ * on the made-up V2.07.
+ */
 export const DEMOS: DemoKind[] = [
-  { id: "demo-v207", name: "Demo unit: V2.07", opts: { os: "V2.07" } },
-  { id: "demo-stock-thru", name: "Demo unit: stock 1.02, MIDI THRU on", opts: { os: "1.02", thru: true } },
-  { id: "demo-stock", name: "Demo unit: stock 1.02, THRU off", opts: { os: "1.02" } },
+  { id: "demo-v207", name: "Demo unit: V2.07", opts: { os: "auto" } },
+  { id: "demo-stock-thru", name: "Demo unit: stock 1.02, MIDI THRU on", opts: { os: "auto", thru: true }, stock: true },
+  { id: "demo-stock", name: "Demo unit: stock 1.02, THRU off", opts: { os: "auto" }, stock: true },
   { id: "demo-error", name: "Demo unit: refuses ping (error reply)", opts: { os: "V2.07", refuse: { 0: [0] } } },
 ];
 
@@ -39,6 +47,8 @@ export function demoConnection(id: string): Connection {
   if (!sim) {
     sim = new SimSR18({ ...kind.opts, strict: false, realtime: true, label: kind.name });
     sim.writeNor(0, demoRom());
+    if (kind.stock) sim.writeNor(APP_AT, demoStockImage());
+    sim.powerCycle(); // "auto": the app in the NOR decides whether the monitor answers
     sim.garble(DEMO_GARBLE); // one byte garbled on the way, once: the backup reads that sector again
     sims.set(kind.id, sim);
   }
@@ -57,9 +67,34 @@ export const DEMO_GARBLE = 0x40000 + 0x1234;
 
 let rom: Uint8Array | null = null;
 
-/** The Demo unit's sound ROM: synthesised in code (src/rom/buildrom.ts), no Alesis bytes. */
+/**
+ * The Demo unit's NOR from 0: a made-up V2.07 app at 0x20000 (src/loader/firmware.ts) and a sound ROM synthesised
+ * in code (src/rom/buildrom.ts). No Alesis bytes.
+ */
 export function demoRom(): Uint8Array {
-  return (rom ??= buildRom(demoRomSpec()));
+  if (!rom) {
+    rom = buildRom(demoRomSpec());
+    rom.set(demoV207Image(), APP_AT);
+  }
+  return rom;
+}
+
+/**
+ * Where a stream to the unit goes: the real port's MIDIOutput (timestamped sends), or the Demo unit, which takes
+ * each message at its timestamp. Like Chrome's MIDIOutput, it has no clear(): what is scheduled still arrives.
+ */
+export function timedOutput(conn: Connection): TimedOutput {
+  if (conn.sim) {
+    const sim = conn.sim;
+    return {
+      send(data, ts) {
+        const due = ts === undefined ? 0 : ts - performance.now();
+        if (due <= 0) sim.send(data);
+        else setTimeout(() => sim.send(data), due);
+      },
+    };
+  }
+  return (conn.port as WebMidiPort).output;
 }
 
 /** A small user-memory dump for the Demo unit's SEND OUT MIDI: three made-up blocks, no real patterns. */

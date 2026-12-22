@@ -300,6 +300,8 @@ export interface PaceOptions {
   gapMs?: number;
   /** Never schedule more than this far ahead, so a cancel takes effect within it. */
   aheadMs?: number;
+  /** The wait after each message (ms), in place of its line time plus `gapMs` (the boot loader's pacing). */
+  delaysMs?: number[];
   signal?: AbortSignal;
   onProgress?: (sent: number, total: number) => void;
   now?: () => number;
@@ -307,9 +309,10 @@ export interface PaceOptions {
 }
 
 /**
- * Send `msgs` with timestamps (`output.send(msg, ts)`), each at line rate after the one before, scheduling at most
- * `aheadMs` into the future. On abort it stops scheduling, calls `output.clear()` (drops what is queued in the
- * browser, where supported) and rejects. Resolves when the last message's time has passed.
+ * Send `msgs` with timestamps (`output.send(msg, ts)`), each at line rate after the one before (or `delaysMs[i]`
+ * after it), scheduling at most `aheadMs` into the future. On abort it stops scheduling, calls `output.clear()`
+ * (drops what is queued in the browser where there is one: Chrome has none, so up to `aheadMs` of messages still
+ * go out) and rejects. Resolves when the last message's time and its wait have passed.
  */
 export async function pacedSend(output: TimedOutput, msgs: ArrayLike<number>[], opts: PaceOptions = {}): Promise<void> {
   const bps = opts.bytesPerSecond ?? 3125;
@@ -330,7 +333,7 @@ export async function pacedSend(output: TimedOutput, msgs: ArrayLike<number>[], 
       }
       const ts = Math.max(t, now());
       output.send(Array.from(m), ts);
-      t = ts + (m.length * 1000) / bps + gap;
+      t = ts + (opts.delaysMs ? (opts.delaysMs[i] ?? 0) : (m.length * 1000) / bps + gap);
       opts.onProgress?.(i + 1, msgs.length);
     }
     const left = t - now();

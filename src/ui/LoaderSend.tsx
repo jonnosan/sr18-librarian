@@ -1,0 +1,164 @@
+/**
+ * The part steps 2 and Recovery share: put the unit in Download Ready, then stream a file to the boot loader,
+ * paced to the MIDI line, with progress, time left and cancel. The view's UnitLock is taken before the first
+ * message and left held (the view releases it when its flow ends); the screen is kept awake and closing the tab
+ * asks first while the stream runs.
+ */
+import { useEffect, useRef, useState } from "preact/hooks";
+import { streamDownload, streamUpdate } from "../loader/download";
+import type { Connection } from "./connection";
+import { timedOutput } from "./connection";
+import { KeepAwake, UnitLock, warnOnLeave } from "./guards";
+import { duration } from "./BackupView";
+
+export type SendOutcome = { ok: true } | { ok: false; sent: number; total: number; message: string };
+
+function Untested() {
+  return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
+}
+
+/** The unit's screen, for a Demo unit: what the real one would show. */
+export function DemoScreen({ conn }: { conn: Connection }) {
+  const [, setN] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setN((n) => n + 1), 250);
+    return () => clearInterval(t);
+  }, []);
+  if (!conn.sim) return null;
+  return (
+    <p class="demo-screen">
+      Demo unit's screen: <span class="mono">{conn.sim.screen()}</span>
+    </p>
+  );
+}
+
+export function LoaderSend(props: {
+  conn: Connection;
+  syx: Uint8Array;
+  /** "update": a firmware update; "recovery": a sector (4 s wait after the first block, which erases it). */
+  kind: "update" | "recovery";
+  /** What is sent, for the button and messages ("V2.07", "stock 1.02", "sector 0x480000"). */
+  what: string;
+  /** The wait after each message, seconds (for the time left). */
+  waits: number[];
+  lock: UnitLock;
+  /** The Demo unit runs this many times faster than the line. */
+  demoSpeed: number;
+  onRunning?: (on: boolean) => void;
+  onDone: (o: SendOutcome) => void;
+}) {
+  const { conn, syx, waits } = props;
+  const demo = conn.kind === "demo";
+  const speed = demo ? props.demoSpeed : 1;
+  const [phase, setPhase] = useState<"ready" | "sending">("ready");
+  const [sent, setSent] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const total = waits.length;
+  const totalS = waits.reduce((a, b) => a + b, 0) / speed;
+
+  useEffect(() => () => abort.current?.abort(), []);
+
+  async function send() {
+    setNote(null);
+    if (!(await props.lock.take())) {
+      setNote("Another tab of this page is driving the unit. Close it, or finish there.");
+      return;
+    }
+    const ctl = new AbortController();
+    abort.current = ctl;
+    const awake = new KeepAwake();
+    let done = 0;
+    let lastPaint = 0;
+    setPhase("sending");
+    setSent(0);
+    props.onRunning?.(true);
+    warnOnLeave(true);
+    await awake.start();
+    try {
+      const opts = {
+        signal: ctl.signal,
+        speed,
+        onProgress: (k: number) => {
+          done = k;
+          const now = performance.now();
+          if (now - lastPaint > 100 || k === total) {
+            lastPaint = now;
+            setSent(k);
+          }
+        },
+      };
+      const out = timedOutput(conn);
+      if (props.kind === "update") await streamUpdate(out, syx, opts);
+      else await streamDownload(out, syx, opts);
+      props.onDone({ ok: true });
+    } catch (e) {
+      const why = ctl.signal.aborted ? "Cancelled" : `Stopped: ${e instanceof Error ? e.message : String(e)}`;
+      props.onDone({ ok: false, sent: done, total, message: why });
+    } finally {
+      awake.stop();
+      warnOnLeave(false);
+      props.onRunning?.(false);
+      abort.current = null;
+      setPhase("ready");
+    }
+  }
+
+  if (phase === "sending") {
+    const left = waits.slice(sent).reduce((a, b) => a + b, 0) / speed;
+    const pct = total ? (100 * sent) / total : 0;
+    return (
+      <div>
+        <div class="row">
+          <progress max={total} value={sent} aria-label="messages sent" />
+          <span class="stats">
+            {sent.toLocaleString("en")} / {total.toLocaleString("en")} {props.kind === "update" ? "messages" : "blocks"} ·{" "}
+            {duration(left)} left ({pct.toFixed(0)}%)
+          </span>
+        </div>
+        <p>
+          <b>Do not touch the unit or the cable.</b> The unit's counter climbs as it writes.
+        </p>
+        {demo && <DemoScreen conn={conn} />}
+        <div class="row">
+          <button onClick={() => abort.current?.abort()}>Cancel</button>
+          <span class="muted small">
+            Cancel stops within about a second: this browser cannot take back messages already handed to MIDI (Chrome
+            has no MIDIOutput.clear()). A stream stopped part-way is safe: power-cycle, enter Download Ready and send
+            again.
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <ol class="plain">
+        <li>Switch the SR-18 off.</li>
+        <li>Hold REC and switch it on. Keep holding REC until the screen says "Download Ready".</li>
+      </ol>
+      {demo && (
+        <div class="row">
+          <button onClick={() => conn.sim?.powerCycle("REC")}>Demo: switch off, hold REC, switch on</button>
+          <DemoScreen conn={conn} />
+        </div>
+      )}
+      <div class="row">
+        <button class="primary" onClick={send}>
+          It says Download Ready → send {props.what}
+        </button>
+        <span class="muted">
+          {total.toLocaleString("en")} {props.kind === "update" ? "messages" : "blocks"}, about {duration(totalS)}
+          {demo && props.demoSpeed !== 1 ? ` (the Demo unit runs ${props.demoSpeed} times faster than a real one)` : ""}
+        </span>
+      </div>
+      {props.kind === "recovery" && (
+        <p class="muted small">
+          A recovery from the browser is <Untested /> on a unit.
+        </p>
+      )}
+      {note && <p class="bad">{note}</p>}
+    </div>
+  );
+}

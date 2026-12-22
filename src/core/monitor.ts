@@ -12,7 +12,7 @@
  *   (as the Python does), since touching them halts the unit.
  */
 import type { Bytes, Port } from "./port";
-import { abortError } from "./port";
+import { abortError, sleep } from "./port";
 import {
   CALL,
   ERROR,
@@ -356,5 +356,35 @@ export class SR18 {
       if (restore && cur !== null && cur !== 0) await this.selectBankNow(0);
     }
     return out;
+  }
+}
+
+// ---- after power-on ---------------------------------------------------------------------------------------------
+export const MONITOR_WARMUP_MS = 60_000; // pings before giving up (a unit just power-cycled can take a while)
+export const PING_INTERVAL_MS = 3_000;
+
+export interface WaitOptions {
+  warmupMs?: number;
+  intervalMs?: number;
+  signal?: AbortSignal;
+  now?: () => number;
+  wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** After each ping: its result and the seconds left. */
+  onTry?: (state: PingState, leftMs: number) => void;
+}
+
+/**
+ * Ping until the V2.07 monitor answers or `warmupMs` pass, `intervalMs` apart: the step after a firmware update,
+ * to show V2.07 took (jtx-remote `sr18_writer.wait_for_monitor`). Returns the last ping's state.
+ */
+export async function waitForMonitor(unit: SR18, opts: WaitOptions = {}): Promise<PingState> {
+  const now = opts.now ?? (() => performance.now());
+  const wait = opts.wait ?? sleep;
+  const end = now() + (opts.warmupMs ?? MONITOR_WARMUP_MS);
+  for (;;) {
+    const state = await unit.pingState();
+    opts.onTry?.(state, Math.max(0, end - now()));
+    if (state.state === "ok" || now() > end) return state;
+    await wait(opts.intervalMs ?? PING_INTERVAL_MS, opts.signal);
   }
 }

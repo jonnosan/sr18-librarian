@@ -5,7 +5,9 @@
  * Port of jtx-remote `jtxremote/devices/sr18_sim.py` (SimSR18), the parts milestone M1 needs: ping, peek, poke,
  * call, the NOR bank latch (a Note On re-latches it, as playing a sample does), a stock unit's silence, MIDI THRU
  * and duplicated replies, power cycles, and the rules the unit enforces by wedging. The RAM stub's ops are routed
- * to `stub.ts` (M2: hash and copy; M4 adds the writes); the boot loader (Download Ready) comes with M3.
+ * to `stub.ts` (M2: hash and copy; M4 adds the writes). Powered on holding REC it is the boot loader instead
+ * (Download Ready, M3): it takes firmware-update and recovery blocks (`src/loader/download.ts`'s format), hangs on
+ * a bad one, and after a power cycle runs the app whose version string the NOR holds (`os: "auto"`).
  *
  * A peek reply carries no checksum, so a byte garbled on the line arrives as data: `garble(norOff)` flips one byte
  * of the next peek reply that covers that NOR offset (once), as a test of `dumpRom`'s on-unit check.
@@ -35,6 +37,7 @@ import {
 } from "../core/monitor";
 import { CUR_PLAYER, FILESYS_PTR, FLASHWRITE, FW_CODE, FW_PARAMS, RUN, RUNNING, SCREEN, SONG_MGR } from "../write/stub";
 import { runStubOp } from "./stub";
+import { readU32le } from "../core/wire";
 
 export const NOR_BYTES = FLASH_NUM_BANKS * FLASH_BANK_BYTES; // 32 MB
 export const SF_BYTES = 0x100000; // the serial flash (user memory), 1 MB
@@ -44,6 +47,9 @@ export const VERSION_AT = APP_AT + 0x42af4;
 export const WEDGE_POKES = [0x200210, 0x200240] as const;
 export const FILESYS_AT = 0x00430000;
 export const BAUD = 31250;
+export const BOOT_LOADER_END = APP_AT; // NOR below this is the boot loader
+export const UPDATE_HEADER = [0x00, 0x00, 0x0e, 0x2d, 0x03] as const; // the loader's SysEx header
+export const SECTOR_BYTES = 0x20000;
 export const MON_VER = 0x01;
 export const MON_SIG = 0x4d;
 
@@ -150,8 +156,10 @@ export class SimSR18 implements Port {
   pingPayload: number[] | null;
   readonly realtime: boolean;
   readonly opSeconds: Record<number, number>;
-  /** Download Ready messages received (the boot loader is modelled in M3). */
-  downloads: Bytes[] = [];
+  /** In Download Ready: "ready", or hung ("csum": a bad block; "overflow": a block over 192 bytes, counter 0k). */
+  downloadState: "ready" | "csum" | "overflow" = "ready";
+  /** The loader's kB counter, in bytes. */
+  downloadBytes = 0;
   /** NOR offsets whose next peek reply is garbled (once each). */
   readonly garbles: number[] = [];
   private out: Bytes[] = [];
@@ -195,7 +203,8 @@ export class SimSR18 implements Port {
       this.ram[channelAddr(name)] = this.stored[name] ?? this.factory[name];
     }
     this.mode = hold === "REC" ? "download" : "app";
-    this.downloads = [];
+    this.downloadState = "ready";
+    this.downloadBytes = 0;
     if (this.osSetting === "auto") {
       const v = this.nor.read(VERSION_AT, 5);
       this.os = String.fromCharCode(...v) === "V2.07" ? "V2.07" : "1.02";
@@ -220,7 +229,7 @@ export class SimSR18 implements Port {
     if (this.thru) this.emit(msg);
     if (this.wedged) return;
     if (this.mode === "download") {
-      this.downloads.push(msg); // the boot loader comes with M3
+      this.download(msg);
       return;
     }
     if (msg.length === 3 && ((msg[0] as number) & 0xf0) === 0x90 && msg[2]) {
@@ -276,6 +285,69 @@ export class SimSR18 implements Port {
 
   close(): void {
     this.out = [];
+  }
+
+  // -- the boot loader (Download Ready)
+  /**
+   * One update / recovery block, as the loader takes it: checksum-gated (a bad one hangs it), the 128 KB sector
+   * erased when the block starts on a sector boundary, then the bytes programmed. A block that runs into a new
+   * sector part-way erases it too: inferred, not read from the loader.
+   */
+  private download(msg: Uint8Array): void {
+    if (this.downloadState !== "ready") return; // hung: nothing more until a power cycle
+    if (msg.length < 8 || msg[0] !== 0xf0 || msg[msg.length - 1] !== 0xf7) return;
+    if (!UPDATE_HEADER.every((b, k) => msg[1 + k] === b)) return;
+    const payload = msg.subarray(6, msg.length - 1);
+    if ((7 * payload.length) % 8) {
+      this.downloadState = "csum"; // a zero-padded short stream mis-decodes
+      return;
+    }
+    const raw: number[] = [];
+    let acc = 0;
+    let nbits = 0;
+    for (const g of payload) {
+      acc = (acc << 7) | (g & 0x7f);
+      nbits += 7;
+      if (nbits >= 8) {
+        nbits -= 8;
+        raw.push((acc >> nbits) & 0xff);
+        acc &= (1 << nbits) - 1;
+      }
+    }
+    const dataLen = raw.length - 11;
+    if (dataLen > 192) {
+      this.downloadState = "overflow"; // overruns the receive buffer: the counter shows 0k
+      return;
+    }
+    let x = 0;
+    for (let i = 0; i < raw.length - 1; i++) x ^= raw[i] as number;
+    if (dataLen < 0 || x !== raw[raw.length - 1]) {
+      this.downloadState = "csum";
+      return;
+    }
+    const addr = readU32le(raw, dataLen);
+    if (addr < BOOT_LOADER_END) this.violations.push(`download at NOR 0x${addr.toString(16)}: the boot loader's own sectors`);
+    const erased = new Uint8Array(SECTOR_BYTES).fill(0xff);
+    for (let b = Math.ceil(addr / SECTOR_BYTES) * SECTOR_BYTES; b < addr + dataLen; b += SECTOR_BYTES) {
+      this.nor.write(b, erased); // a sector the block starts on or runs into
+    }
+    const end = Math.min(addr + dataLen, NOR_BYTES);
+    if (end > addr) {
+      const cur = this.nor.read(addr, end - addr);
+      for (let i = 0; i < cur.length; i++) cur[i] = (cur[i] as number) & (raw[i] as number); // programming clears bits
+      this.nor.write(addr, cur);
+    }
+    this.downloadBytes += dataLen;
+  }
+
+  /** What the unit's screen shows (the page's Demo unit card). */
+  screen(): string {
+    if (this.mode === "download") {
+      if (this.downloadState === "csum") return "download csum!";
+      if (this.downloadState === "overflow") return "Download 0k";
+      return this.downloadBytes ? `Download ${Math.floor(this.downloadBytes / 1024)}k` : "Download Ready";
+    }
+    return this.os === "V2.07" ? `${this.screenText} (V2.07)` : `${this.screenText} (V1.02)`;
   }
 
   // -- for tests and the page

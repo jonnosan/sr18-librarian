@@ -1,0 +1,245 @@
+/**
+ * Recovery: rebuild one 128 KB sound-ROM sector from the ROM backup in this browser, through the boot loader
+ * (Download Ready). For a unit that asserts at boot after a write stopped part-way. The backup must pass the same
+ * gate as every write (all 32 banks, SHA256SUMS present and every bank checked: jtx-remote's `build-recovery`).
+ */
+import { useEffect, useRef, useState } from "preact/hooks";
+import { SECTOR, SOUND_ROM_AT, buildSectorDownload, checkSectorDownload, recoveryGaps } from "../loader/download";
+import { BANK_BYTES, DumpReader, NUM_BANKS, type Stores } from "../rom/dumpstore";
+import { OpfsStore } from "../rom/opfs";
+import { safetyCopy, safetyText, sha256Hex, type Safety } from "../rom/sums";
+import type { Connection } from "./connection";
+import { download } from "./download";
+import { UnitLock } from "./guards";
+import { DemoScreen, LoaderSend, type SendOutcome } from "./LoaderSend";
+
+export const DEFAULT_SECTOR = 0x480000;
+
+function Untested() {
+  return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
+}
+
+function hx(n: number): string {
+  return "0x" + n.toString(16).toUpperCase().padStart(7, "0");
+}
+
+/** The sound-ROM sectors a recovery may rewrite: 0x80000 up to the end of the 32 MB NOR (252 of them). */
+export function recoverySectors(): number[] {
+  const out: number[] = [];
+  for (let s = SOUND_ROM_AT; s < NUM_BANKS * BANK_BYTES; s += SECTOR) out.push(s);
+  return out;
+}
+
+type Stage = { s: "idle" } | { s: "ready" } | { s: "sent" } | { s: "stopped"; message: string };
+
+export function RecoveryView(props: {
+  conn: Connection | null;
+  stores: Stores;
+  label: string;
+  demoSpeed: number;
+  onRunning?: (on: boolean) => void;
+  goBackup?: () => void;
+}) {
+  const { conn, stores, label } = props;
+  const store = stores.open(label);
+  const demo = conn?.kind === "demo";
+  const [safety, setSafety] = useState<Safety | null>(null);
+  const [base, setBase] = useState(DEFAULT_SECTOR);
+  const [built, setBuilt] = useState<{ base: number; syx: Uint8Array; sha: string } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<Stage>({ s: "idle" });
+  const [sending, setSending] = useState(false);
+  const [demoCheck, setDemoCheck] = useState<string | null>(null);
+  const lock = useRef(new UnitLock());
+
+  useEffect(() => () => lock.current.release(), []);
+  useEffect(() => {
+    let live = true;
+    setSafety(null);
+    setBuilt(null);
+    setStage({ s: "idle" });
+    safetyCopy(store).then(
+      (s) => live && setSafety(s),
+      (e) => live && setSafety({ ok: false, reason: "checksums", note: e instanceof Error ? e.message : String(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [stores, label]);
+  useEffect(() => {
+    setStage({ s: "idle" });
+    lock.current.release();
+  }, [conn]);
+
+  async function build() {
+    setNote(null);
+    setBuilt(null);
+    setBusy(true);
+    try {
+      const gate = await safetyCopy(store); // checked again: the backup may have changed since the page showed it
+      setSafety(gate);
+      if (!gate.ok) {
+        setNote(`Not built: ${safetyText(gate)}`);
+        return;
+      }
+      const reader = await DumpReader.open(store);
+      const syx = await buildSectorDownload(reader.read, base);
+      checkSectorDownload(syx);
+      setBuilt({ base, syx, sha: await sha256Hex(syx) });
+    } catch (e) {
+      setNote(`Not built: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      if (store instanceof OpfsStore) await store.release().catch(() => undefined);
+      setBusy(false);
+    }
+  }
+
+  function outcome(o: SendOutcome) {
+    lock.current.release();
+    if (o.ok) setStage({ s: "sent" });
+    else {
+      setStage({
+        s: "stopped",
+        message: `${o.message} after ${o.sent} of ${o.total} blocks. The sector is not fully rewritten: power-cycle, enter Download Ready again and send again.`,
+      });
+    }
+  }
+
+  async function demoCompare() {
+    if (!conn?.sim || !built) return;
+    const reader = await DumpReader.open(store);
+    const want = await sha256Hex(await reader.read(built.base, SECTOR));
+    const got = await sha256Hex(conn.sim.nor.read(built.base, SECTOR));
+    if (store instanceof OpfsStore) await store.release().catch(() => undefined);
+    setDemoCheck(
+      got === want
+        ? `✓ The Demo unit's sector ${hx(built.base)} now matches your backup byte for byte.`
+        : `✗ The Demo unit's sector ${hx(built.base)} differs from your backup.`,
+    );
+  }
+
+  const ok = safety?.ok === true;
+  return (
+    <section class="card">
+      <h2>
+        Recovery: rebuild one sound-ROM sector <Untested />
+      </h2>
+      <p>
+        The unit says "assert" at boot after a write stopped part-way? The boot loader can rewrite one 128 KB sector
+        of the sound ROM from your ROM backup. It runs even when the app does not (hold REC at power-on).
+      </p>
+      <dl class="facts">
+        <dt>ROM backup</dt>
+        <dd>
+          {safety === null ? "checking…" : <span class={ok ? "ok" : "bad"}>{ok ? "✓ " : "✗ "}{safetyText(safety)}</span>}{" "}
+          {safety && !ok && props.goBackup && (
+            <button class="link" onClick={props.goBackup}>
+              → step 3
+            </button>
+          )}
+        </dd>
+      </dl>
+      <p class="muted small">
+        The backup must be this unit's own, whole (all 32 banks) and pass its SHA256SUMS: the recovery writes the
+        unit's NOR from it.
+      </p>
+
+      <div class="row">
+        <label>
+          Sector{" "}
+          <select
+            value={String(base)}
+            disabled={sending}
+            onChange={(e) => {
+              setBase(Number((e.target as HTMLSelectElement).value));
+              setBuilt(null);
+              setStage({ s: "idle" });
+            }}
+            aria-label="Sector"
+          >
+            {recoverySectors().map((s) => (
+              <option value={String(s)} key={s}>
+                {hx(s)} (bank {Math.floor(s / BANK_BYTES)})
+              </option>
+            ))}
+          </select>
+        </label>
+        <button disabled={!ok || busy || sending} onClick={build}>
+          Build
+        </button>
+      </div>
+      <p class="muted small">
+        Pick the sector the failed write named (it is the one being written when it stopped). Sectors below 0x80000
+        hold the boot loader and the app: those come back with a firmware update (step 2), never a recovery.
+      </p>
+      {busy && <p class="busy">Building…</p>}
+      {note && <p class="bad">{note}</p>}
+      {built && (
+        <div class="row">
+          <span class="ok">
+            ✓ Recovery for sector {hx(built.base)}: {Math.round(built.syx.length / 1024)} KB, 683 blocks, checked
+          </span>
+          <button onClick={() => download(`sr18-recovery-${hx(built.base).toLowerCase()}.syx`, built.syx)}>
+            Download .syx
+          </button>
+          {conn && stage.s === "idle" && (
+            <button class="primary" onClick={() => setStage({ s: "ready" })}>
+              Send
+            </button>
+          )}
+        </div>
+      )}
+      {built && demo && conn?.sim && stage.s === "idle" && (
+        <div class="row">
+          <button
+            onClick={() => {
+              conn.sim?.writeNor(built.base, new Uint8Array(SECTOR).fill(0xff));
+              setDemoCheck(`The Demo unit's sector ${hx(built.base)} is now blank, as a write that stopped leaves it.`);
+            }}
+          >
+            Demo: blank this sector on the Demo unit
+          </button>
+        </div>
+      )}
+
+      {built && conn && (stage.s === "ready" || stage.s === "stopped") && (
+        <>
+          <h3>Put the unit in Download Ready</h3>
+          {stage.s === "stopped" && <p class="warn">{stage.message}</p>}
+          <LoaderSend
+            conn={conn}
+            syx={built.syx}
+            kind="recovery"
+            what={`sector ${hx(built.base)}`}
+            waits={recoveryGaps(built.syx)}
+            lock={lock.current}
+            demoSpeed={props.demoSpeed}
+            onRunning={(on) => {
+              setSending(on);
+              props.onRunning?.(on);
+            }}
+            onDone={outcome}
+          />
+        </>
+      )}
+      {built && conn && stage.s === "sent" && (
+        <>
+          <p class="ok">✓ Sent sector {hx(built.base)}.</p>
+          <p>
+            On the unit the counter should have climbed to 128k with no "download csum!". Power-cycle it normally. If it
+            showed "download csum!", enter Download Ready again and send again.
+          </p>
+          {demo && (
+            <div class="row">
+              <button onClick={() => conn.sim?.powerCycle()}>Demo: power-cycle the unit</button>
+              <button onClick={demoCompare}>Demo: compare the sector with the backup</button>
+              <DemoScreen conn={conn} />
+            </div>
+          )}
+        </>
+      )}
+      {demoCheck && <p>{demoCheck}</p>}
+    </section>
+  );
+}

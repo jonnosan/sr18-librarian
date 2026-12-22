@@ -8,6 +8,8 @@ import { MemoryStores, dumpStatus, type DumpStatus, type Stores } from "../rom/d
 import { OpfsStores, opfsSupported } from "../rom/opfs";
 import { BackupView } from "./BackupView";
 import { LibraryView } from "./LibraryView";
+import { FirmwareView } from "./FirmwareView";
+import { RecoveryView } from "./RecoveryView";
 import { download } from "./download";
 
 const REAL = "midi";
@@ -33,7 +35,10 @@ function monitorText(s: PingState): string {
   return s.state === "ok" ? `V2.07 monitor (${s.ver},${s.sig})` : s.state === "error" ? "error reply" : "no answer";
 }
 
-type View = "check" | "backup" | "library";
+type View = "check" | "firmware" | "backup" | "library" | "recovery";
+
+/** The Demo unit takes a firmware update or a recovery this many times faster than the MIDI line. */
+export const DEMO_LOADER_SPEED = 10;
 
 function defaultStores(): Stores {
   return opfsSupported() ? new OpfsStores() : new MemoryStores();
@@ -44,9 +49,13 @@ function stamp(d: Date): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
 }
 
-export function App(props: { stores?: Stores } = {}) {
+export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const [stores, setStores] = useState<Stores>(() => props.stores ?? defaultStores());
   const [dumping, setDumping] = useState(false);
+  const [flashing, setFlashing] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  const busy = dumping || flashing || recovering;
+  const demoSpeed = props.demoSpeed ?? DEMO_LOADER_SPEED;
 
   // OPFS can be there and still refuse (Firefox private windows, a worker the browser will not start): keep the
   // backup in memory then, and the step 3 card says so.
@@ -167,7 +176,7 @@ export function App(props: { stores?: Stores } = {}) {
         <div class="row">
           <label>
             Unit{" "}
-            <select value={source} disabled={dumping} onChange={(e) => setSource((e.target as HTMLSelectElement).value)}>
+            <select value={source} disabled={busy} onChange={(e) => setSource((e.target as HTMLSelectElement).value)}>
               <option value={REAL} disabled={!support.ok}>
                 A real SR-18 over MIDI
               </option>
@@ -185,7 +194,7 @@ export function App(props: { stores?: Stores } = {}) {
             <>
               <label>
                 MIDI in{" "}
-                <select value={inId} disabled={dumping} onChange={(e) => setInId((e.target as HTMLSelectElement).value)}>
+                <select value={inId} disabled={busy} onChange={(e) => setInId((e.target as HTMLSelectElement).value)}>
                   {ports.inputs.length === 0 && <option value="">(no inputs)</option>}
                   {ports.inputs.map((p) => (
                     <option value={p.id} key={p.id}>
@@ -196,7 +205,7 @@ export function App(props: { stores?: Stores } = {}) {
               </label>
               <label>
                 MIDI out{" "}
-                <select value={outId} disabled={dumping} onChange={(e) => setOutId((e.target as HTMLSelectElement).value)}>
+                <select value={outId} disabled={busy} onChange={(e) => setOutId((e.target as HTMLSelectElement).value)}>
                   {ports.outputs.length === 0 && <option value="">(no outputs)</option>}
                   {ports.outputs.map((p) => (
                     <option value={p.id} key={p.id}>
@@ -207,7 +216,7 @@ export function App(props: { stores?: Stores } = {}) {
               </label>
             </>
           )}
-          <button class="primary" disabled={!conn || check.phase === "running"} onClick={runCheck}>
+          <button class="primary" disabled={!conn || check.phase === "running" || busy} onClick={runCheck}>
             Check unit
           </button>
         </div>
@@ -216,7 +225,9 @@ export function App(props: { stores?: Stores } = {}) {
             1 Check
           </StepLink>
           <span class="sep">›</span>
-          <span class="step off" title="Coming in a later version">2 Firmware <em>coming</em></span>
+          <StepLink view="firmware" current={view} go={setView}>
+            2 Firmware
+          </StepLink>
           <span class="sep">›</span>
           <StepLink view="backup" current={view} go={setView}>
             3 Back up ROM
@@ -227,7 +238,10 @@ export function App(props: { stores?: Stores } = {}) {
             <StepLink view="library" current={view} go={setView}>
               Library
             </StepLink>{" "}
-            · <span class="step off">Restore</span> · <span class="step off">Recovery</span>
+            · <span class="step off">Restore</span> ·{" "}
+            <StepLink view="recovery" current={view} go={setView}>
+              Recovery
+            </StepLink>
           </span>
         </nav>
       </header>
@@ -246,7 +260,13 @@ export function App(props: { stores?: Stores } = {}) {
           <>
             <section class="card">
               <h2>1. Check unit</h2>
-              <CheckView check={check} backup={backup} goBackup={() => setView("backup")} />
+              <CheckView
+                check={check}
+                backup={backup}
+                goBackup={() => setView("backup")}
+                goFirmware={() => setView("firmware")}
+                recheck={runCheck}
+              />
             </section>
 
             {conn && <CaptureCard conn={conn} />}
@@ -255,13 +275,10 @@ export function App(props: { stores?: Stores } = {}) {
               <h2>Coming next</h2>
               <ol class="plain">
                 <li>
-                  <b>2 Firmware</b>: build V2.07 from your own Alesis 1.02 update file, in this browser, and send it.
-                </li>
-                <li>
                   <b>4 Banks</b>: put your own samples on a user Drum Set.
                 </li>
                 <li>
-                  <b>Restore and Recovery</b>: put the factory sound ROM back from your backup.
+                  <b>Restore</b>: put the whole factory sound ROM back from your backup.
                 </li>
               </ol>
             </section>
@@ -280,8 +297,25 @@ export function App(props: { stores?: Stores } = {}) {
             />
           </div>
         )}
+        {(view === "firmware" || flashing) && (
+          <div hidden={view !== "firmware"}>
+            <FirmwareView conn={conn} demoSpeed={demoSpeed} onRunning={setFlashing} />
+          </div>
+        )}
+        {(view === "recovery" || recovering) && (
+          <div hidden={view !== "recovery"}>
+            <RecoveryView
+              conn={conn}
+              stores={stores}
+              label={label}
+              demoSpeed={demoSpeed}
+              onRunning={setRecovering}
+              goBackup={() => setView("backup")}
+            />
+          </div>
+        )}
         {view === "library" && (
-          <LibraryView conn={conn} stores={stores} label={label} dumpsChanged={dumpsChanged} dumping={dumping} />
+          <LibraryView conn={conn} stores={stores} label={label} dumpsChanged={dumpsChanged} dumping={busy} />
         )}
       </main>
 
@@ -328,7 +362,19 @@ function backupText(b: DumpStatus | null): string {
   return `${b.done} of 32 banks so far`;
 }
 
-function CheckView({ check, backup, goBackup }: { check: Check; backup: DumpStatus | null; goBackup: () => void }) {
+function CheckView({
+  check,
+  backup,
+  goBackup,
+  goFirmware,
+  recheck,
+}: {
+  check: Check;
+  backup: DumpStatus | null;
+  goBackup: () => void;
+  goFirmware: () => void;
+  recheck: () => void;
+}) {
   if (check.phase === "idle") {
     return <p>Connect the SR-18's MIDI IN and OUT to your interface, choose the ports above, then Check unit.</p>;
   }
@@ -385,9 +431,8 @@ function CheckView({ check, backup, goBackup }: { check: Check; backup: DumpStat
         VERSION V1.02 (stock) or V2.07, then SOUNDROM.
       </p>
       <div class="row">
-        <button disabled title="Step 2 comes in a later version">
-          It says V1.0x → go to step 2 (coming)
-        </button>
+        <button onClick={goFirmware}>It says V1.0x → go to step 2</button>
+        <button onClick={recheck}>It says V2.07 → check again</button>
       </div>
     </div>
   );

@@ -1,0 +1,356 @@
+/**
+ * Step 2: V2.07 from the user's own stock 1.02 update file, built in this browser and checked by SHA-256, then
+ * sent to the unit in Download Ready; afterwards the monitor is pinged for up to 60 s. The same screen sends the
+ * user's stock 1.02 file to go back. Nothing is uploaded: the file is read with FileReader and stays in the tab.
+ */
+import { useEffect, useRef, useState } from "preact/hooks";
+import { waitForMonitor, type PingState } from "../core/monitor";
+import { updateGaps } from "../loader/download";
+import {
+  DEMO_STOCK_NAME,
+  buildFor,
+  demoStockFile,
+  identifyFile,
+  refuseToSend,
+  type FirmwareFile,
+} from "../loader/firmware";
+import { sha256Hex } from "../rom/sums";
+import type { Connection } from "./connection";
+import { download } from "./download";
+import { UnitLock } from "./guards";
+import { DemoScreen, LoaderSend, type SendOutcome } from "./LoaderSend";
+
+type Target = { what: "V2.07" | "stock 1.02"; bytes: Uint8Array; name: string };
+
+type Stage =
+  | { s: "choose" }
+  | { s: "ready"; target: Target }
+  | { s: "sent"; target: Target }
+  | { s: "stopped"; target: Target; message: string };
+
+type Check = { c: "idle" } | { c: "running"; leftMs: number; tries: number } | { c: "done"; result: PingState };
+
+function short(sha: string): string {
+  return sha.slice(0, 8) + "…";
+}
+
+function readFile(f: File): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(new Uint8Array(r.result as ArrayBuffer));
+    r.onerror = () => reject(r.error ?? new Error("could not read the file"));
+    r.readAsArrayBuffer(f);
+  });
+}
+
+function kindText(f: FirmwareFile): string {
+  switch (f.kind) {
+    case "stock":
+      return "Alesis 1.02 ✓";
+    case "v207":
+      return "V2.07 already ✓";
+    case "demo-stock":
+      return "the Demo unit's made-up stock 1.02 (demo only)";
+    case "demo-v207":
+      return "the Demo unit's made-up V2.07 (demo only)";
+    default:
+      return "neither Alesis' stock 1.02 nor V2.07 ✗";
+  }
+}
+
+export function FirmwareView(props: {
+  conn: Connection | null;
+  demoSpeed: number;
+  onRunning?: (on: boolean) => void;
+  goCheck?: () => void;
+}) {
+  const { conn } = props;
+  const demo = conn?.kind === "demo";
+  const [file, setFile] = useState<FirmwareFile | null>(null);
+  const [fileNote, setFileNote] = useState<string | null>(null);
+  const [built, setBuilt] = useState<{ bytes: Uint8Array; sha: string } | null>(null);
+  const [buildNote, setBuildNote] = useState<string | null>(null);
+  const [stage, setStage] = useState<Stage>({ s: "choose" });
+  const [check, setCheck] = useState<Check>({ c: "idle" });
+  const [sending, setSending] = useState(false);
+  const lock = useRef(new UnitLock());
+  const input = useRef<HTMLInputElement>(null);
+  const checkAbort = useRef<AbortController | null>(null);
+
+  useEffect(
+    () => () => {
+      checkAbort.current?.abort();
+      lock.current.release();
+    },
+    [],
+  );
+
+  // A different unit: start over (and let the unit go).
+  useEffect(() => {
+    setStage({ s: "choose" });
+    setCheck({ c: "idle" });
+    checkAbort.current?.abort();
+    lock.current.release();
+  }, [conn]);
+
+  // What a loaded file may be used for on this unit; refusals are worded here.
+  const refusal =
+    file && conn
+      ? file.kind === "other"
+        ? `${file.name} is neither Alesis' stock 1.02 update nor V2.07 (SHA-256 ${short(file.sha)}). Use Alesis' own ld32-app-1.02.syx. Refused.`
+        : !demo && (file.kind === "demo-stock" || file.kind === "demo-v207")
+          ? "This is the page's made-up demo firmware, for the Demo unit only. It is not Alesis' firmware: a real SR-18 flashed with it would not start. Refused."
+          : null
+      : null;
+
+  async function take(name: string, bytes: Uint8Array) {
+    lock.current.release();
+    setFileNote(null);
+    setBuilt(null);
+    setBuildNote(null);
+    setStage({ s: "choose" });
+    setCheck({ c: "idle" });
+    const f = await identifyFile(name, bytes);
+    setFile(f);
+    if (f.kind === "stock" || f.kind === "demo-stock") {
+      try {
+        const out = await buildFor(f);
+        setBuilt({ bytes: out, sha: await sha256Hex(out) });
+      } catch (e) {
+        setBuildNote(e instanceof Error ? e.message : String(e));
+      }
+    }
+  }
+
+  async function pick(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    try {
+      await take(f.name, await readFile(f));
+    } catch (err) {
+      setFileNote(`Could not read ${f.name}: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  const v207: Uint8Array | null = built?.bytes ?? (file && (file.kind === "v207" || file.kind === "demo-v207") ? file.bytes : null);
+  const stock: Uint8Array | null = file && (file.kind === "stock" || file.kind === "demo-stock") ? file.bytes : null;
+
+  async function ready(what: Target["what"]) {
+    const bytes = what === "V2.07" ? v207 : stock;
+    if (!bytes || !conn) return;
+    const why = await refuseToSend(bytes, demo);
+    if (why) {
+      setFileNote(why);
+      return;
+    }
+    setCheck({ c: "idle" });
+    setStage({ s: "ready", target: { what, bytes, name: file?.name ?? "" } });
+  }
+
+  function sentOutcome(target: Target, o: SendOutcome) {
+    if (o.ok) {
+      if (target.what !== "V2.07") lock.current.release(); // nothing to check over MIDI after stock
+      setStage({ s: "sent", target });
+    } else {
+      lock.current.release();
+      setStage({
+        s: "stopped",
+        target,
+        message: `${o.message} after ${o.sent.toLocaleString("en")} of ${o.total.toLocaleString("en")} messages. The unit holds part of the update and will not start properly until it gets a whole one: power-cycle it, enter Download Ready again (hold REC) and send again. The boot loader itself is never written, so this is safe.`,
+      });
+    }
+  }
+
+  async function checkUnit() {
+    if (!conn) return;
+    const ctl = new AbortController();
+    checkAbort.current = ctl;
+    let tries = 0;
+    setCheck({ c: "running", leftMs: 60_000, tries });
+    try {
+      const result = await waitForMonitor(conn.unit, {
+        signal: ctl.signal,
+        onTry: (_s, leftMs) => setCheck({ c: "running", leftMs, tries: ++tries }),
+      });
+      setCheck({ c: "done", result });
+    } catch {
+      setCheck({ c: "idle" });
+    } finally {
+      lock.current.release();
+    }
+  }
+
+  const sendingNow = sending;
+  const lockedOut = sendingNow;
+
+  return (
+    <section class="card">
+      <h2>2. Firmware: V2.07</h2>
+      <p>
+        V2.07 is Alesis' 1.02 firmware with our SysEx memory monitor added. This page builds it from{" "}
+        <b>your own copy</b> of Alesis' 1.02 update file, here in the browser, and checks every byte by SHA-256. Nothing
+        is uploaded.
+      </p>
+
+      <h3>1. Your stock update file</h3>
+      <p class="muted">
+        Alesis' ld32-app-1.02.syx (in the SR-18 1.02 update zip from Alesis).
+      </p>
+      <div class="row">
+        <input ref={input} type="file" accept=".syx,application/octet-stream" disabled={lockedOut} onChange={pick} aria-label="Choose the update file" />
+        {demo && (
+          <button disabled={lockedOut} onClick={() => take(DEMO_STOCK_NAME, demoStockFile())}>
+            Demo: use the Demo unit's made-up stock file
+          </button>
+        )}
+      </div>
+      {demo && (
+        <p class="muted small">
+          The Demo unit's stock file is made in code from a rule (no Alesis bytes). It is for the Demo unit only: a real
+          unit refuses it by its SHA-256.
+        </p>
+      )}
+      {fileNote && <p class="bad">{fileNote}</p>}
+      {file && (
+        <p class={refusal ? "bad" : "ok"}>
+          {refusal ? "✗" : "✓"} {file.name} · SHA-256 <span class="mono">{short(file.sha)}</span> = {kindText(file)}
+        </p>
+      )}
+      {refusal && <p>{refusal}</p>}
+
+      {file && !refusal && (
+        <>
+          <h3>2. Build V2.07 (in this browser; nothing is uploaded)</h3>
+          {(file.kind === "v207" || file.kind === "demo-v207") && (
+            <p>This file is V2.07 already: nothing to build. It can be sent as it is.</p>
+          )}
+          {buildNote && <p class="bad">✗ Not built: {buildNote}</p>}
+          {built && (
+            <div class="row">
+              <span class="ok">
+                ✓ 4 edits applied · result SHA-256 <span class="mono">{short(built.sha)}</span> ={" "}
+                {file.kind === "demo-stock" ? "the demo V2.07" : "V2.07"} ✓
+              </span>
+              <button onClick={() => download(file.kind === "demo-stock" ? "demo-unit-v2.07.syx" : "sr18-v2.07.syx", built.bytes)}>
+                Download V2.07 .syx
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {file && !refusal && v207 && stage.s === "choose" && conn && (
+        <div class="row">
+          <button class="primary" onClick={() => ready("V2.07")}>
+            Send V2.07 to the unit
+          </button>
+        </div>
+      )}
+      {!conn && file && <p class="muted">Choose a unit above to send it.</p>}
+
+      {conn && (stage.s === "ready" || stage.s === "stopped") && (
+        <>
+          <h3>3. Put the unit in Download Ready</h3>
+          {stage.s === "stopped" && <p class="warn">{stage.message}</p>}
+          <LoaderSend
+            conn={conn}
+            syx={stage.target.bytes}
+            kind="update"
+            what={stage.target.what}
+            waits={updateGaps(stage.target.bytes)}
+            lock={lock.current}
+            demoSpeed={props.demoSpeed}
+            onRunning={(on) => {
+              setSending(on);
+              props.onRunning?.(on);
+            }}
+            onDone={(o) => sentOutcome(stage.target, o)}
+          />
+          {!sendingNow && (
+            <button
+              class="link"
+              onClick={() => {
+                lock.current.release();
+                setStage({ s: "choose" });
+              }}
+            >
+              Not now
+            </button>
+          )}
+        </>
+      )}
+
+      {conn && stage.s === "sent" && (
+        <>
+          <h3>4. Sent</h3>
+          <p class="ok">✓ Sent {stage.target.what}.</p>
+          <p>Power-cycle the unit (switch it off and on, without holding anything).</p>
+          {demo && (
+            <div class="row">
+              <button onClick={() => conn.sim?.powerCycle()}>Demo: power-cycle the unit</button>
+              <DemoScreen conn={conn} />
+            </div>
+          )}
+          {stage.target.what === "V2.07" ? (
+            <>
+              <div class="row">
+                <button class="primary" disabled={check.c === "running"} onClick={checkUnit}>
+                  Check unit
+                </button>
+                <span class="muted">(retries for 60 s)</span>
+              </div>
+              <CheckResult check={check} />
+            </>
+          ) : (
+            <p>
+              Stock 1.02 answers nothing over MIDI. To see the version, hold SYSTEM SETUP while switching the unit on:
+              the screen shows VERSION V1.02.
+            </p>
+          )}
+        </>
+      )}
+
+      {file && !refusal && stock && conn && stage.s !== "ready" && !sendingNow && (
+        <p class="muted">
+          Going back:{" "}
+          <button class="link" onClick={() => ready("stock 1.02")}>
+            Send stock 1.02 instead
+          </button>{" "}
+          (your own file, as it is).
+        </p>
+      )}
+      {file && !refusal && !stock && (
+        <p class="muted small">To go back to stock 1.02 later, choose Alesis' ld32-app-1.02.syx here and send it as it is.</p>
+      )}
+    </section>
+  );
+}
+
+function CheckResult({ check }: { check: Check }) {
+  if (check.c === "idle") return null;
+  if (check.c === "running") {
+    return (
+      <p class="busy">
+        Pinging the V2.07 monitor every 3 s… try {check.tries}, {Math.ceil(check.leftMs / 1000)} s left
+      </p>
+    );
+  }
+  const r = check.result;
+  if (r.state === "ok") return <p class="ok">✓ The V2.07 monitor answers ({r.ver},{r.sig}). The update took.</p>;
+  if (r.state === "error") {
+    return (
+      <p class="warn">
+        ! The V2.07 monitor answers the ping with an error{r.op === null ? "" : ` (op ${r.op})`}: power-cycle the unit
+        and check again.
+      </p>
+    );
+  }
+  return (
+    <p class="bad">
+      ✗ No answer from the V2.07 monitor in 60 s. Is the unit on V2.07, and on these ports? Hold SYSTEM SETUP at
+      power-on to see its version; if it is not V2.07, enter Download Ready and send again.
+    </p>
+  );
+}

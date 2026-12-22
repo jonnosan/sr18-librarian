@@ -6,8 +6,9 @@
 
 The TypeScript in src/ must produce exactly the bytes jtx-remote does. This script imports `jtxremote` from a
 checkout (env JTX_REMOTE, default ../jtx-remote next to this repo), runs the codec, `hash16`, and the real `SR18`
-driver against the real wire-level simulator (`jtxremote.devices.sr18_sim`), and writes what came back as JSON
-into vectors/. vectors/manifest.json records the jtx-remote commit the vectors came from; CI checks that commit out,
+driver against the real wire-level simulator (`jtxremote.devices.sr18_sim`), the boot loader's update and recovery
+formats with their pacing (on a SYNTHETIC update file and a synthetic dump: no Alesis bytes, only jtx-remote's own
+EDITS and the SHA-256s of the stock bytes they replace), and writes what came back as JSON into vectors/. vectors/manifest.json records the jtx-remote commit the vectors came from; CI checks that commit out,
 runs this again and fails on any difference.
 
     uv run vectors/gen_vectors.py                  # or: npm run vectors
@@ -32,7 +33,7 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 JTX = pathlib.Path(os.environ.get("JTX_REMOTE") or (HERE.parent.parent / "jtx-remote")).resolve()
-GENERATOR = 2                     # bump when the vector format changes
+GENERATOR = 3                     # bump when the vector format changes
 
 
 def _git(*args) -> str:
@@ -59,6 +60,7 @@ from jtxremote.devices import sr18_sim as M      # noqa: E402
 from jtxremote.devices import sr18_writer as W   # noqa: E402
 from jtxremote.devices import sr18_cli as C      # noqa: E402
 from jtxremote.devices import sr18_download as D  # noqa: E402
+from jtxremote.devices import sr18_firmware as FW  # noqa: E402
 from jtxremote.devices import sr18_soundrom as R  # noqa: E402
 from jtxremote.formats import _wav as WAV         # noqa: E402
 from jtxremote.formats import sr18file as F      # noqa: E402
@@ -720,16 +722,346 @@ def dumpstore() -> dict:
                 entry["sums"] = text
             if where is not None and files != "absent":
                 entry["verify"] = list(D.verify_sha256sums(where))
-            said = []
-            try:
-                C._safety_copy(None if where is None else str(where), "install", said.append)
-                entry["safety"] = {"exit": None, "out": said}
-            except SystemExit as e:
-                entry["safety"] = {"exit": str(e).replace(str(tmp), "DIR"), "out": said}
+            for key, verb in (("safety", "install"), ("safety_recovery", "build-recovery")):
+                said = []
+                try:
+                    C._safety_copy(None if where is None else str(where), verb, said.append)
+                    entry[key] = {"exit": None, "out": said}
+                except SystemExit as e:
+                    entry[key] = {"exit": str(e).replace(str(tmp), "DIR"), "out": said}
             sums.append(entry)
         return {"reader": {"files": READER_FILES, "reads": reads, "no_banks": no_banks}, "sums": sums}
     finally:
         shutil.rmtree(tmp)
+
+
+# ---- the boot loader's update format: V2.07 edits on a SYNTHETIC update file (M3) --------------------------------
+# No Alesis bytes: the "stock" app image is made from a rule, with "V1.02" at the version string's offset. It is the
+# size of Alesis' app 1.02 (1,707 messages: 1,706 of 192 image bytes and one of 80), and the page offers this same
+# file as the Demo unit's stock update (src/loader/firmware.ts `demoStockImage`).
+SYN = {"n": 1706 * 192 + 80, "mul": 29, "add": 7, "base": 0x20000, "version_at": 0x42AF4, "version": "V1.02"}
+
+
+def syn_image(spec=SYN) -> bytes:
+    img = bytearray(pattern(spec["n"], spec["mul"], spec["add"]))
+    at = spec["version_at"]
+    img[at:at + len(spec["version"])] = spec["version"].encode()
+    return bytes(img)
+
+
+def update_file(image: bytes, base: int) -> bytes:
+    """An update file for `image` loaded at `base`: 192-byte blocks (a shorter last one), each raw block image +
+    address + 5 zero + 0x05 + XOR, packed by jtx-remote's own `encode_message`."""
+    out = bytearray()
+    for k in range(0, len(image), D.BLOCK):
+        raw = bytearray(image[k:k + D.BLOCK]) + struct.pack("<I", base + k) + bytes(5) + b"\x05\x00"
+        raw[-1] = FW.block_xor(raw)
+        out += FW.encode_message(bytes(raw), 1 + len(D.HEADER) + -(-len(raw) * 8 // 7) + 1)
+    return bytes(out)
+
+
+def _err(fn):
+    try:
+        fn()
+        return None
+    except ValueError as e:
+        return str(e)
+
+
+def sha(b) -> str:
+    return hashlib.sha256(bytes(b)).hexdigest()
+
+
+SMALL = {"n": 192 * 2 + 80, "mul": 37, "add": 11, "base": 0x20000}
+
+
+def firmware() -> dict:
+    stock = update_file(syn_image(), SYN["base"])
+    msgs = D.split_messages(stock)
+    unchecked = [(w, at, None, new) for (w, at, _, new) in FW.EDITS]
+    out = FW.apply_edits(stock, unchecked)
+    omsgs = D.split_messages(out)
+    changed = [k for k, (a, b) in enumerate(zip(msgs, omsgs)) if a != b]
+    raws = [FW.decode_message(m) for m in msgs]
+    spans = FW.image_spans(raws)
+
+    small_img = pattern(SMALL["n"], SMALL["mul"], SMALL["add"])
+    small = update_file(small_img, SMALL["base"])
+    old = small_img[190:194]
+    small_cases = [
+        ("across_blocks", [["two blocks", 190, sha(old), "a1b2c3d4"]]),
+        ("unchecked", [["two blocks", 190, None, "a1b2c3d4"]]),
+        ("last_block", [["tail", 192 * 2 + 70, sha(small_img[454:464]), "00" * 10]]),
+        ("two_edits", [["a", 0, None, "ff"], ["b", 400, sha(small_img[400:403]), "010203"]]),
+        ("same_bytes", [["no change", 10, sha(small_img[10:12]), small_img[10:12].hex()]]),
+        ("wrong_old", [["wrong", 100, sha(b"\x00\x00"), "1234"]]),
+        ("past_end", [["too far", 192 * 2 + 78, None, "112233"]]),
+        ("empty_edit", [["nothing", 5, sha(b""), ""]]),
+    ]
+    apply_cases = []
+    for name, edits in small_cases:
+        c = {"name": name, "edits": edits}
+        try:
+            r = FW.apply_edits(small, [tuple(e) for e in edits])
+            c["out"] = hx(r)
+        except ValueError as e:
+            c["error"] = str(e)
+        apply_cases.append(c)
+
+    picks = sorted({0, 1, len(msgs) - 2, len(msgs) - 1, *changed})
+    return {
+        "constants": {"STOCK_SHA256": FW.STOCK_SHA256, "V207_SHA256": FW.V207_SHA256, "TRAILER": FW.TRAILER,
+                      "HEADER": list(D.HEADER), "BLOCK": D.BLOCK,
+                      "EDITS": [[w, at, old_sha, new] for (w, at, old_sha, new) in FW.EDITS]},
+        "synthetic": {
+            "spec": SYN, "image_sha256": sha(syn_image()), "stock_sha256": sha(stock), "stock_len": len(stock),
+            "messages": len(msgs), "lengths": sorted({len(m) for m in msgs}),
+            "spans": {"count": len(spans), "first": list(spans[0]), "last": list(spans[-1])},
+            "changed": changed,
+            "picks": [{"k": k, "stock": hx(msgs[k]), "raw": hx(raws[k]), "out": hx(omsgs[k]),
+                       "xor": FW.block_xor(raws[k])} for k in picks],
+            "out_sha256": sha(out), "out_len": len(out),
+            "identify_stock": FW.identify(stock), "identify_out": FW.identify(out),
+            "build_v207_error": _err(lambda: FW.build_v207(stock)),
+            "checked_error": _err(lambda: FW.apply_edits(stock, FW.EDITS)),
+        },
+        "small": {"spec": SMALL, "syx": hx(small), "cases": apply_cases,
+                  "spans": [list(s) for s in FW.image_spans([FW.decode_message(m) for m in D.split_messages(small)])]},
+        "decode": [{"msg": hx(m), "raw": hx(FW.decode_message(m))}
+                   for m in [msgs[0], msgs[-1], b"\xf0" + D.HEADER + bytes([0x7F, 0x7F, 0x01]) + b"\xf7",
+                             b"\xf0" + D.HEADER + b"\xf7"]],
+        "encode": [{"raw": hx(raws[0]), "length": len(msgs[0]), "out": hx(FW.encode_message(raws[0], len(msgs[0])))},
+                   {"raw": hx(raws[-1]), "length": len(msgs[-1]),
+                    "out": hx(FW.encode_message(raws[-1], len(msgs[-1])))},
+                   {"raw": "0102030405", "length": 13, "out": hx(FW.encode_message(bytes.fromhex("0102030405"), 13))},
+                   {"raw": "0102030405", "length": 14,
+                    "error": _err(lambda: FW.encode_message(bytes.fromhex("0102030405"), 14))}],
+        "block_xor": [{"in": h, "out": FW.block_xor(bytes.fromhex(h))}
+                      for h in ["", "05", "0102", "ff00ff", hx(pattern(203, 37, 11))]],
+        "identify": [{"sha256": FW.STOCK_SHA256, "out": "stock 1.02"}, {"sha256": FW.V207_SHA256, "out": "V2.07"}],
+    }
+
+
+# ---- recovery downloads and pacing (M3) --------------------------------------------------------------------------
+def ramp_at(off: int, n: int) -> bytes:
+    """The NOR the recovery vectors read: ramp() at an absolute offset."""
+    return bytes(((off + i) * 7 + ((off + i) >> 12)) & 0xFF for i in range(n))
+
+
+def runs(xs) -> list:
+    out = []
+    for x in xs:
+        if out and out[-1][0] == x:
+            out[-1][1] += 1
+        else:
+            out.append([x, 1])
+    return out
+
+
+RECOVERY_AT = 0x480000
+
+
+def _recovery(base=RECOVERY_AT) -> bytes:
+    return D.build_sector_download(ramp_at, base)
+
+
+def download() -> dict:
+    syx = _recovery()
+    msgs = D.split_messages(syx)
+    tiles = D._tile()
+    reader_short = lambda off, n: ramp_at(off, n - 1)
+    builds = [{"base": b, "error": _err(lambda b=b: D.build_sector_download(ramp_at, b))}
+              for b in (0x480001, 0x60000, 0x0, 0x7FFFF)]
+    builds.append({"base": 0x80000, "short_reader": True,
+                   "error": _err(lambda: D.build_sector_download(reader_short, 0x80000))})
+    last = D.build_sector_download(ramp_at, 0x1FE0000)
+
+    bad_xor = bytearray(msgs[5])
+    bad_xor[40] ^= 0x01
+    app = b"".join(D._encode_block(0x60000 + o, ramp_at(0x60000 + o, D.BLOCK)) for o in tiles)
+    stray = msgs[:-1] + [D._encode_block(RECOVERY_AT + W.SECTOR, ramp_at(RECOVERY_AT + W.SECTOR, D.BLOCK))]
+    bad_header = bytearray(msgs[3])
+    bad_header[5] = 0x04
+    bad_trailer_raw = bytearray(FW.decode_message(msgs[2]))
+    bad_trailer_raw[D.BLOCK + 9] = 0x06
+    bad_trailer_raw[-1] = FW.block_xor(bad_trailer_raw)
+    bad_trailer = FW.encode_message(bytes(bad_trailer_raw), len(msgs[2]))
+    upd = update_file(syn_image(), SYN["base"])
+    checks = {
+        "ok": syx, "tail_missing": b"".join(msgs[:-1]), "no_first_block": b"".join(msgs[1:]),
+        "next_sector": b"".join(stray), "bad_checksum": b"".join(msgs[:5] + [bytes(bad_xor)] + msgs[6:]),
+        "app_sector": app, "firmware_file": upd, "empty": b"",
+        "bad_header": b"".join(msgs[:3] + [bytes(bad_header)] + msgs[4:]),
+        "bad_trailer": b"".join(msgs[:2] + [bad_trailer] + msgs[3:]),
+        "duplicated": syx + msgs[7],
+        "reordered": b"".join([msgs[0], msgs[2], msgs[1]] + msgs[3:]),
+    }
+    check_cases = []
+    for name, b in checks.items():
+        c = {"name": name}
+        try:
+            c["base"] = D.check_sector_download(b)
+        except ValueError as e:
+            c["error"] = str(e)
+        if name in ("ok", "firmware_file", "empty"):
+            c["sha256"] = sha(b)
+        else:
+            c["syx"] = hx(b) if len(b) < 4000 else None
+        check_cases.append(c)
+
+    split_cases = []
+    for name, b in [("three", b"\xf0\x01\xf7\xf0\xf7\xf0\x02\x03\xf7"), ("empty", b""),
+                    ("junk_first", b"\x00\xf0\x01\xf7"), ("junk_between", b"\xf0\x01\xf7\x05\xf0\xf7"),
+                    ("no_end", b"\xf0\x01\x02")]:
+        c = {"name": name, "in": hx(b)}
+        try:
+            c["out"] = [hx(m) for m in D.split_messages(b)]
+        except ValueError as e:
+            c["error"] = str(e) if "expected" in str(e) else "ValueError"
+        split_cases.append(c)
+
+    upd_msgs = D.split_messages(upd)
+    up_gaps = D.gaps(upd_msgs)
+    rec_gaps = D.gaps(msgs, D.ERASE_WAIT)
+    return {
+        "constants": {"BLOCK": D.BLOCK, "TRAILER": D.TRAILER, "SOUND_ROM_AT": D.SOUND_ROM_AT,
+                      "LINE_MARGIN": D.LINE_MARGIN, "MSG_GAP": D.MSG_GAP, "ERASE_WAIT": D.ERASE_WAIT,
+                      "SECTOR": W.SECTOR},
+        "recovery": {"base": RECOVERY_AT, "sha256": sha(syx), "len": len(syx), "messages": len(msgs),
+                     "tiles": {"count": len(tiles), "first": tiles[:3], "last": tiles[-3:]},
+                     "picks": [{"k": k, "msg": hx(msgs[k]), "decoded": [D.decode_block_data(msgs[k])[0],
+                                                                        hx(D.decode_block_data(msgs[k])[1])]}
+                               for k in (0, 1, len(msgs) - 2, len(msgs) - 1)],
+                     "sector_sha256": sha(ramp_at(RECOVERY_AT, W.SECTOR)),
+                     "last_sector": {"base": 0x1FE0000, "sha256": sha(last)}},
+        "builds": builds,
+        "checks": check_cases,
+        "split": split_cases,
+        "sector_base_of": [{"in": a, "out": D.sector_base_of(a)} for a in (0, 0x1FFFF, 0x20000, 0x48ABCD, 0x1FFFFFF)],
+        "message_gap": [{"len": n, "out": D.message_gap(n)} for n in (239, 111, 0, 1, 10, 1000)],
+        "gaps": {"update": {"runs": runs(up_gaps), "total": sum(up_gaps), "lengths": runs(len(m) for m in upd_msgs)},
+                 "recovery": {"runs": runs(rec_gaps), "total": sum(rec_gaps)},
+                 "erase_none_first": D.gaps(msgs[:2])},
+    }
+
+
+# ---- the simulator's boot loader (Download Ready) (M3) -----------------------------------------------------------
+class _SleepOn:
+    """time.sleep -> the sim's clock while streaming (jtx-remote's sim tests do the same with monkeypatch)."""
+
+    def __init__(self, clock):
+        self.clock = clock
+
+    def __enter__(self):
+        self.real = time.sleep
+        time.sleep = self.clock.sleep
+
+    def __exit__(self, *a):
+        time.sleep = self.real
+
+
+def _state(sim) -> dict:
+    return {"mode": sim.mode, "os": sim.os, "download_state": sim.download_state,
+            "download_bytes": sim.download_bytes, "violations": len(sim.violations)}
+
+
+def loader_sim() -> dict:
+    stock = update_file(syn_image(), SYN["base"])
+    ours = FW.apply_edits(stock, [(w, at, None, new) for (w, at, _, new) in FW.EDITS])
+    app_len = SYN["n"]
+
+    # 1. a stock unit (nothing in its NOR: "auto" reads no V2.07) flashed with the stock file, then with V2.07
+    sim = VectorSim(os="auto", record=True)
+    d = S.SR18(sim, reply_timeout=0.2)
+    steps = []
+
+    def step(name, fn):
+        at = len(sim.transcript)
+        result = fn()
+        tr = sim.transcript[at:]
+        steps.append({"op": name, "result": result, "state": _state(sim), "frames": len(tr), "digest": digest(tr),
+                      "app_sha256": sha(sim.nor[M.APP_AT:M.APP_AT + app_len]),
+                      "version": bytes(sim.nor[M.VERSION_AT:M.VERSION_AT + 5]).hex()})
+
+    def flash(syx):
+        progress = []
+        with _SleepOn(sim.clock):
+            n = FW.stream_update(sim, syx, progress=lambda k, t: progress.append([k, t]))
+        return {"sent": n, "progress": progress}
+
+    def ping():
+        s, v = d.ping_state(0.05)
+        return [s, list(v) if isinstance(v, tuple) else v]
+
+    step("ping", ping)
+    step("power_cycle_rec", lambda: sim.power_cycle(hold="REC"))
+    step("ping_in_loader", ping)
+    step("flash_stock", lambda: flash(stock))
+    step("power_cycle", lambda: sim.power_cycle())
+    step("ping", ping)
+    step("power_cycle_rec", lambda: sim.power_cycle(hold="REC"))
+    step("flash_v207", lambda: flash(ours))
+    step("power_cycle", lambda: sim.power_cycle())
+    step("ping", ping)
+    step("power_cycle_rec", lambda: sim.power_cycle(hold="REC"))
+    step("flash_stock", lambda: flash(stock))
+    step("power_cycle", lambda: sim.power_cycle())
+    step("ping", ping)
+    update = {"stock_sha256": sha(stock), "v207_sha256": sha(ours), "steps": steps}
+
+    # 2. a recovery: sector 0x480000 erased (a write that stopped), rewritten from the dump; its neighbours untouched
+    syx = _recovery()
+    sim = VectorSim(record=True)
+    sim.nor[RECOVERY_AT - W.SECTOR:RECOVERY_AT + 2 * W.SECTOR] = ramp_at(RECOVERY_AT - W.SECTOR, 3 * W.SECTOR)
+    sim.nor[RECOVERY_AT:RECOVERY_AT + W.SECTOR] = b"\xff" * W.SECTOR
+    sim.nor[RECOVERY_AT + 0x100:RECOVERY_AT + 0x200] = bytes(0x100)          # half-programmed bytes, too
+    sim.power_cycle(hold="REC")
+    progress = []
+    t0 = sim.clock.t
+    with _SleepOn(sim.clock):
+        sent = D.stream_download(sim, syx, progress=lambda k, t: progress.append([k, t]))
+    recovery = {"sent": sent, "progress": progress, "state": _state(sim), "digest": digest(sim.transcript),
+                "frames": len(sim.transcript), "seconds": round(sim.clock.t - t0, 9),
+                "sector_sha256": sha(sim.nor[RECOVERY_AT:RECOVERY_AT + W.SECTOR]),
+                "around_sha256": sha(sim.nor[RECOVERY_AT - W.SECTOR:RECOVERY_AT + 2 * W.SECTOR]),
+                "want_around_sha256": sha(ramp_at(RECOVERY_AT - W.SECTOR, 3 * W.SECTOR))}
+    sim.power_cycle()
+    recovery["after_power_cycle"] = _state(sim)
+
+    # 3. bad messages: the loader hangs (csum / overflow) and takes nothing more until a power cycle
+    msgs = D.split_messages(syx)
+    bad = bytearray(msgs[1])
+    bad[20] ^= 0x01
+    def raw_msg(data: bytes) -> bytes:
+        raw = bytearray(data) + struct.pack("<I", 0x4A0000) + bytes(5) + b"\x05\x00"
+        raw[-1] = FW.block_xor(raw)
+        return FW.encode_message(bytes(raw), 1 + len(D.HEADER) + -(-len(raw) * 8 // 7) + 1)
+
+    big_msg = raw_msg(ramp_at(0x4A0000, 199))          # 199 + 11 = 210 bytes = 240 groups: whole, but too big
+    short_msg = raw_msg(ramp_at(0x4A0000, 11))         # 11 + 11 = 22 bytes: a zero-padded last group
+    exact_msg = raw_msg(ramp_at(0x4A0000, 10))         # 10 + 11 = 21 bytes = 24 groups: a short block, taken
+    low = D._encode_block(0x0, bytes(D.BLOCK))
+    hang_cases = [
+        ("bad_checksum", [msgs[0], bytes(bad), msgs[2]]),
+        ("overflow", [msgs[0], big_msg, msgs[1]]),
+        ("zero_padded_short", [short_msg, msgs[0]]),
+        ("short_exact", [exact_msg, msgs[0]]),
+        ("other_sysex_ignored", [bytes([0xF0, 0x00, 0x00, 0x0E, 0x2D, 0x08, 0x00, 0xF7]), bytes([0x90, 0x24, 0x64]),
+                                 msgs[0]]),
+        ("boot_loader_address", [low]),
+    ]
+    hangs = []
+    for name, seq in hang_cases:
+        sim = VectorSim(record=True)
+        sim.power_cycle(hold="REC")
+        st = []
+        for m in seq:
+            sim.send(m)
+            st.append({"in": hx(m) if len(m) < 64 else sha(m), "state": _state(sim)})
+        sim.power_cycle()
+        hangs.append({"name": name, "steps": st, "msgs": [hx(m) for m in seq], "after": _state(sim),
+                      "nor_sha256": sim.nor_sha256()})
+    return {"update": update, "recovery": recovery, "hangs": hangs}
 
 
 def main() -> None:
@@ -744,6 +1076,9 @@ def main() -> None:
         "soundrom.json": soundrom(),
         "wav.json": wav(),
         "dumpstore.json": dumpstore(),
+        "firmware.json": firmware(),
+        "download.json": download(),
+        "loader_sim.json": loader_sim(),
     }
     sums = {}
     for name, data in files.items():
