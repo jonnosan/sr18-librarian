@@ -14,6 +14,7 @@ import { FW_CODE, KEYS } from "../src/write/stub";
 import { PLAYING } from "../src/write/panel";
 import { PLAYING_TEXT, type SimSR18 } from "../src/sim/sim";
 import { LOCK_GRACE_MS, UNIT_LOCK, withUnitLock } from "../src/ui/guards";
+import { POLL_MS } from "../src/ui/RemotePanelView";
 
 let root: HTMLElement;
 
@@ -117,6 +118,7 @@ describe("the Remote panel with the Demo unit", () => {
     expect(button("▶ PLAY").classList.contains("untested")).toBe(true);
     expect(button("■ STOP").classList.contains("untested")).toBe(false);
     expect([...root.querySelectorAll("button.key")].some((b) => /RECORD SETUP|COUNT/.test(b.textContent!))).toBe(false);
+    expect([...root.querySelectorAll("button")].some((b) => /code 9(,|$)/.test(b.title))).toBe(false); // no button sends 9
     button("▶ PLAY").click();
     await until(() => text().includes("the unit is playing"));
     expect(s.running()).toBe(true);
@@ -185,6 +187,46 @@ describe("the Remote panel with the Demo unit", () => {
     await until(() => sent > at + 2);
   });
 
+  it("a unit that stops answering: Live goes off and the reads stop (no retry loop)", async () => {
+    await openRemote();
+    const s = sim();
+    let sent = 0;
+    s.send = () => {
+      sent++; // nothing comes back: the cable is out
+    };
+    await until(() => text().includes("did not answer the screen read"), 8000);
+    expect(text()).toContain("Live is off");
+    const at = sent;
+    await sleep(1000);
+    expect(sent).toBe(at);
+  });
+
+  it("reads are spaced at least POLL_GAP_MS apart, at most about three a second", async () => {
+    await openRemote();
+    const s = sim();
+    let peeks = 0;
+    const send = s.send.bind(s);
+    s.send = (m) => {
+      peeks++;
+      send(m);
+    };
+    await sleep(2000);
+    expect(peeks).toBeLessThanOrEqual(2 * Math.ceil(2000 / POLL_MS) + 2);
+    expect(peeks).toBeGreaterThan(4);
+  });
+
+  it("keys are refused while a step of this page holds the unit (a backup)", async () => {
+    const locks = fakeLocks();
+    await openRemote();
+    locks.other = true; // a write, flash or backup in this or another tab: it holds the unit's lock for minutes
+    for (const k of ["■ STOP", "▶ PLAY", "ERASE", "SAVE/COPY"]) {
+      button(k).click();
+      await until(() => text().includes("Not sent: the unit is busy"), LOCK_GRACE_MS + 3000);
+    }
+    expect(sim().fnCalls).toEqual([]);
+    locks.other = false;
+  });
+
   it("Live off stops the reads", async () => {
     await openRemote();
     const live = root.querySelector(".remote-head input[type=checkbox]") as HTMLInputElement;
@@ -218,7 +260,7 @@ describe("sound-ROM reads refuse a playing unit", () => {
     await until(() => text().includes("Samples 14"));
   });
 
-  it("Back up ROM: refused at the start, and stopped between banks when the unit starts playing", async () => {
+  it("Back up ROM: refused at the start, and stopped at the next sector check when the unit starts playing", async () => {
     const stores = new MemoryStores();
     const store = stores.open(DEMO_LABEL);
     const rom = demoRom();
@@ -237,16 +279,107 @@ describe("sound-ROM reads refuse a playing unit", () => {
     await until(() => !!root.querySelector(".playing"));
     expect(root.querySelector(".playing")!.textContent).toContain(`Not started: ${PLAYING}`);
     expect((await dumpStatus(store)).done).toBe(30);
-    // stopped: the backup starts; the unit starts playing during bank 0, so bank 1 is not begun
+    // stopped: the backup starts; the unit starts playing during bank 0, and it stops at that sector's check
     s.setRunning(false);
     button("the backup").click();
     await until(() => [...root.querySelectorAll(".bank.part, .bank.current")].length > 0, 20000);
     s.setRunning(true);
     await until(() => !!root.querySelector(".playing"), 30000);
-    expect(root.querySelector(".playing")!.textContent).toContain(`Stopped between banks (Resume carries on from there): ${PLAYING}`);
-    const st = await dumpStatus(store);
-    expect(st.done).toBe(31); // bank 0 finished (the check is between banks), bank 1 not begun
+    expect(root.querySelector(".playing")!.textContent).toContain(`Stopped (Resume carries on from there): ${PLAYING}`);
+    let st = await dumpStatus(store);
+    expect(st.done).toBe(30); // bank 0 not finished, bank 1 not begun
     expect(st.banks[1]!.bytes).toBe(0);
     expect(s.bank).toBe(0); // the latch put back
-  }, 60000);
+    // Resume once stopped: it carries on and both banks come in, the same bytes as the ROM
+    s.setRunning(false);
+    button("Resume the backup").click();
+    await until(() => text().includes("All 32 banks are in."), 60000);
+    st = await dumpStatus(store);
+    expect(st.done).toBe(32);
+    for (const b of [0, 1]) expect(await store.read(binName(b), 0, BANK_BYTES)).toEqual(rom.subarray(b * BANK_BYTES, (b + 1) * BANK_BYTES));
+  }, 120000);
+
+  it("Back up ROM: a playing unit that re-latches the bank under the reads and the hash is caught, nothing kept as done", async () => {
+    const stores = new MemoryStores();
+    const store = stores.open(DEMO_LABEL);
+    const rom = demoRom();
+    for (let b = 1; b < 32; b++) {
+      const bank = new Uint8Array(BANK_BYTES).fill(0xff);
+      bank.set(rom.subarray(b * BANK_BYTES, (b + 1) * BANK_BYTES));
+      await store.put(binName(b), bank);
+    }
+    mount(stores);
+    await until(() => text().includes("not checked"));
+    const s = sim();
+    // The unit as it was found: while it plays, every latch write is followed by the music's own bank (here bank
+    // 5), so the reads and the unit's hash of them both see bank 5 and agree.
+    const sAny = s as any;
+    const pokeOp = sAny.pokeOp.bind(s);
+    sAny.pokeOp = (pl: number[]) => {
+      pokeOp(pl);
+      if (s.running()) s.relatch(5);
+    };
+    button("3 Back up ROM").click();
+    await until(() => text().includes("Start the backup") || text().includes("Resume the backup"));
+    button("the backup").click();
+    await until(() => [...root.querySelectorAll(".bank.part, .bank.current")].length > 0, 20000);
+    s.setRunning(true);
+    await until(() => !!root.querySelector(".playing"), 30000);
+    expect(root.querySelector(".playing")!.textContent).toContain(PLAYING);
+    expect((await dumpStatus(store)).done).toBe(31); // bank 0 is not taken as done
+    s.setRunning(false);
+    button("Resume the backup").click();
+    await until(() => text().includes("All 32 banks are in."), 60000);
+    expect(await store.read(binName(0), 0, BANK_BYTES)).toEqual(rom.subarray(0, BANK_BYTES)); // the right bytes
+  }, 120000);
+
+  it("the Library's live list read: a unit that starts playing mid-read is refused, not misread", async () => {
+    mount();
+    await until(() => text().includes("not checked"));
+    const s = sim();
+    const sAny = s as any;
+    const pokeOp = sAny.pokeOp.bind(s);
+    let latches = 0;
+    sAny.pokeOp = (pl: number[]) => {
+      pokeOp(pl);
+      if (s.bank !== 0 || latches++ > 3) {
+        s.setRunning(true);
+        s.relatch(7);
+      }
+    };
+    button("Library").click();
+    await until(() => text().includes("read the lists from the unit itself"));
+    button("read the lists from the unit itself").click();
+    await until(() => !!root.querySelector(".playing"), 20000);
+    expect(root.querySelector(".playing")!.textContent).toContain(PLAYING);
+    expect(text()).not.toContain("outside");
+    expect(text()).not.toContain("Samples 14");
+  });
+
+  it("a live Library's samples and TSV are refused while the unit plays", async () => {
+    mount();
+    await until(() => text().includes("not checked"));
+    button("Library").click();
+    await until(() => text().includes("read the lists from the unit itself"));
+    button("read the lists from the unit itself").click();
+    await until(() => text().includes("Samples 14"));
+    const s = sim();
+    s.setRunning(true);
+    let sent = 0;
+    const send = s.send.bind(s);
+    s.send = (m) => {
+      sent++;
+      send(m);
+    };
+    const peeks = () => sent;
+    let at = peeks();
+    button("WAV").click();
+    await until(() => !!root.querySelector(".playing"));
+    expect(peeks() - at).toBe(1); // the run flag only
+    at = peeks();
+    button("Download as TSV").click();
+    await until(() => !!root.querySelector(".playing"));
+    await sleep(50);
+    expect(peeks() - at).toBe(1);
+  });
 });

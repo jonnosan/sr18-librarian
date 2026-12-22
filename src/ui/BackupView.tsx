@@ -12,6 +12,7 @@ import type { Connection } from "./connection";
 import { download } from "./download";
 import { KeepAwake, persistStorage, warnOnLeave, withUnitLock, yieldToPage } from "./guards";
 import { UnitPlaying, refuseIfPlaying } from "../write/panel";
+import { running as unitRunning } from "../write/stub";
 import { PlayingNote } from "./playing";
 
 const TOTAL = NUM_BANKS * BANK_BYTES;
@@ -113,7 +114,10 @@ export function BackupView(props: {
       if (ping.state !== "ok") {
         return { phase: "stopped", message: "The unit does not answer as V2.07. Check it in step 1 first (the backup needs the V2.07 monitor)." };
       }
-      // A playing unit re-latches the flash bank under the reads: checked here, and again before each bank.
+      // A playing unit re-latches the flash bank under the reads, and under the unit's own hash of them (so a sector
+      // read and hashed while it plays can match and still be the wrong bank): checked here, before each bank, and
+      // after each sector's hash (checked or not). A stop leaves the sector in the .part; Resume checks it on the
+      // unit again before going on.
       try {
         await refuseIfPlaying(conn.unit);
       } catch (e) {
@@ -144,6 +148,7 @@ export function BackupView(props: {
             }
           }
         }
+        if (e.kind === "reread" || e.kind === "checked") await refuseIfPlaying(conn.unit);
         if (e.kind === "reread") t.rereads++;
         if (e.kind === "checked") t.checked++;
         const now = performance.now();
@@ -168,7 +173,11 @@ export function BackupView(props: {
         return { phase: "done", message: "" } as Run;
       } catch (e) {
         if (e instanceof DumpPaused) return { phase: "paused", message: "Paused. Resume carries on where it stopped." } as Run;
-        if (e instanceof UnitPlaying) return { phase: "stopped", message: "Stopped between banks (Resume carries on from there)", playing: true } as Run;
+        if (e instanceof UnitPlaying) return { phase: "stopped", message: "Stopped (Resume carries on from there)", playing: true } as Run;
+        // A sector whose hash kept differing: most likely the unit started playing meanwhile.
+        if (e instanceof DumpError && (await unitRunning(conn.unit).catch(() => false))) {
+          return { phase: "stopped", message: "Stopped (Resume carries on from there)", playing: true } as Run;
+        }
         const msg = e instanceof DumpError ? e.message : `The backup stopped: ${e instanceof Error ? e.message : String(e)}`;
         return { phase: "stopped", message: `${msg} Start again to carry on from there.` } as Run;
       } finally {

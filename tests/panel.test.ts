@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { toHex } from "../src/core/wire";
 import * as W from "../src/write/stub";
-import { PLAYING, Panel, UnitPlaying, keyCode, readPanel, refuseIfPlaying, screenText } from "../src/write/panel";
+import { PLAYING, Panel, UnitPlaying, checkedReader, keyCode, readPanel, refuseIfPlaying, screenText, whileStopped } from "../src/write/panel";
 import { PLAYING_TEXT } from "../src/sim/sim";
 import { vector } from "./helpers";
 import { unit } from "./writer-helpers";
@@ -81,6 +81,23 @@ describe("the page's panel helpers", () => {
     expect(() => keyCode("COUNT")).toThrow("no key COUNT");
   });
 
+  it("RECORD SETUP and any code that is not a panel key are refused before anything is sent", async () => {
+    for (const bad of [0, 49, 50, 9 + 0x100, 9 + 0x10000, -247, 2 ** 32 + 9, 9.5, NaN, Infinity]) {
+      expect(() => keyCode(bad), String(bad)).toThrow(W.WriteError);
+    }
+    for (const bad of ["__proto__", "constructor", "toString", "hasOwnProperty", "9", ""]) {
+      expect(() => keyCode(bad), bad).toThrow("no key");
+    }
+    const { sim, d } = unit(null, {}, 1000);
+    const p = new Panel(d);
+    for (const bad of [9, "RECSET", "recset", 9 + 0x100, -247, 49]) {
+      await expect(p.press(bad as string | number), String(bad)).rejects.toThrow(W.WriteError);
+    }
+    await expect(p.press(9)).rejects.toThrow("frozen");
+    expect(sim.transcript.filter(([w]) => w === "in").length).toBe(0); // not even the writer was loaded
+    expect(sim.fnCalls).toEqual([]);
+  });
+
   it("readPanel: one 24-byte peek and one 1-byte peek; the screen unstripped", async () => {
     const { sim, d } = unit(null, { screen: "PUMP00" }, 1000);
     const at = sim.transcript.length;
@@ -105,6 +122,41 @@ describe("the page's panel helpers", () => {
     await p.press("STOP");
     expect(sim.running()).toBe(false);
     expect(sim.violations).toEqual([]);
+  });
+
+  it("whileStopped: before and after; a failure while playing is the playing refusal", async () => {
+    const { sim, d } = unit(null, {}, 1000);
+    expect(await whileStopped(d, async () => 7)).toBe(7);
+    await expect(
+      whileStopped(d, async () => {
+        sim.setRunning(true); // started during the read: its bytes are not used
+        return 7;
+      }),
+    ).rejects.toBeInstanceOf(UnitPlaying);
+    await expect(
+      whileStopped(d, async () => {
+        throw new Error("flash range 0x3c1e3d65+4 is outside 0..0x2000000");
+      }),
+    ).rejects.toBeInstanceOf(UnitPlaying);
+    sim.setRunning(false);
+    await expect(whileStopped(d, async () => Promise.reject(new Error("other")))).rejects.toThrow("other");
+  });
+
+  it("checkedReader: the run flag checked at most once per interval", async () => {
+    const { sim, d } = unit(null, {}, 1000);
+    let t = 0;
+    let reads = 0;
+    const r = checkedReader(d, async () => ++reads, 1000, () => t);
+    const peeks = () => sim.transcript.filter(([w]) => w === "in").length;
+    const at = peeks();
+    await r();
+    await r();
+    expect(peeks() - at).toBe(1);
+    sim.setRunning(true);
+    await r(); // not yet due
+    t = 1000;
+    await expect(r()).rejects.toBeInstanceOf(UnitPlaying);
+    expect(reads).toBe(3);
   });
 
   it("refuseIfPlaying", async () => {

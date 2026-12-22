@@ -20,6 +20,8 @@ import { withUnitLock } from "./guards";
 
 /** Milliseconds from the start of one read to the start of the next (about 3 a second). */
 export const POLL_MS = 333;
+/** The least gap between two reads, however slow the last one was: the line is never kept busy by the panel alone. */
+export const POLL_GAP_MS = 150;
 /** How long after PLAY or STOP the page reads the run flag to see whether the unit followed. */
 export const FOLLOW_MS = 400;
 const LOG_MAX = 8;
@@ -157,7 +159,7 @@ export function RemotePanelView(props: {
           return;
         }
       }
-      if (!stopped) cancel = later(() => void tick(), Math.max(0, POLL_MS - (performance.now() - t0)));
+      if (!stopped) cancel = later(() => void tick(), Math.max(POLL_GAP_MS, POLL_MS - (performance.now() - t0)));
     };
     void tick();
     return () => {

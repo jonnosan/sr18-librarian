@@ -10,7 +10,8 @@ import { tarParts } from "../rom/tar";
 import type { Connection } from "./connection";
 import { download } from "./download";
 import { withUnitLock } from "./guards";
-import { UnitPlaying, refuseIfPlaying } from "../write/panel";
+import { UnitPlaying, checkedReader, whileStopped } from "../write/panel";
+import type { StubHost } from "../write/stub";
 import { PlayingNote } from "./playing";
 
 type Tab = "samples" | "sounds" | "kits";
@@ -18,8 +19,10 @@ type Tab = "samples" | "sounds" | "kits";
 interface Lib {
   rom: SoundRom;
   source: string;
-  /** Read from the unit itself (each sample read again over MIDI, under the unit lock). */
+  /** Read from the unit itself (each sample read again over MIDI, under the unit lock, refused while it plays). */
   live: boolean;
+  /** The unit a live library reads from (the one it was opened on, whatever the page has chosen since). */
+  unit: StubHost | null;
   samples: Sample[];
   sounds: Sound[];
   kits: Map<string, string[]>;
@@ -28,7 +31,7 @@ interface Lib {
   byId: Map<string, Sample>;
 }
 
-async function load(read: Reader, source: string, live = false): Promise<Lib> {
+async function load(read: Reader, source: string, unit: StubHost | null = null): Promise<Lib> {
   const rom = new SoundRom(read);
   const samples = await rom.samples(true);
   const sounds = await rom.sounds(true);
@@ -36,7 +39,8 @@ async function load(read: Reader, source: string, live = false): Promise<Lib> {
   return {
     rom,
     source,
-    live,
+    live: unit !== null,
+    unit,
     samples,
     sounds,
     kits,
@@ -142,21 +146,20 @@ export function LibraryView(props: {
     cancel.current = false;
     let bytes = 0;
     const t0 = performance.now();
-    const read: Reader = async (off, n) => {
+    const unit = conn.unit;
+    // A playing unit re-latches the flash bank under the read: the run flag is checked before, between reads (at
+    // most once a second) and after (src/write/panel.ts whileStopped, checkedReader).
+    const read: Reader = checkedReader(unit, async (off: number, n: number) => {
       if (cancel.current) throw new Error("stopped");
-      const out = await conn.unit.readFlash(off, n);
+      const out = await unit.readFlash(off, n);
       bytes += out.length;
       setBusy(`Reading the unit… ${(bytes / 1024).toFixed(1)} KB in ${Math.round((performance.now() - t0) / 1000)} s`);
       return out;
-    };
+    });
     setBusy("Reading the unit…");
     try {
       // One tab, one job at the unit: a backup here or in another tab holds the lock.
-      // A playing unit re-latches the flash bank under the read: check first (one 1-byte peek).
-      const got = await withUnitLock(async () => {
-        await refuseIfPlaying(conn.unit);
-        return load(read, `the unit itself (live, slow)`, true);
-      });
+      const got = await withUnitLock(() => whileStopped(unit, () => load(read, `the unit itself (live, slow)`, unit)));
       if (got === "busy") setError("The unit is busy: a backup is running (in this tab or another). Read the lists from the backup instead.");
       else setLib(got);
     } catch (e) {
@@ -171,11 +174,8 @@ export function LibraryView(props: {
     if (!lib) throw new Error("no library");
     if (!lib.live) return lib.rom.samplePcm({ ...s });
     cancel.current = false;
-    const unit = conn?.unit;
-    const got = await withUnitLock(async () => {
-      if (unit) await refuseIfPlaying(unit);
-      return lib.rom.samplePcm({ ...s });
-    });
+    const unit = lib.unit as StubHost;
+    const got = await withUnitLock(() => whileStopped(unit, () => lib.rom.samplePcm({ ...s })));
     if (got === "busy") throw new Error("The unit is busy: a backup is running (in this tab or another).");
     return got;
   }
@@ -220,7 +220,12 @@ export function LibraryView(props: {
     act("Building the table…", async () => {
       if (!lib) return;
       const flags = t === "samples" ? ["--samples", "--detail", "--usage"] : t === "sounds" ? ["--sounds", "--usage"] : ["--kits"];
-      download(`sr18-${t}.tsv`, new TextEncoder().encode((await catalogueLines(lib.rom, flags)).join("\n") + "\n"), "text/tab-separated-values");
+      // A live library reads the unit again here: under the lock, and refused while it plays, as the other reads.
+      const lines = lib.unit
+        ? await withUnitLock(() => whileStopped(lib.unit as StubHost, () => catalogueLines(lib.rom, flags)))
+        : await catalogueLines(lib.rom, flags);
+      if (lines === "busy") throw new Error("The unit is busy: a backup is running (in this tab or another).");
+      download(`sr18-${t}.tsv`, new TextEncoder().encode(lines.join("\n") + "\n"), "text/tab-separated-values");
     });
 
   const rows = useMemo(() => {

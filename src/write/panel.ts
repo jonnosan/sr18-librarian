@@ -11,7 +11,7 @@
  * Also here, for the page: `UnitPlaying`, the refusal of a read of the sound ROM while the unit plays (a playing
  * unit re-latches the flash bank, so a read would come back as whatever bank the music is using).
  */
-import { BROADCAST, FLASHWRITE, FW_CODE, KEYS, KEY_DOWN, KEY_UP, OP_CALL, REFUSED_KEYS, RUNNING, SCREEN, WriteError, loadWriter, op, running, type StubHost } from "./stub";
+import { BROADCAST, FLASHWRITE, FW_CODE, KEYS, KEY_DOWN, KEY_NAMES, KEY_UP, OP_CALL, REFUSED_KEYS, RUNNING, SCREEN, WriteError, loadWriter, op, running, type StubHost } from "./stub";
 
 export const SCREEN_BYTES = 24;
 
@@ -25,10 +25,18 @@ export function screenText(raw: ArrayLike<number>): string {
   return s;
 }
 
-/** A key by name (any case, as in KEYS) or by code. */
+/**
+ * A key by name (any case, as in KEYS) or by code. Only the panel's own codes (1..48, the values of KEYS) are
+ * taken: the stub passes a full 32-bit word, and how the firmware treats one past 48 (masked to a byte, 0x109 would
+ * be RECORD SETUP) is not known. RECORD SETUP itself is refused in `press`.
+ */
 export function keyCode(key: string | number): number {
-  if (typeof key === "number") return key;
-  const code = KEYS[key.toUpperCase()];
+  if (typeof key === "number") {
+    if (!KEY_NAMES.has(key)) throw new WriteError(`key code ${key} is not one of the panel's keys (1..48); refused`);
+    return key;
+  }
+  const name = String(key).toUpperCase();
+  const code = Object.prototype.hasOwnProperty.call(KEYS, name) ? KEYS[name] : undefined;
   if (code === undefined) throw new WriteError(`no key ${key}`);
   return code;
 }
@@ -71,6 +79,7 @@ export class Panel {
 
   /** Key-down then key-up; a refused key (RECORD SETUP) sends nothing. Loads the stub first if need be. */
   async press(key: string | number): Promise<void> {
+    if (typeof key === "number" && REFUSED_KEYS.has(key)) throw new WriteError(`key code ${key} has frozen the unit; refused`);
     const code = keyCode(key);
     if (REFUSED_KEYS.has(code)) throw new WriteError(`key code ${code} has frozen the unit; refused`);
     await this.ensure();
@@ -99,4 +108,45 @@ export class UnitPlaying extends Error {
 /** Throw UnitPlaying when the unit is playing (one 1-byte peek). */
 export async function refuseIfPlaying(d: StubHost): Promise<void> {
   if (await running(d)) throw new UnitPlaying();
+}
+
+/** How often, at most, a live read checks the run flag between its reads (`checkedReader`). */
+export const PLAYING_CHECK_MS = 1000;
+
+/**
+ * A sound-ROM read that refuses a playing unit: the run flag is checked before `fn`, and again after it (a unit
+ * started meanwhile gave the wrong bytes, so they are not used); a failure of `fn` while the unit plays is reported
+ * as UnitPlaying (a re-latched bank reads as audio, and what is parsed from it fails in odd ways).
+ */
+export async function whileStopped<T>(d: StubHost, fn: () => Promise<T>): Promise<T> {
+  await refuseIfPlaying(d);
+  let out: T;
+  try {
+    out = await fn();
+  } catch (e) {
+    if (!(e instanceof UnitPlaying) && (await running(d).catch(() => false))) throw new UnitPlaying();
+    throw e;
+  }
+  await refuseIfPlaying(d);
+  return out;
+}
+
+/**
+ * `read` with the run flag checked before a read when the last check is `everyMs` old or more, so a long live read
+ * stops soon after the unit starts playing instead of reading audio for minutes.
+ */
+export function checkedReader<A extends unknown[], R>(
+  d: StubHost,
+  read: (...a: A) => Promise<R>,
+  everyMs = PLAYING_CHECK_MS,
+  now: () => number = () => performance.now(),
+): (...a: A) => Promise<R> {
+  let last = -Infinity;
+  return async (...a: A) => {
+    if (now() - last >= everyMs) {
+      await refuseIfPlaying(d);
+      last = now();
+    }
+    return read(...a);
+  };
 }
