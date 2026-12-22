@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import type { PingState } from "../core/monitor";
 import { listPorts, midiSupport, openMidi, type PortChoice } from "../core/port";
 import { cableTest, type CableResult } from "../core/selftest";
-import { DumpCatcher, dumpSyx, type CapturedDump } from "../core/capture";
-import { DEMOS, DEMO_LABEL, demoConnection, demoDump, midiConnection, type Connection } from "./connection";
+import { dumpSyx, type CapturedDump } from "../core/capture";
+import { DEMOS, DEMO_LABEL, demoConnection, midiConnection, type Connection } from "./connection";
 import { MemoryStores, dumpStatus, type DumpStatus, type Stores } from "../rom/dumpstore";
 import { OpfsStores, opfsSupported } from "../rom/opfs";
 import { BackupView } from "./BackupView";
 import { LibraryView } from "./LibraryView";
 import { FirmwareView } from "./FirmwareView";
 import { RecoveryView } from "./RecoveryView";
-import { download } from "./download";
+import { BanksView } from "./BanksView";
+import { RestoreView } from "./RestoreView";
+import { CaptureCard, captureName } from "./CaptureCard";
 
 const REAL = "midi";
 const TRIES = 3;
@@ -35,7 +37,7 @@ function monitorText(s: PingState): string {
   return s.state === "ok" ? `V2.07 monitor (${s.ver},${s.sig})` : s.state === "error" ? "error reply" : "no answer";
 }
 
-type View = "check" | "firmware" | "backup" | "library" | "recovery";
+type View = "check" | "firmware" | "backup" | "banks" | "library" | "restore" | "recovery";
 
 /** The Demo unit takes a firmware update or a recovery this many times faster than the MIDI line. */
 export const DEMO_LOADER_SPEED = 10;
@@ -44,17 +46,16 @@ function defaultStores(): Stores {
   return opfsSupported() ? new OpfsStores() : new MemoryStores();
 }
 
-function stamp(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
-}
-
 export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const [stores, setStores] = useState<Stores>(() => props.stores ?? defaultStores());
   const [dumping, setDumping] = useState(false);
   const [flashing, setFlashing] = useState(false);
   const [recovering, setRecovering] = useState(false);
-  const busy = dumping || flashing || recovering;
+  const [writing, setWriting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const busy = dumping || flashing || recovering || writing || restoring;
+  /** The user-memory backup captured in this session (step 1, or step 4's gate). */
+  const [captured, setCaptured] = useState<CapturedDump | null>(null);
   const demoSpeed = props.demoSpeed ?? DEMO_LOADER_SPEED;
 
   // OPFS can be there and still refuse (Firefox private windows, a worker the browser will not start): keep the
@@ -141,6 +142,12 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
       if (made?.kind === "midi") made.port.close();
     };
   }, [source, access, inId, outId]);
+
+  /** A capture is kept for this session and in the unit's folder in this browser (Restore lists it there). */
+  function keepCapture(d: CapturedDump) {
+    setCaptured(d);
+    if (d.complete) void stores.open(label).put(captureName(d), dumpSyx(d)).catch(() => undefined);
+  }
 
   async function runCheck() {
     // Never while a firmware update or a recovery holds the unit: a ping (and the cable test) to the boot loader
@@ -235,12 +242,18 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
             3 Back up ROM
           </StepLink>
           <span class="sep">›</span>
-          <span class="step off" title="Coming in a later version">4 Banks <em>coming</em></span>
+          <StepLink view="banks" current={view} go={setView}>
+            4 Banks
+          </StepLink>
           <span class="extras">
             <StepLink view="library" current={view} go={setView}>
               Library
             </StepLink>{" "}
-            · <span class="step off">Restore</span> ·{" "}
+            ·{" "}
+            <StepLink view="restore" current={view} go={setView}>
+              Restore
+            </StepLink>{" "}
+            ·{" "}
             <StepLink view="recovery" current={view} go={setView}>
               Recovery
             </StepLink>
@@ -272,19 +285,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               />
             </section>
 
-            {conn && <CaptureCard conn={conn} />}
-
-            <section class="card muted">
-              <h2>Coming next</h2>
-              <ol class="plain">
-                <li>
-                  <b>4 Banks</b>: put your own samples on a user Drum Set.
-                </li>
-                <li>
-                  <b>Restore</b>: put the whole factory sound ROM back from your backup.
-                </li>
-              </ol>
-            </section>
+            {conn && <CaptureCard conn={conn} onCaptured={keepCapture} />}
           </>
         )}
         {/* Kept alive (hidden) while a backup runs, so looking at another view does not stop it. */}
@@ -314,6 +315,35 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               demoSpeed={demoSpeed}
               onRunning={setRecovering}
               goBackup={() => setView("backup")}
+            />
+          </div>
+        )}
+        {(view === "banks" || writing) && (
+          <div hidden={view !== "banks"}>
+            <BanksView
+              conn={conn}
+              stores={stores}
+              label={label}
+              dumpsChanged={dumpsChanged}
+              captured={captured}
+              onCaptured={keepCapture}
+              onRunning={setWriting}
+              goBackup={() => setView("backup")}
+              goRecovery={() => setView("recovery")}
+            />
+          </div>
+        )}
+        {(view === "restore" || restoring) && (
+          <div hidden={view !== "restore"}>
+            <RestoreView
+              conn={conn}
+              stores={stores}
+              label={label}
+              dumpsChanged={dumpsChanged}
+              captured={captured}
+              onRunning={setRestoring}
+              goBackup={() => setView("backup")}
+              goRecovery={() => setView("recovery")}
             />
           </div>
         )}
@@ -460,89 +490,5 @@ function CableView({ cable }: { cable?: CableResult | "running" }) {
       Cable test <Untested />: the page sent 1 SysEx; with MIDI THRU on it came back {n} time{n === 1 ? "" : "s"}{" "}
       {verdict}
     </p>
-  );
-}
-
-function CaptureCard({ conn }: { conn: Connection }) {
-  const [listening, setListening] = useState(false);
-  const [packets, setPackets] = useState<number | null>(null);
-  const [dump, setDump] = useState<CapturedDump | null>(null);
-  const stopRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => () => stopRef.current?.(), []);
-  useEffect(() => {
-    stopRef.current?.();
-    stopRef.current = null;
-    setListening(false);
-    setPackets(null);
-  }, [conn]);
-
-  function start() {
-    const catcher = new DumpCatcher(
-      (d) => {
-        setDump(d);
-        setListening(false);
-        stopRef.current?.();
-        stopRef.current = null;
-      },
-      (n) => setPackets(n),
-    );
-    stopRef.current = conn.port.listen((m) => catcher.feed(m));
-    setPackets(null);
-    setListening(true);
-  }
-
-  function stop() {
-    stopRef.current?.();
-    stopRef.current = null;
-    setListening(false);
-  }
-
-  return (
-    <section class="card">
-      <h2>
-        Optional: capture a user-memory backup <Untested />
-      </h2>
-      <p>
-        The SR-18 can send all its user patterns, songs and Drum Sets out of its MIDI OUT. This page listens and keeps
-        the dump as a .syx file, in this tab only: download it to keep it. Nothing is sent to the unit.
-      </p>
-      {!listening && (
-        <button onClick={start} disabled={!conn}>
-          Capture a user-memory backup
-        </button>
-      )}
-      {listening && (
-        <div>
-          <p class="busy">
-            Listening. On the SR-18: press SYSTEM SETUP, page to 17 (SEND OUT MIDI?) and confirm it.
-            {packets !== null && ` ${packets} packets so far.`}
-          </p>
-          <div class="row">
-            <button onClick={stop}>Stop listening</button>
-            {conn.sim && (
-              <button onClick={() => conn.sim?.sendOutMidi(demoDump())}>Demo: send a dump from the demo unit</button>
-            )}
-          </div>
-        </div>
-      )}
-      {dump && (
-        <div>
-          <p class={dump.complete ? "ok" : "warn"}>
-            {dump.complete ? "✓" : "!"} Captured {dump.at.toLocaleString()}: {dump.packets} packets
-            {dump.complete
-              ? ", count matches the end message."
-              : `; the end message says ${dump.endCount}${dump.badPackets ? `, ${dump.badPackets} with a bad checksum` : ""}. Capture it again.`}
-          </p>
-          {dump.versions.length > 0 && (
-            <p>
-              Its header names {dump.versions.join(", ")} <Untested /> (on V1.02 these are the firmware and boot
-              versions).
-            </p>
-          )}
-          <button onClick={() => download(`sr18-user-memory-${stamp(dump.at)}.syx`, dumpSyx(dump))}>Download .syx</button>
-        </div>
-      )}
-    </section>
   );
 }

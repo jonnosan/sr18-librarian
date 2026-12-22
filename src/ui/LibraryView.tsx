@@ -48,7 +48,7 @@ let audio: AudioContext | null = null;
 let playing: AudioBufferSourceNode | null = null;
 
 /** Play a sample's 16-bit PCM once. */
-function play(s: Sample, pcm: Uint8Array): void {
+export function play(s: Sample, pcm: Uint8Array): void {
   audio ??= new AudioContext();
   playing?.stop();
   const ch = s.channels || 1;

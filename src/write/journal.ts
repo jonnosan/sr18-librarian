@@ -25,6 +25,8 @@ export interface JournalState {
   started: string;
   finished: string | null;
   sectors: JournalSector[];
+  /** When the build's user memory (restore.syx) was written after the sound ROM (the page's second step). */
+  restored?: string | null;
 }
 
 /** SHA-256 over each sector's base address and target hash16: what the journal calls a build. */
@@ -84,6 +86,19 @@ export class InstallJournal {
     if (!this.state) return;
     this.state.finished = this.now().toISOString();
     await this.save();
+  }
+
+  /** The user memory has been written too: the whole job is over. */
+  async markRestored(): Promise<void> {
+    if (!this.state) return;
+    this.state.restored = this.now().toISOString();
+    await this.save();
+  }
+
+  /** Forget the journal (a finished job the page no longer needs to offer). */
+  async clear(): Promise<void> {
+    this.state = null;
+    await this.store.remove(this.name);
   }
 
   /** Sectors last seen being erased and never verified: possibly part-written. */

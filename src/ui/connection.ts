@@ -6,7 +6,7 @@ import { SR18 } from "../core/monitor";
 import type { Port } from "../core/port";
 import { WebMidiPort, type TimedOutput } from "../core/port";
 import { APP_AT, demoStockImage, demoV207Image } from "../loader/firmware";
-import { restoreMessages } from "../formats/sr18file";
+import { SETUP, allocate, fileKey, restoreMessages, setupFile } from "../formats/sr18file";
 import { buildRom, demoRomSpec } from "../rom/buildrom";
 import { SimSR18, type SimOptions } from "../sim/sim";
 
@@ -97,8 +97,15 @@ export function timedOutput(conn: Connection): TimedOutput {
   return (conn.port as WebMidiPort).output;
 }
 
-/** A small user-memory dump for the Demo unit's SEND OUT MIDI: three made-up blocks, no real patterns. */
+/**
+ * A small user-memory dump for the Demo unit's SEND OUT MIDI: the factory Setup alone, as made in code (no patterns,
+ * songs or Drum Sets), laid out as the unit's file system, so it restores as a real backup would.
+ */
 export function demoDump(): Uint8Array[] {
-  const blocks = [0, 1, 2].map((k) => Uint8Array.from({ length: 64 }, (_, i) => (i * 37 + 11 * k) & 0xff));
-  return restoreMessages(blocks);
+  return restoreMessages(allocate(new Map([[fileKey(SETUP, 0), setupFile(null)]])));
+}
+
+/** Forget the Demo units (the tests start each from its factory state). */
+export function resetDemos(): void {
+  sims.clear();
 }

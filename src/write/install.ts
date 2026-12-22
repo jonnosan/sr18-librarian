@@ -267,7 +267,7 @@ export async function install(d: StubHost, read: Reader, up: UploadSet, opts: In
   log(`done in ${(clock() - t0).toFixed(0)} s. The unit plays the new samples after a power-cycle.`);
 }
 
-export interface FactoryOptions extends Omit<InstallOptions, "progress"> {
+export interface FactoryOptions extends InstallOptions {
   go?: boolean;
 }
 
@@ -281,13 +281,18 @@ export async function factoryRom(d: StubHost, read: Reader, opts: FactoryOptions
   const log = opts.log ?? (() => {});
   const clock = opts.clock ?? wallClock;
   const norEnd = opts.norEnd ?? NOR_END;
-  const so = { log, stub, clock, journal: opts.journal, shouldStop: opts.shouldStop };
+  const so = { log, stub, clock, journal: opts.journal, shouldStop: opts.shouldStop,
+    progress: (sector: number, piece: number) => opts.progress?.({ kind: "piece", sector, piece }) };
   const known = await knownImages(read, opts.was ?? []);
   const dump = dumpSectors(read);
   await loadWriter(d, stub);
   const t0 = clock();
   const hashes = new Map<number, number>();
-  for (const s of range(SOUNDROM_LO, norEnd, SECTOR)) hashes.set(s, await norHash(d, s, SECTOR, stub));
+  const all = range(SOUNDROM_LO, norEnd, SECTOR);
+  for (const s of all) {
+    hashes.set(s, await norHash(d, s, SECTOR, stub));
+    await opts.progress?.({ kind: "scan", sector: s, of: all.length });
+  }
   const bad: number[] = [];
   for (const [s, h] of hashes) if (h !== (await dump(s))[1]) bad.push(s);
   log(`${bad.length} sound-ROM sector(s) differ from the dump (${(clock() - t0).toFixed(0)} s)`);
@@ -295,7 +300,9 @@ export async function factoryRom(d: StubHost, read: Reader, opts: FactoryOptions
     const unknown: number[] = [];
     for (const s of bad) if (!(await explained(d, s, hashes.get(s) as number, known, [(await dump(s))[0]], stub))) unknown.push(s);
     refuseForeign(unknown, opts.putBack ?? 0, "factory-rom");
-    for (const s of [...bad.filter((x) => x !== TOC_SECTOR), ...bad.filter((x) => x === TOC_SECTOR)]) {
+    const order = [...bad.filter((x) => x !== TOC_SECTOR), ...bad.filter((x) => x === TOC_SECTOR)];
+    for (const [i, s] of order.entries()) {
+      await opts.progress?.({ kind: "sector", k: i + 1, of: order.length, sector: s });
       await rmwSector(d, s, (await dump(s))[0], await base(d, s, known, stub), so);
     }
   }

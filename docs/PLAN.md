@@ -117,7 +117,11 @@ untested on a unit; the old stub stays the default until V9 has run), U10.
 M2 is built (22 Dec 2026): `dumpRom` with the on-unit check per sector, the OPFS store, import, export and the
 Library, all tried against the Demo unit; V4 and V5 are still to be run on a unit.
 
-M4's write engine is built (22 Dec 2026), without its pages: the bank builder, install (both stubs, the foreign-dump
+M4's pages are built (22 Dec 2026): step 4 (pads, plan and impact, the gate, the journalled write, resume) and
+Restore (a user-memory .syx, and the factory sound ROM: report, then put back, resumable; M5's `factoryRom` page, done early), run end to end against the
+Demo unit in headless Chrome. The RAM staging bench and V8-V11 are still to come.
+
+M4's write engine was built first (22 Dec 2026), without its pages: the bank builder, install (both stubs, the foreign-dump
 guard, a write-ahead journal), factoryRom and restore, ported with parity vectors for every frame and output file, and
 run end to end against the Demo unit (plan, install, restore, power-cycle, the new samples in the host sounds and the
 Drum Set in user memory). On a real dump the page's builder gives the CLI's files byte for byte. The pages, the RAM

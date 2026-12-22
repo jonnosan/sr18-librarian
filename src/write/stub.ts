@@ -287,6 +287,11 @@ export async function peekSector(d: StubHost, sabs: number, length = SECTOR, stu
  * Load the stub (v1) unless it is in RAM already (peeked back): a power-cycle in the middle of a job loses it, and
  * calling the stub when it is not there crashes the unit.
  */
+/** Is the unit playing (a pattern or song running)? jtx-remote `Panel.running`: one peek of its run flag. */
+export async function running(d: StubHost): Promise<boolean> {
+  return (await d.peek(RUNNING, 1))[0] !== 0;
+}
+
 export async function ensureWriter(d: StubHost): Promise<void> {
   const got = await d.peek(FW_CODE, FLASHWRITE.length);
   if (got.length !== FLASHWRITE.length || got.some((b, i) => b !== FLASHWRITE[i])) await loadWriter(d);
