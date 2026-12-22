@@ -5,6 +5,7 @@
 import { SR18 } from "../core/monitor";
 import type { Port } from "../core/port";
 import { WebMidiPort, type TimedOutput } from "../core/port";
+import { later } from "../core/timer";
 import { APP_AT, demoStockImage, demoV207Image } from "../loader/firmware";
 import { SETUP, allocate, fileKey, restoreMessages, setupFile } from "../formats/sr18file";
 import { buildRom, demoRomSpec } from "../rom/buildrom";
@@ -91,7 +92,7 @@ export function timedOutput(conn: Connection): TimedOutput {
       send(data, ts) {
         const due = ts === undefined ? 0 : ts - performance.now();
         if (due <= 0) sim.send(data);
-        else setTimeout(() => sim.send(data), due);
+        else later(() => sim.send(data), due);
       },
     };
   }

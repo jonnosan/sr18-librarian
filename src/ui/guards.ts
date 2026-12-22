@@ -5,6 +5,8 @@
  * Each is skipped where the browser lacks it.
  */
 
+import { yieldNow } from "../core/timer";
+
 export const UNIT_LOCK = "sr18-unit";
 
 /** Run `fn` holding the unit's Web Lock; "busy" when another tab holds it. */
@@ -109,7 +111,11 @@ export async function persistStorage(): Promise<boolean | null> {
   }
 }
 
-/** Let the page paint (a Demo unit answers at once, so a dump would otherwise hold the main thread). */
+/**
+ * Let the page paint (a Demo unit answers at once, so a dump would otherwise hold the main thread). In a hidden tab
+ * it yields without a timer (timer.ts `yieldNow`): a hidden tab's `setTimeout(0)` can wait a second or a minute,
+ * and an install or restore yields after every piece.
+ */
 export function yieldToPage(): Promise<void> {
-  return new Promise((r) => setTimeout(r, 0));
+  return yieldNow();
 }

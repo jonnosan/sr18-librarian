@@ -74,7 +74,8 @@ The estimate is about 2,500 lines of TypeScript plus about 500 for the simulator
   - `hash16` throws on an odd length, as Python does.
 - Pacing:
   - timestamped `output.send(msg, ts)`, scheduled no more than about 1 s ahead;
-  - each message at max(now, the previous one's time + its wait), so a late timer (a hidden tab) never bunches them;
+  - the waits run on a timer worker (`src/core/timer.ts`), which a hidden tab does not throttle;
+  - each message at max(now, the previous one's time + its wait), so a late timer (no worker, a machine that slept) never bunches them;
   - cancel stops the scheduling, calls `clear()` where there is one (Chrome has none) and settles only once what was handed over has gone out.
 - Transport limits:
   - an address allow-list: the latch, the stub and its parameters `0x425D00`–`0x426010`, the staging gap `0x1F35B8`–`0x200000`, and the Setup bytes;

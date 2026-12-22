@@ -10,6 +10,7 @@ import { refuseToSend } from "../loader/firmware";
 import type { Connection } from "./connection";
 import { timedOutput } from "./connection";
 import { KeepAwake, UnitLock, warnOnLeave } from "./guards";
+import { timersInWorker } from "../core/timer";
 import { duration } from "./BackupView";
 
 export type SendOutcome = { ok: true } | { ok: false; sent: number; total: number; message: string };
@@ -54,7 +55,7 @@ export function LoaderSend(props: {
   const [phase, setPhase] = useState<"ready" | "sending" | "stopping">("ready");
   const [sent, setSent] = useState(0);
   const [note, setNote] = useState<string | null>(null);
-  /** Seconds the tab spent hidden while sending (timers slow down there, which stretches the gaps). */
+  /** Seconds the tab spent hidden while sending (the pacing keeps time there, unless the timer worker is missing). */
   const [hiddenS, setHiddenS] = useState(0);
   const abort = useRef<AbortController | null>(null);
   const total = waits.length;
@@ -154,9 +155,20 @@ export function LoaderSend(props: {
         </p>
         {hiddenS > 0 && (
           <p class="warn">
-            ! This tab was in the background for {Math.round(hiddenS)} s. The browser slows a hidden tab's timers,
-            so the gaps between messages grew (messages are never bunched). Whether the boot loader minds long gaps
-            is <Untested />: keep the tab in front until it is done.
+            ! This tab was in the background for {Math.round(hiddenS)} s.{" "}
+            {timersInWorker() ? (
+              <>
+                The pacing runs on a background timer that the browser does not slow down, so the messages kept their
+                timing. A tab in the background can still be stopped (the computer going to sleep, the browser
+                suspending the tab to save memory): keep the tab in front until it is done.
+              </>
+            ) : (
+              <>
+                This browser slows a hidden tab's timers, so the gaps between messages grew (messages are never
+                bunched). Whether the boot loader minds long gaps is <Untested />: keep the tab in front until it is
+                done.
+              </>
+            )}
           </p>
         )}
         {demo && <DemoScreen conn={conn} />}

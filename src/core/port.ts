@@ -8,8 +8,11 @@
  *   SysEx split across several events is joined; bytes before an F0 and a SysEx cut short by another status
  *   byte are dropped and counted.
  * - `pacedSend` schedules a long stream with timestamps, never more than about a second ahead, so a cancel can stop it.
+ *   Its waits (and `sleep`, and `recv`'s timeout) run on the timer worker (timer.ts), so a hidden tab keeps the pace.
  * - The simulator (src/sim) is a Port too: the "Demo unit".
  */
+
+import { later } from "./timer";
 
 export type Bytes = Uint8Array;
 
@@ -145,16 +148,19 @@ export function abortError(signal?: AbortSignal): unknown {
   return signal?.reason ?? new DOMException("Aborted", "AbortError");
 }
 
-/** Resolve after `ms` (or reject when `signal` aborts). */
+/**
+ * Resolve after `ms` (or reject when `signal` aborts). The timer runs in the timer worker where there is one
+ * (timer.ts), so it keeps time while the tab is hidden.
+ */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(abortError(signal));
-    const t = setTimeout(() => {
+    const cancel = later(() => {
       signal?.removeEventListener("abort", onAbort);
       resolve();
-    }, Math.max(0, ms));
+    }, ms);
     const onAbort = () => {
-      clearTimeout(t);
+      cancel();
       reject(abortError(signal));
     };
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -191,7 +197,7 @@ export class QueuePort {
     if (ms <= 0) return null;
     await new Promise<void>((resolve, reject) => {
       const cleanup = () => {
-        clearTimeout(t);
+        cancel();
         signal?.removeEventListener("abort", onAbort);
         if (this.wake === done) this.wake = null;
       };
@@ -203,7 +209,8 @@ export class QueuePort {
         cleanup();
         reject(abortError(signal));
       };
-      const t = setTimeout(done, ms);
+      // `cancel` is read only after this line has run: a timer never fires synchronously.
+      const cancel = later(done, ms);
       this.wake = done;
       signal?.addEventListener("abort", onAbort, { once: true });
     });
@@ -313,8 +320,9 @@ export interface PaceOptions {
  * after it), scheduling at most `aheadMs` into the future. On abort it stops scheduling, calls `output.clear()`
  * (drops what is queued in the browser where there is one: Chrome has none, so up to `aheadMs` of messages still
  * go out), waits until the last message handed over and its wait have passed, and rejects. Resolves when the last
- * message's time and its wait have passed. A late timer (a hidden or throttled tab) never bunches messages: each
- * goes at max(now, the previous one's time + its wait).
+ * message's time and its wait have passed. The default wait is `sleep`, which runs on the timer worker, so a hidden
+ * tab keeps the schedule; a late timer all the same (no worker, a busy page, a machine that slept) never bunches
+ * messages: each goes at max(now, the previous one's time + its wait).
  */
 export async function pacedSend(output: TimedOutput, msgs: ArrayLike<number>[], opts: PaceOptions = {}): Promise<void> {
   const bps = opts.bytesPerSecond ?? 3125;
