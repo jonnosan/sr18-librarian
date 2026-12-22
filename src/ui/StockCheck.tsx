@@ -85,7 +85,14 @@ export function StockCheck(props: {
     // the check comes out unknown and falls to the unit's own backup, as on a real XR20.
     setDemoV106D(conn.sim?.product === "xr20");
     setDemoEdited(conn.sim ? conn.sim.nor.read(DEMO_EDIT_AT, 1)[0] !== demoRom()[DEMO_EDIT_AT] : false);
-  }, [conn]);
+    // Keyed on the unit itself, not the Connection object: the page may hand over a fresh Connection for the same unit
+    // (after Check unit, say), and that must not undo what the user just set here.
+  }, [conn.sim ?? conn.port]);
+
+  // A result says what it was compared with: changing that makes it stale.
+  useEffect(() => {
+    setRun((r) => (r.r === "pinging" || r.r === "hashing" ? r : { r: "idle" }));
+  }, [demoV106D]);
 
   // Is there a complete ROM backup of this unit in the browser (the set to compare with when the unit's isn't V1.06d)?
   useEffect(() => {
