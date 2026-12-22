@@ -6,6 +6,7 @@ import {
   FLASH_NUM_BANKS,
   FLASH_WINDOW,
   LAYERS,
+  PRODUCT_BYTE,
   SAVE_SETUP,
   SETUP_BASE,
   SR18,
@@ -219,7 +220,7 @@ describe("the Demo unit", () => {
       LAYERS: { ...LAYERS },
       PIECE_READ, READ_TRIES, NUM_BANKS, BANK, WINDOW, DESC, TOC_AT, REC, HDR, SAMPLES, MULTISAMPLES, PATTERNS, SONGS,
       PROGRAMS: { ...PROGRAMS },
-      FW_CODE_V2, V2_SIG, OP_NOR_HASH, OP_VERSION, FF_PAGE_AT, NOR_END,
+      FW_CODE_V2, V2_SIG, OP_NOR_HASH, OP_VERSION, FF_PAGE_AT, NOR_END, PRODUCT_BYTE,
     };
     for (const k of Object.keys(c)) if (!k.startsWith("FLASHWRITE")) expect([k, ts[k]]).toEqual([k, c[k]]);
     expect(Object.keys(c).length).toBeGreaterThan(30);

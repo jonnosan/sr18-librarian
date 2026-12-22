@@ -72,6 +72,7 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 .card.muted { color: var(--muted); }
 .note { background: var(--panel); border-left: 3px solid var(--accent); padding: 8px 12px; margin: 0 0 14px; border-radius: 4px; }
 .note.bad { border-left-color: var(--bad); }
+.note.xr20 { border-left-color: var(--warn); }
 .ok { color: var(--ok); font-weight: 600; }
 .warn { color: var(--warn); font-weight: 600; }
 .bad { color: var(--bad); font-weight: 600; }

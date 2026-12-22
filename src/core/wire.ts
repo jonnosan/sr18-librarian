@@ -3,11 +3,14 @@
  * same code; replies use the SR-18 header). Numbers are 7-bit, least significant first (addresses 5 bytes,
  * lengths 2); data bytes are nibble pairs, high nibble first.
  *
- * Port of jtx-remote `jtxremote/devices/sr18.py` (v7, from_v7, nibbles, from_nibbles, frame, parse); the parity
- * vectors in vectors/codec.json hold it to the Python byte for byte.
+ * Port of jtx-remote `jtxremote/devices/sr18.py` (v7, from_v7, nibbles, from_nibbles, frame, parse, header_of); the
+ * parity vectors in vectors/codec.json hold it to the Python byte for byte.
  */
 
 export const HDR = [0x00, 0x00, 0x0e, 0x2d] as const; // Alesis, product 0x2D (SR-18)
+export const XR20_HDR = [0x47, 0x6e] as const; // Akai, product 0x6E (XR20): the parser takes it too
+/** Which product's header a message carries (jtx-remote `header_of`). */
+export type Product = "sr18" | "xr20";
 export const MON_CMD = 0x08;
 export const PING = 0x00;
 export const PEEK = 0x01;
@@ -60,7 +63,9 @@ export function fromNibbles(payload: ArrayLike<number>): Bytes {
   return out;
 }
 
-export function frame(op: number, payload: ArrayLike<number> = []): number[] {
+/** One monitor message. `product` "xr20" uses the XR20 header `F0 47 6E 08` (the simulator's XR20 replies). */
+export function frame(op: number, payload: ArrayLike<number> = [], product: Product = "sr18"): number[] {
+  if (product === "xr20") return [0xf0, ...XR20_HDR, MON_CMD, op, ...Array.from(payload), 0xf7];
   return [0xf0, ...HDR, MON_CMD, op, ...Array.from(payload), 0xf7];
 }
 
@@ -72,14 +77,21 @@ export interface Parsed {
 /** `{op, payload}` for one of our replies or requests, or null. Accepts the SR-18 and the XR20 headers. */
 export function parse(msg: ArrayLike<number>): Parsed | null {
   const m = Array.from(msg);
-  if (m.length < 8 || m[0] !== 0xf0 || m[m.length - 1] !== 0xf7) return null;
-  if (m[1] === 0x00 && m[2] === 0x00 && m[3] === 0x0e && m[4] === 0x2d && m[5] === MON_CMD) {
+  if (m.length < 6 || m[0] !== 0xf0 || m[m.length - 1] !== 0xf7) return null;
+  if (m.length >= 8 && m[1] === 0x00 && m[2] === 0x00 && m[3] === 0x0e && m[4] === 0x2d && m[5] === MON_CMD) {
     return { op: m[6] as number, payload: m.slice(7, -1) };
   }
   if (m[1] === 0x47 && m[2] === 0x6e && m[3] === MON_CMD) {
+    // the XR20 header is two bytes shorter: a ping is 6 bytes, an error reply 7
     return { op: m[4] as number, payload: m.slice(5, -1) };
   }
   return null;
+}
+
+/** Which header a monitor message carries: "sr18", "xr20", or null (not one of ours). */
+export function headerOf(msg: ArrayLike<number>): Product | null {
+  if (parse(msg) === null) return null;
+  return msg[1] === 0x47 ? "xr20" : "sr18";
 }
 
 export function toHex(b: ArrayLike<number>): string {

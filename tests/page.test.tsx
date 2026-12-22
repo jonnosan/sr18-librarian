@@ -61,6 +61,35 @@ describe("F1 page with the Demo units", () => {
     expect(root.textContent).toContain("V2.07 (monitor 1,77)");
   });
 
+  it("V2.07 on an SR-18: the product is shown, no XR20 note", async () => {
+    mount();
+    await choose("demo-v207");
+    button("Check unit").click();
+    await until(() => root.textContent!.includes("answers on"));
+    expect(root.textContent).toContain("Alesis SR-18");
+    expect(root.textContent).toContain("product byte 0; the reply carried the SR-18 header");
+    expect(root.textContent).not.toContain("Akai XR20: untested on a unit");
+  });
+
+  it("an Akai XR20: detected, labelled untested, every step still offered", async () => {
+    mount();
+    await choose("demo-xr20");
+    button("Check unit").click();
+    await until(() => root.textContent!.includes("answers on"));
+    expect(root.textContent).toContain("✓ The XR20 answers on");
+    expect(root.textContent).toContain("V2.07 (monitor 1,77)");
+    expect(root.textContent).toContain("product byte 1; the reply carried the XR20 header");
+    expect(root.querySelector("header .status")!.textContent).toContain("Akai XR20");
+    expect(root.querySelector("main .note.xr20")!.textContent).toContain("Akai XR20: untested on a unit.");
+    expect(root.textContent).not.toContain("Refused");
+    for (const step of ["2 Firmware", "3 Back up ROM", "4 Banks", "Library", "Restore", "Recovery"]) {
+      expect(button(step).disabled).toBe(false);
+    }
+    // another unit forgets it
+    await choose("demo-v207");
+    expect(root.querySelector("main .note.xr20")).toBeNull();
+  });
+
   it("stock with THRU on: silence after 3 tries, then the cable test sees one echo", async () => {
     mount();
     await choose("demo-stock-thru");

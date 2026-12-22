@@ -1,6 +1,6 @@
 [
  {
-  "clock": 0.03264,
+  "clock": 0.03584,
   "name": "framing",
   "sim": {},
   "steps": [
@@ -17,7 +17,9 @@
    {
     "bank": 0,
     "in": "f0476e0800f7",
-    "out": [],
+    "out": [
+     "f000000e2d0840014df7"
+    ],
     "pokes_since_call": 0,
     "violations": 0,
     "wedged": false
@@ -690,6 +692,55 @@
     "in": "f000000e2d0801245d0b02000100f7",
     "out": [
      "f000000e2d0841245d0b020001000003f7"
+    ],
+    "pokes_since_call": 0,
+    "violations": 0,
+    "wedged": false
+   }
+  ]
+ },
+ {
+  "clock": 0.024,
+  "name": "xr20",
+  "sim": {
+   "product": "xr20"
+  },
+  "steps": [
+   {
+    "bank": 0,
+    "in": "f000000e2d0800f7",
+    "out": [
+     "f0476e0840014df7"
+    ],
+    "pokes_since_call": 0,
+    "violations": 0,
+    "wedged": false
+   },
+   {
+    "bank": 0,
+    "in": "f0476e0800f7",
+    "out": [
+     "f0476e0840014df7"
+    ],
+    "pokes_since_call": 0,
+    "violations": 0,
+    "wedged": false
+   },
+   {
+    "bank": 0,
+    "in": "f000000e2d080164570b02000100f7",
+    "out": [
+     "f0476e084164570b020001000001f7"
+    ],
+    "pokes_since_call": 0,
+    "violations": 0,
+    "wedged": false
+   },
+   {
+    "bank": 0,
+    "in": "f000000e2d0805f7",
+    "out": [
+     "f0476e087f05f7"
     ],
     "pokes_since_call": 0,
     "violations": 0,

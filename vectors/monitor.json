@@ -961,5 +961,320 @@
     "f000000e2d087f01f7"
    ]
   ]
+ },
+ {
+  "about": "the app's product byte reads 0: an Alesis SR-18, SR-18 reply header",
+  "after": {
+   "bank": 0,
+   "clock": 0.016,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "identify_sr18",
+  "sim": {},
+  "steps": [
+   {
+    "args": [],
+    "op": "ping_state",
+    "result": [
+     "ok",
+     [
+      1,
+      77
+     ]
+    ]
+   },
+   {
+    "args": [],
+    "op": "identify",
+    "result": {
+     "byte": 0,
+     "header": "sr18",
+     "key": "sr18",
+     "product": "Alesis SR-18",
+     "warning": null
+    }
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f000000e2d0840014df7"
+   ],
+   [
+    "in",
+    "f000000e2d080164570b02000100f7"
+   ],
+   [
+    "out",
+    "f000000e2d084164570b020001000000f7"
+   ]
+  ]
+ },
+ {
+  "about": "the product byte reads 1: an Akai XR20, XR20 reply header (writes allowed)",
+  "after": {
+   "bank": 0,
+   "clock": 0.04128,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "identify_xr20",
+  "sim": {
+   "product": "xr20"
+  },
+  "steps": [
+   {
+    "args": [],
+    "op": "ping_state",
+    "result": [
+     "ok",
+     [
+      1,
+      77
+     ]
+    ]
+   },
+   {
+    "args": [],
+    "op": "identify",
+    "result": {
+     "byte": 1,
+     "header": "xr20",
+     "key": "xr20",
+     "product": "Akai XR20",
+     "warning": null
+    }
+   },
+   {
+    "args": [
+     4386468,
+     1
+    ],
+    "op": "peek",
+    "result": "0a"
+   },
+   {
+    "args": [
+     4386468,
+     "03"
+    ],
+    "op": "poke",
+    "result": null
+   },
+   {
+    "args": [
+     63098
+    ],
+    "op": "call",
+    "result": 0
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "out",
+    "f0476e0840014df7"
+   ],
+   [
+    "in",
+    "f000000e2d080164570b02000100f7"
+   ],
+   [
+    "out",
+    "f0476e084164570b020001000001f7"
+   ],
+   [
+    "in",
+    "f000000e2d0801245d0b02000100f7"
+   ],
+   [
+    "out",
+    "f0476e0841245d0b02000100000af7"
+   ],
+   [
+    "in",
+    "f000000e2d0802245d0b020001000003f7"
+   ],
+   [
+    "out",
+    "f0476e0842245d0b020003f7"
+   ],
+   [
+    "in",
+    "f000000e2d08037a6c030000f7"
+   ],
+   [
+    "out",
+    "f0476e08430000000000f7"
+   ]
+  ]
+ },
+ {
+  "about": "byte 1 with the SR-18 reply header (an XR20 on V2.07 as built): a warning, no refusal",
+  "after": {
+   "bank": 0,
+   "clock": 0.01024,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "identify_xr20_sr18_header",
+  "sim": {
+   "ram": [
+    [
+     4385764,
+     1
+    ]
+   ]
+  },
+  "steps": [
+   {
+    "args": [],
+    "op": "identify",
+    "result": {
+     "byte": 1,
+     "header": "sr18",
+     "key": "xr20",
+     "product": "Akai XR20",
+     "warning": "the product byte says Akai XR20 but the reply came with the SR-18 header (V2.07's monitor as built replies with the SR-18 header on both products, so an XR20 on V2.07 is expected to answer this way)"
+    }
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d080164570b02000100f7"
+   ],
+   [
+    "out",
+    "f000000e2d084164570b020001000001f7"
+   ]
+  ]
+ },
+ {
+  "about": "byte 0 with the XR20 reply header: a warning, no refusal",
+  "after": {
+   "bank": 0,
+   "clock": 0.0096,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "identify_sr18_xr20_header",
+  "sim": {
+   "product": "xr20",
+   "ram": [
+    [
+     4385764,
+     0
+    ]
+   ]
+  },
+  "steps": [
+   {
+    "args": [],
+    "op": "identify",
+    "result": {
+     "byte": 0,
+     "header": "xr20",
+     "key": "sr18",
+     "product": "Alesis SR-18",
+     "warning": "the product byte says Alesis SR-18 but the reply came with the XR20 header"
+    }
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d080164570b02000100f7"
+   ],
+   [
+    "out",
+    "f0476e084164570b020001000000f7"
+   ]
+  ]
+ },
+ {
+  "about": "a product byte that is neither 0 nor 1: unknown (byte N), no warning",
+  "after": {
+   "bank": 0,
+   "clock": 0.01024,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "identify_unknown",
+  "sim": {
+   "ram": [
+    [
+     4385764,
+     66
+    ]
+   ]
+  },
+  "steps": [
+   {
+    "args": [],
+    "op": "identify",
+    "result": {
+     "byte": 66,
+     "header": "sr18",
+     "key": null,
+     "product": "unknown (byte 66)",
+     "warning": null
+    }
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d080164570b02000100f7"
+   ],
+   [
+    "out",
+    "f000000e2d084164570b020001000402f7"
+   ]
+  ]
+ },
+ {
+  "about": "an ERROR reply to the product peek",
+  "after": {
+   "bank": 0,
+   "clock": 0.00704,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "identify_refused",
+  "sim": {
+   "product": "xr20",
+   "refuse": {
+    "1": [
+     1
+    ]
+   }
+  },
+  "steps": [
+   {
+    "args": [],
+    "error": "MonitorRefused",
+    "op": "identify",
+    "refused_op": 1
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d080164570b02000100f7"
+   ],
+   [
+    "out",
+    "f0476e087f01f7"
+   ]
+  ]
  }
 ]

@@ -22,6 +22,7 @@ import { UnitLock } from "./guards";
 import { DemoScreen, LoaderSend, type SendOutcome } from "./LoaderSend";
 import type { Stores } from "../rom/dumpstore";
 import { StockCheck, type StockGate } from "./StockCheck";
+import { XR20_FIRMWARE, XR20_UNTESTED, isXr20, type Found } from "./product";
 
 type Target = { what: "V2.07" | "stock 1.02"; bytes: Uint8Array; name: string };
 
@@ -67,6 +68,8 @@ export function FirmwareView(props: {
   /** Where this unit's ROM backup is kept: the stock check compares with it when the unit's sound ROM isn't V1.06d. */
   stores: Stores;
   label: string;
+  /** What step 1 found (an Akai XR20 gets notes here, never a refusal). */
+  found?: Found | null;
   onRunning?: (on: boolean) => void;
   goCheck?: () => void;
   goRestore?: () => void;
@@ -230,6 +233,11 @@ export function FirmwareView(props: {
       <p class="muted">
         Alesis' ld32-app-1.02.syx (in the SR-18 1.02 update zip from Alesis).
       </p>
+      {isXr20(props.found ?? null) && (
+        <p class="note xr20">
+          <b>{XR20_UNTESTED}</b> {XR20_FIRMWARE}
+        </p>
+      )}
       <div class="row">
         <input ref={input} type="file" accept=".syx,application/octet-stream" disabled={lockedOut} onChange={pick} aria-label="Choose the update file" />
         {demo && (
@@ -346,6 +354,7 @@ export function FirmwareView(props: {
             conn={conn}
             stores={props.stores}
             label={props.label}
+            found={props.found ?? null}
             onGate={setStockGate}
             onRunning={setCheckingRom}
             goRestore={props.goRestore}

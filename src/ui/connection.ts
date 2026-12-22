@@ -20,13 +20,14 @@ export interface DemoKind {
 
 /**
  * The Demo units. All but the error one run whatever app their NOR holds (`os: "auto"`), so flashing one in step 2
- * changes how it answers after a power cycle: the stock ones start on the made-up stock 1.02 app, the V2.07 one
- * on the made-up V2.07.
+ * changes how it answers after a power cycle: the stock ones start on the made-up stock 1.02 app, the V2.07 ones
+ * on the made-up V2.07. The XR20 one is the same unit with the app's product byte set (and the XR20 reply header).
  */
 export const DEMOS: DemoKind[] = [
   { id: "demo-v207", name: "Demo unit: V2.07", opts: { os: "auto" } },
   { id: "demo-stock-thru", name: "Demo unit: stock 1.02, MIDI THRU on", opts: { os: "auto", thru: true }, stock: true },
   { id: "demo-stock", name: "Demo unit: stock 1.02, THRU off", opts: { os: "auto" }, stock: true },
+  { id: "demo-xr20", name: "Demo unit: Akai XR20 on V2.07", opts: { os: "auto", product: "xr20" } },
   { id: "demo-error", name: "Demo unit: refuses ping (error reply)", opts: { os: "V2.07", refuse: { 0: [0] } } },
 ];
 

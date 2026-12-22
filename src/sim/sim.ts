@@ -33,7 +33,21 @@
  */
 import type { Bytes, Port } from "../core/port";
 import { sleep } from "../core/port";
-import { CALL, ERROR, PEEK, PING, POKE, REPLY, frame, fromNibbles, fromV7, nibbles, parse, v7 } from "../core/wire";
+import {
+  CALL,
+  ERROR,
+  PEEK,
+  PING,
+  POKE,
+  REPLY,
+  frame,
+  fromNibbles,
+  fromV7,
+  nibbles,
+  parse,
+  v7,
+  type Product,
+} from "../core/wire";
 import {
   CORE_MMR_LO,
   FLASH_BANK_BYTES,
@@ -41,6 +55,7 @@ import {
   FLASH_NUM_BANKS,
   FLASH_WINDOW,
   LAYERS,
+  PRODUCT_BYTE,
   SAVE_SETUP,
   channelAddr,
   type Layer,
@@ -161,6 +176,11 @@ export class Nor {
 }
 
 export interface SimOptions {
+  /**
+   * "xr20": an Akai XR20 (same board, same app): the product byte reads 1 and the replies carry the XR20 header
+   * (V2.07 as built replies with the SR-18 header on both; the sim answers with the product's own). Untested on a unit.
+   */
+  product?: Product;
   /** "V2.07" answers the monitor; "1.02" is stock and silent; "auto" reads the version string in the NOR. */
   os?: "V2.07" | "1.02" | "auto";
   strict?: boolean;
@@ -192,6 +212,7 @@ export interface SimOptions {
 export class SimSR18 implements Port {
   readonly label: string;
   readonly osSetting: "V2.07" | "1.02" | "auto";
+  readonly product: Product;
   readonly nor = new Nor();
   sf: Uint8Array;
   /** The serial flash as the unit mounted it at the last power-on. */
@@ -242,6 +263,8 @@ export class SimSR18 implements Port {
 
   constructor(opts: SimOptions = {}) {
     this.osSetting = opts.os ?? "V2.07";
+    this.product = opts.product ?? "sr18";
+    if (this.product !== "sr18" && this.product !== "xr20") throw new Error(`product is "sr18" or "xr20"`);
     this.strict = opts.strict ?? true;
     this.runMax = opts.run ?? RUN;
     this.record = opts.record ?? false;
@@ -278,6 +301,7 @@ export class SimSR18 implements Port {
     for (const name of Object.keys(LAYERS) as Layer[]) {
       this.ram[channelAddr(name)] = this.stored[name] ?? this.factory[name];
     }
+    this.ram[PRODUCT_BYTE] = this.product === "xr20" ? 1 : 0; // the app's start-up product probe
     this.nor.powerOn();
     this.mountedSf = Uint8Array.from(this.sf);
     this.mode = hold === "REC" ? "download" : "app";
@@ -468,7 +492,7 @@ export class SimSR18 implements Port {
   }
 
   private reply(op: number, payload: ArrayLike<number> = []): void {
-    const m = Uint8Array.from(frame(op, payload));
+    const m = Uint8Array.from(frame(op, payload, this.product));
     this.emit(m);
     if (this.duplicate) this.emit(m);
   }

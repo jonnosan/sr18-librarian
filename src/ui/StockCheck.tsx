@@ -23,6 +23,7 @@ import { DEMO_BACKUP_REFUSED, isDemoBackup } from "./bankflow";
 import { demoRom, type Connection } from "./connection";
 import { withUnitLock, yieldToPage } from "./guards";
 import { Bar, Untested, hx7 } from "./WriteParts";
+import { XR20_FACTORY, XR20_UNTESTED, isXr20, type Found } from "./product";
 
 const SECTORS = (NOR_END - SOUNDROM_LO) / SECTOR;
 /** What has to be typed to send stock over a sound ROM the page can't vouch for. */
@@ -51,6 +52,8 @@ export function StockCheck(props: {
   conn: Connection;
   stores: Stores;
   label: string;
+  /** What step 1 found: an Akai XR20 gets a note that the built-in table won't match (its sounds differ). */
+  found?: Found | null;
   onGate: (g: StockGate) => void;
   onRunning?: (on: boolean) => void;
   goRestore?: () => void;
@@ -166,6 +169,11 @@ export function StockCheck(props: {
         each of its {SECTORS} sound-ROM sectors and the page compares them with the factory hashes it carries:{" "}
         {SOUNDROM_V106D.name}, from one unit's dump. Other sound-ROM versions are untested. No ROM backup is needed.
       </p>
+      {isXr20(props.found ?? null) && (
+        <p class="note xr20">
+          <b>{XR20_UNTESTED}</b> {XR20_FACTORY}
+        </p>
+      )}
       {demo && (
         <div class="row">
           <button disabled={busy} onClick={demoEdit}>

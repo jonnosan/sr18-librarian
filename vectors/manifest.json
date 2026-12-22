@@ -49,6 +49,7 @@
   "PING": 0,
   "PING_TIMEOUT_MS": 500,
   "POKE": 2,
+  "PRODUCT_BYTE": 4385764,
   "PROGRAMS": {
    "aux": 524292,
    "bass": 524308,
@@ -77,7 +78,7 @@
  },
  "files": {
   "bank.json": "4a93a42c93d05e38e23c7f8fadaaea0e446efaadecd8656ead85851c32cd1e04",
-  "codec.json": "c56e8c0cd726e115b26f8ef8982521e304bc158cdcd9a737b136e6f1f5bdc670",
+  "codec.json": "a25805b14c49894c0c56f8c523b2ea3ba40bd35450b4c693bba2f3e61553a7d6",
   "download.json": "f6c1eddd61b2176e99db975065c34ef68a324eebdb726f4ef6c28c66ac40d1ee",
   "dump.json": "df6c5865acd2c9da2905a225f6dfe66f17ac3c351e14c53c7774cfc95ad7c2b4",
   "dumpstore.json": "45f8701f80da72e3de83bbf7cf378908de1ec48a2cda465a4472d60a1fcc6099",
@@ -86,10 +87,10 @@
   "hash16.json": "2e5e657cbda7ed674ba785999d940dd9f4ecfa40de095ed3a4f80cf4627c6c2a",
   "install.json": "982bba3454f4a4aeef6b5d15f770f39dd1f938fe148fe3927e81791f5f6fd150",
   "loader_sim.json": "208dbaf5af3dfb9cd0403c33dfb2db3810dc0fe896fa00fae1a75c601610642b",
-  "monitor.json": "c3faf176cb6145e048b123d0f639a2a704b1c02c0c347a36b911a424e53a4b00",
+  "monitor.json": "bae2ad5c59ba11919b6d80c1e2bf064c44f11c27fd84aed01c50153cb4c3a022",
   "restore.json": "57a4b6694b52d021ceff23b0b8d39812ee45a40dc2d247f6f6d7c713f50b60ab",
   "rmw.json": "5745bdb4e380112f875d2bed4fa3415c73a9e67dec5e6c1eb1b2aec0f69df025",
-  "sim_raw.json": "f84d46bc646e579ee16bea44befe4725c141e3f3dfbe813d03c58c8fae8b8326",
+  "sim_raw.json": "35fab514f40d15550d09644b1a69e3251030ea5591ba3b22891461d9aef30f90",
   "soundrom.json": "f12ac9ef8a2445b0a3437262d012ce7b1c213071d5349643bd6740918f7fbadc",
   "sr18file.json": "c3b2746b2e42b89044e6a6aa43b771665f12f8491e6661798b8febe35c10f201",
   "stub.json": "0fdc6ae17d4d467bc98207af6af5e73cd65671bb4bfe5a987285acfce1f9c6ff",
@@ -99,7 +100,7 @@
  },
  "generator": 5,
  "jtx_remote": {
-  "commit": "982d3070614a90935c6faf9cca54a1519d0767a8",
+  "commit": "5ae727273a2fc61ec410427bc4cfa166aec50bd5",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }

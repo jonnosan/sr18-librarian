@@ -350,6 +350,32 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     await until(sendable);
   }, 60000);
 
+  it("an Akai XR20: the notes, the check against its own backup, and the send allowed", async () => {
+    const stores = new MemoryStores();
+    await demoBackup(stores, DEMO_LABEL);
+    resetDemos();
+    mount(stores);
+    await choose("demo-xr20");
+    button("Check unit").click();
+    await until(() => root.textContent!.includes("The XR20 answers on"));
+    button("2 Firmware").click();
+    await until(() => root.textContent!.includes("Your stock update file"));
+    expect(main().textContent).toContain("Whether the XR20's own update file is the same is unconfirmed");
+    button("Demo: use the Demo unit's made-up stock file").click();
+    await until(() => root.textContent!.includes("Check the sound ROM is factory"));
+    expect(main().textContent).toContain(
+      "the built-in factory table (SOUNDROM V1.06d, an SR-18's) won't match — the check uses this unit's own ROM backup",
+    );
+    (main().querySelector("label.check input") as HTMLInputElement).click(); // as an XR20's ROM: not V1.06d
+    await settle();
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("Compare with this unit's backup in this browser"));
+    button("Compare with this unit's backup in this browser").click();
+    await until(() => root.textContent!.includes("All 252 sectors match this unit's own backup in this browser"));
+    await until(sendable);
+    expect(demoConnection("demo-xr20").sim!.product).toBe("xr20");
+  }, 60000);
+
   it("a silent unit (already stock): sent only with the tick", async () => {
     await stockStep(new MemoryStores(), "demo-stock");
     button("Check the sound ROM").click();

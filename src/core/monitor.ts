@@ -27,8 +27,10 @@ import {
   fromNibbles,
   fromV7,
   nibbles,
+  headerOf,
   parse,
   v7,
+  type Product,
 } from "./wire";
 import { FLASHWRITE, FLASHWRITE_V2, FW_CODE, FW_CODE_V2, FW_PARAMS, FW_PARAMS_END, RUN, STAGING_HI, STAGING_LO } from "../write/stub";
 
@@ -41,6 +43,34 @@ export const SETUP_BASE = 0x0042ee90;
 export const LAYERS = { drums: 0, perc: 1, bass: 2 } as const;
 export type Layer = keyof typeof LAYERS;
 export const SAVE_SETUP = 0x0000f67a;
+
+/**
+ * Which product the app runs as. At start-up the 1.02 app (and so V2.07) stores one byte here (code at 0x023BC) and
+ * forks on it in about sixteen places: 0 gives "Alesis"/"SR18", non-zero "Akai"/"XR20". The XR20 is the same LD32
+ * board and very likely runs the same image (unconfirmed). From the firmware; untested on a unit. jtx-remote
+ * `PRODUCT_BYTE`. Read with one plain peek (peeks have no allow-list here, only the core-MMR refusal).
+ */
+export const PRODUCT_BYTE = 0x0042ebe4;
+export const PRODUCTS: Record<Product, string> = { sr18: "Alesis SR-18", xr20: "Akai XR20" };
+export const HEADER_NAMES: Record<Product, string> = { sr18: "SR-18", xr20: "XR20" };
+
+/** [key, name] for the product byte: 0 sr18, 1 xr20, else [null, "unknown (byte N)"] (jtx-remote `product_of`). */
+export function productOf(byte: number): [Product | null, string] {
+  if (byte === 0) return ["sr18", PRODUCTS.sr18];
+  if (byte === 1) return ["xr20", PRODUCTS.xr20];
+  return [null, `unknown (byte ${byte})`];
+}
+
+/** What `identify` found (jtx-remote `SR18.identify`'s dict). */
+export interface Identity {
+  byte: number;
+  key: Product | null;
+  product: string;
+  /** The header the peek reply came with. */
+  header: Product | null;
+  /** A sentence when the byte and the header disagree; reported, never refused. */
+  warning: string | null;
+}
 
 export function channelAddr(layer: Layer): number {
   return SETUP_BASE + 0x14 + LAYERS[layer] * 16;
@@ -116,6 +146,8 @@ export class SR18 {
   readonly guard: boolean;
   /** Data pokes since the last call (the stub's own code and the latch excluded). */
   pokesSinceCall = 0;
+  /** The header of the last reply taken ("sr18" / "xr20"). */
+  lastHeader: Product | null = null;
   private lock: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -157,7 +189,10 @@ export class SR18 {
           refused,
         );
       }
-      if (p.op === wantOp) return p.payload;
+      if (p.op === wantOp) {
+        this.lastHeader = headerOf(m);
+        return p.payload;
+      }
     }
   }
 
@@ -190,6 +225,28 @@ export class SR18 {
 
   peek(addr: number, length: number): Promise<Bytes> {
     return this.exclusive(() => this.peekNow(addr, length));
+  }
+
+  /**
+   * Which product the unit runs as: one read-only peek of `PRODUCT_BYTE`, and the header its reply carried. A byte
+   * and a header that disagree give a warning, never a refusal; an XR20 is allowed everything, untested.
+   */
+  identify(): Promise<Identity> {
+    return this.exclusive(async () => {
+      const b = (await this.peekNow(PRODUCT_BYTE, 1))[0] as number;
+      const [key, product] = productOf(b);
+      const header = this.lastHeader;
+      let warning: string | null = null;
+      if (key !== null && header !== null && header !== key) {
+        warning = `the product byte says ${product} but the reply came with the ${HEADER_NAMES[header]} header`;
+        if (key === "xr20" && header === "sr18") {
+          warning +=
+            " (V2.07's monitor as built replies with the SR-18 header on both products, so an XR20 on V2.07 is " +
+            "expected to answer this way)";
+        }
+      }
+      return { byte: b, key, product, header, warning };
+    });
   }
 
   poke(addr: number, data: ArrayLike<number>): Promise<void> {

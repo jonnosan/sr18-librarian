@@ -39,8 +39,10 @@ function makeSim(o: any): SimSR18 {
     record: true,
     refuse: o.refuse,
     pingPayload: o.ping_payload ?? null,
+    product: o.product ?? "sr18",
   };
   const sim = new SimSR18(opts);
+  for (const [at, b] of o.ram ?? []) sim.ram[at] = b;
   for (const [at, spec] of o.nor ?? []) sim.writeNor(at, pattern(spec));
   for (const [t, d0] of Object.entries(o.calls ?? {})) sim.calls.set(Number(t), d0 as number);
   return sim;
@@ -70,6 +72,8 @@ async function runStep(d: SR18, st: Step): Promise<{ result?: any; error?: strin
         return { result: null };
       case "read_flash":
         return { result: toHex(await d.readFlash(a[0], a[1])) };
+      case "identify":
+        return { result: { ...(await d.identify()) } };
     }
     throw new Error(`unknown step ${st.op}`);
   } catch (e) {
@@ -159,6 +163,7 @@ describe("sim alone matches jtx-remote (vectors/sim_raw.json)", () => {
         thru: c.sim.thru ?? false,
         duplicate: c.sim.duplicate ?? false,
         record: true,
+        product: c.sim.product ?? "sr18",
       });
       for (const st of c.steps) {
         sim.send(fromHex(st.in));

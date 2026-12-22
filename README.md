@@ -56,7 +56,15 @@ Not made or endorsed by Alesis.
 ## Labels on the page
 
 The page labels **untested** everything not yet verified on a real unit through the browser. Each label comes off only
-after that check has been done on hardware. Writing to an Akai XR20 will be refused.
+after that check has been done on hardware.
+
+**XR20: detected; writes allowed, untested.** The Akai XR20 is the same LD32 board and very likely runs the same
+firmware. Check unit reads one byte the app stores at start-up (`0x42EBE4`: 0 on an SR-18, 1 on an XR20; read from the
+firmware, not yet seen on a unit) and shows the product, with the header the reply carried (a disagreement is a
+warning, not a refusal). On an XR20 every step stays available, each marked untested. Its factory sounds differ, so the
+stock check's built-in table (SOUNDROM V1.06d, an SR-18's) won't match: the check then uses this unit's own ROM
+backup. Building V2.07 still needs Alesis' SR-18 1.02 file by SHA-256; whether the XR20's own update file is the same
+is unconfirmed. The Demo units include an XR20.
 
 ## Develop
 

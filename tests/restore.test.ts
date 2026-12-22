@@ -46,3 +46,16 @@ describe("restore matches jtx-remote (vectors/restore.json)", () => {
     });
   }
 });
+
+describe("an Akai XR20 takes the same restore (writes allowed; untested on a unit)", () => {
+  it("restore into the serial flash, with the XR20's reply header", async () => {
+    const r = v.runs[0];
+    const syx = fromHex(v.images.find((x: any) => x.name === (r.name === "two_files" ? "two_files" : "bank")).syx);
+    const { sim, d } = unit(null, { sf: pattern({ n: r.sf_len, mul: 7, add: 3 }), product: "xr20" });
+    await restore(d, syx, { log: () => {}, clock: () => sim.clock.t });
+    expect(sha(sim.sf)).toBe(r.sf_sha256);
+    expect(sim.violations.length).toBe(r.violations);
+    expect(d.lastHeader).toBe("xr20");
+    expect((await d.identify()).product).toBe("Akai XR20");
+  });
+});

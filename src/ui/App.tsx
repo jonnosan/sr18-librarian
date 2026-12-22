@@ -13,6 +13,8 @@ import { RecoveryView } from "./RecoveryView";
 import { BanksView } from "./BanksView";
 import { RestoreView } from "./RestoreView";
 import { CaptureCard, captureName } from "./CaptureCard";
+import { HEADER_NAMES } from "../core/monitor";
+import { Xr20Note, productText, type Found } from "./product";
 
 const REAL = "midi";
 const TRIES = 3;
@@ -26,7 +28,7 @@ const LINKS = {
 type Check =
   | { phase: "idle" }
   | { phase: "running"; attempt: number }
-  | { phase: "done"; result: PingState; tries: number; port: string; cable?: CableResult | "running" }
+  | { phase: "done"; result: PingState; tries: number; port: string; cable?: CableResult | "running"; found?: Found }
   | { phase: "failed"; message: string };
 
 function Untested() {
@@ -77,6 +79,8 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const [outId, setOutId] = useState("");
   const [conn, setConn] = useState<Connection | null>(null);
   const [check, setCheck] = useState<Check>({ phase: "idle" });
+  /** Which product step 1 found on this connection (the app's product byte), or null before a check answers. */
+  const [found, setFound] = useState<Found | null>(null);
   const [view, setView] = useState<View>("check");
   const [realLabel, setRealLabel] = useState("My SR-18");
   const [dumpsChanged, setDumpsChanged] = useState(0);
@@ -122,6 +126,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     let cancelled = false;
     let made: Connection | null = null;
     setCheck({ phase: "idle" });
+    setFound(null);
     if (source !== REAL) {
       made = demoConnection(source);
       setConn(made);
@@ -163,6 +168,16 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
       }
       tries = Math.min(tries, TRIES);
       const done: Check = { phase: "done", result, tries, port: conn.port.label };
+      if (result.state === "ok") {
+        // Which product: one read-only peek of the app's product byte. Never a refusal: an XR20 gets every step.
+        const f: Found = await conn.unit.identify().then(
+          (id) => ({ ok: true as const, id }),
+          (e) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }),
+        );
+        setFound(f);
+        return setCheck({ ...done, found: f });
+      }
+      setFound(null);
       if (result.state !== "silent") return setCheck(done);
       setCheck({ ...done, cable: "running" });
       const cable = await conn.unit.exclusive(() => cableTest(conn.port));
@@ -180,14 +195,17 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
         <div class="brand">
           <h1>SR-18 Librarian</h1>
           <span class={`dot ${status?.state ?? "none"}`} aria-hidden="true" />
-          <span class="status">{status ? monitorText(status) : conn ? "not checked" : "no unit chosen"}</span>
+          <span class="status">
+            {status ? monitorText(status) : conn ? "not checked" : "no unit chosen"}
+            {status?.state === "ok" && found?.ok ? ` · ${found.id.product}` : ""}
+          </span>
         </div>
         <div class="row">
           <label>
             Unit{" "}
             <select value={source} disabled={busy} onChange={(e) => setSource((e.target as HTMLSelectElement).value)}>
               <option value={REAL} disabled={!support.ok}>
-                A real SR-18 over MIDI
+                A real SR-18 (or Akai XR20) over MIDI
               </option>
               {DEMOS.map((d) => (
                 <option value={d.id} key={d.id}>
@@ -264,6 +282,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
       <main>
         {!support.ok && <BrowserStop reason={support.reason} />}
         {midiError && <p class="note bad">{midiError}</p>}
+        <Xr20Note found={found} />
         {source !== REAL && (
           <p class="note">
             This is a simulated SR-18 in your browser, for trying the page without hardware. Nothing is sent to any
@@ -308,6 +327,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               demoSpeed={demoSpeed}
               stores={stores}
               label={label}
+              found={found}
               onRunning={setFlashing}
               goRestore={() => setView("restore")}
             />
@@ -426,8 +446,14 @@ function CheckView({
   if (r.state === "ok") {
     return (
       <div>
-        <p class="ok">✓ The SR-18 answers on {check.port}.</p>
+        <p class="ok">
+          ✓ The {check.found?.ok && check.found.id.key === "xr20" ? "XR20" : "SR-18"} answers on {check.port}.
+        </p>
         <dl class="facts">
+          <dt>Product</dt>
+          <dd>
+            <ProductFacts found={check.found} />
+          </dd>
           <dt>Firmware</dt>
           <dd>
             V2.07 (monitor {r.ver},{r.sig})
@@ -479,6 +505,33 @@ function CheckView({
         </button>
       </div>
     </div>
+  );
+}
+
+function ProductFacts({ found }: { found?: Found }) {
+  if (!found) return <>not read</>;
+  if (!found.ok) return <span class="warn">couldn't read the product byte: {found.message}</span>;
+  const { id } = found;
+  return (
+    <>
+      {productText(found)}
+      {id.key === "xr20" && (
+        <>
+          {" "}
+          <Untested />
+        </>
+      )}{" "}
+      <span class="muted small">
+        (product byte {id.byte}; the reply carried the {id.header ? HEADER_NAMES[id.header] : "?"} header)
+      </span>
+      {id.key === null && (
+        <span class="warn small">
+          {" "}
+          — neither 0 (SR-18) nor 1 (XR20); the firmware treats any non-zero value as an XR20.
+        </span>
+      )}
+      {id.warning && <span class="warn small"> ! {id.warning}.</span>}
+    </>
   );
 }
 

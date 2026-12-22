@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frame, fromHex, fromNibbles, fromV7, nibbles, parse, toHex, v7 } from "../src/core/wire";
+import { frame, fromHex, fromNibbles, fromV7, headerOf, nibbles, parse, toHex, v7 } from "../src/core/wire";
 import { OddLengthError, hash16 } from "../src/write/hash";
 import { pattern, vector } from "./helpers";
 
@@ -25,6 +25,12 @@ describe("wire codec matches jtx-remote (vectors/codec.json)", () => {
   it.each((codec.parse as any[]).map((c: any) => [c.in, c.out] as [any, any]))("parse(%j)", (input, out) => {
     const p = parse(input);
     expect(p === null ? null : [p.op, p.payload]).toEqual(out);
+  });
+  it.each((codec.frame_xr20 as any[]).map((c: any) => [c.op, c.payload, c.out] as [any, any, any]))("frame(%s, %j, xr20)", (op, payload, out) => {
+    expect(frame(op, payload, "xr20")).toEqual(out);
+  });
+  it.each((codec.header_of as any[]).map((c: any) => [c.in, c.out] as [any, any]))("headerOf(%j)", (input, out) => {
+    expect(headerOf(input)).toBe(out);
   });
 });
 

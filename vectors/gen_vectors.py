@@ -97,7 +97,8 @@ def codec() -> dict:
         sr + [0x40, 0x01, 0x4D], [0x00] + sr[1:] + [0x40, 0xF7], [0xF0, 0x47, 0x6E, 0x08, 0x00, 0xF7],
         [0xF0, 0x47, 0x6E, 0x08, 0x40, 0x01, 0x4D, 0xF7], [0xF0, 0x47, 0x6E, 0x07, 0x40, 0x01, 0x4D, 0xF7],
         [0xF0, 0x00, 0x00, 0x0E, 0x2C, 0x08, 0x40, 0xF7], sr + [0x7F, 0x01, 0xF7], sr + [0x7F, 0xF7],
-        [0xF0, 0x7D, 0x01, 0x02, 0x03, 0x04, 0x05, 0xF7],
+        [0xF0, 0x7D, 0x01, 0x02, 0x03, 0x04, 0x05, 0xF7], [0xF0, 0x47, 0x6E, 0x08, 0x7F, 0x01, 0xF7],
+        [0xF0, 0x47, 0x6E, 0x08, 0xF7], sr + [0xF7],
     ]
     return {
         "v7": [{"value": v, "n": n, "out": S.v7(v, n)} for v, n in v7_cases],
@@ -107,6 +108,8 @@ def codec() -> dict:
         "frame": [{"op": op, "payload": list(pl), "out": S.frame(op, pl)} for op, pl in frame_cases],
         "parse": [{"in": c, "out": (lambda p: None if p is None else [p[0], list(p[1])])(S.parse(c))}
                   for c in parse_cases],
+        "frame_xr20": [{"op": op, "payload": list(pl), "out": S.frame(op, pl, "xr20")} for op, pl in frame_cases],
+        "header_of": [{"in": c, "out": S.header_of(c)} for c in parse_cases],
     }
 
 
@@ -159,8 +162,11 @@ def run_case(case: dict) -> dict:
     sim_opts = case["sim"]
     kw = dict(os=sim_opts.get("os", "V2.07"), thru=sim_opts.get("thru", False),
               duplicate=sim_opts.get("duplicate", False), strict=sim_opts.get("strict", True), record=True,
-              refuse=sim_opts.get("refuse"), ping_payload=sim_opts.get("ping_payload"))
+              refuse=sim_opts.get("refuse"), ping_payload=sim_opts.get("ping_payload"),
+              product=sim_opts.get("product", "sr18"))
     sim = VectorSim(**kw)
+    for at, b in sim_opts.get("ram", []):
+        sim.ram[at] = b
     for at, spec in sim_opts.get("nor", []):
         sim.nor[at:at + spec["n"]] = pattern(**spec)
     for target, d0 in sim_opts.get("calls", {}).items():
@@ -192,6 +198,8 @@ def run_case(case: dict) -> dict:
                 out["result"] = d.select_bank(*args)
             elif name == "read_flash":
                 out["result"] = hx(d.read_flash(*args))
+            elif name == "identify":
+                out["result"] = d.identify()
             else:
                 raise ValueError(name)
         except S.MonitorRefused as e:
@@ -243,6 +251,20 @@ CASES = [
      "sim": {}, "steps": [["peek", 0xFFE02004, 4], ["peek", 0xFFDFFFFE, 4], ["ping_state"]]},
     {"name": "peek_refused", "about": "an ERROR reply to a peek",
      "sim": {"refuse": {"1": [1]}}, "steps": [["peek", W.SCREEN, 4]]},
+    {"name": "identify_sr18", "about": "the app's product byte reads 0: an Alesis SR-18, SR-18 reply header",
+     "sim": {}, "steps": [["ping_state"], ["identify"]]},
+    {"name": "identify_xr20", "about": "the product byte reads 1: an Akai XR20, XR20 reply header (writes allowed)",
+     "sim": {"product": "xr20"}, "steps": [["ping_state"], ["identify"], ["peek", S.channel_addr("drums"), 1],
+                                          ["poke", S.channel_addr("drums"), {"n": 1, "mul": 0, "add": 3}],
+                                          ["call", S.SAVE_SETUP]]},
+    {"name": "identify_xr20_sr18_header", "about": "byte 1 with the SR-18 reply header (an XR20 on V2.07 as built): "
+     "a warning, no refusal", "sim": {"ram": [[S.PRODUCT_BYTE, 1]]}, "steps": [["identify"]]},
+    {"name": "identify_sr18_xr20_header", "about": "byte 0 with the XR20 reply header: a warning, no refusal",
+     "sim": {"product": "xr20", "ram": [[S.PRODUCT_BYTE, 0]]}, "steps": [["identify"]]},
+    {"name": "identify_unknown", "about": "a product byte that is neither 0 nor 1: unknown (byte N), no warning",
+     "sim": {"ram": [[S.PRODUCT_BYTE, 0x42]]}, "steps": [["identify"]]},
+    {"name": "identify_refused", "about": "an ERROR reply to the product peek",
+     "sim": {"refuse": {"1": [1]}, "product": "xr20"}, "steps": [["identify"]]},
 ]
 
 
@@ -272,11 +294,13 @@ def sim_raw() -> list:
         ("thru_duplicate", {"thru": True, "duplicate": True}, [S.frame(S.PING), [0xF0, 0x7D, 0x01, 0xF7]]),
         ("save_setup", {}, [poke(S.channel_addr("drums"), b"\x03"), call(S.SAVE_SETUP),
                             peek(S.channel_addr("drums"), 1)]),
+        ("xr20", {"product": "xr20"}, [S.frame(S.PING), [0xF0, 0x47, 0x6E, 0x08, 0x00, 0xF7], peek(S.PRODUCT_BYTE, 1),
+                                       sr + [0x05, 0xF7]]),
     ]
     out = []
     for name, opts, msgs in cases:
         sim = VectorSim(os=opts.get("os", "V2.07"), strict=opts.get("strict", True), thru=opts.get("thru", False),
-                        duplicate=opts.get("duplicate", False), record=True)
+                        duplicate=opts.get("duplicate", False), record=True, product=opts.get("product", "sr18"))
         steps = []
         for m in msgs:
             sim.send(bytes(m))
@@ -1868,7 +1892,8 @@ def main() -> None:
                       "SONGS": R.SONGS, "PROGRAMS": dict(R.PROGRAMS),
                       "FW_CODE_V2": W.FW_CODE_V2, "FLASHWRITE_V2_sha256": hashlib.sha256(W.FLASHWRITE_V2).hexdigest(),
                       "FLASHWRITE_V2_len": len(W.FLASHWRITE_V2), "V2_SIG": W.V2_SIG, "OP_NOR_HASH": W.OP_NOR_HASH,
-                      "OP_VERSION": W.OP_VERSION, "FF_PAGE_AT": W.FF_PAGE_AT, "NOR_END": W.NOR_END},
+                      "OP_VERSION": W.OP_VERSION, "FF_PAGE_AT": W.FF_PAGE_AT, "NOR_END": W.NOR_END,
+                      "PRODUCT_BYTE": S.PRODUCT_BYTE},
     }
     (HERE / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     print(f"gen_vectors: jtx-remote {SHA[:12]}; wrote {', '.join(files)} and manifest.json")

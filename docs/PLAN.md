@@ -195,7 +195,9 @@ Each milestone ends with something to try on a unit.
   - Firefox and Android;
   - whether the SEND OUT MIDI `.syx` restores cleanly through the monitor path.
   - the stock check's embedded factory set: one unit's SOUNDROM V1.06d; other sound-ROM versions are untested.
-- **Refused:** writing to an XR20.
+  - **XR20: detected; writes allowed, untested.** Check unit reads the app's product byte (`0x42EBE4`, from the
+    firmware); every step works on an XR20, each marked untested; the stock check falls to its own backup (an XR20's
+    factory sounds are not SOUNDROM V1.06d); whether the XR20's own update file is Alesis' 1.02 is unconfirmed.
 - **Alesis content, your own use only:** the dump and the stock file.
 
 ## Facts to verify on the unit, in milestone order
@@ -215,6 +217,7 @@ Each milestone ends with something to try on a unit.
 | V11 | A SEND OUT MIDI `.syx` restores through `restore` | M4 |
 | V12 | A full `factoryRom` from the page | M5 |
 | V13 | The stock check on a unit: 252 on-unit hashes match the embedded SOUNDROM V1.06d set (our unit), and how long it takes | M5 |
+| V14 | The product byte at `0x42EBE4` reads 0 on our SR-18 (and 1 on an XR20, if one is ever to hand) | M1 |
 
 Each on-unit check is run with a restore image in hand: firmware and ROM writes are never tried without one.
 
