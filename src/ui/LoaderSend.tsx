@@ -10,7 +10,7 @@ import { refuseToSend } from "../loader/firmware";
 import type { Connection } from "./connection";
 import { timedOutput } from "./connection";
 import { KeepAwake, UnitLock, warnOnLeave } from "./guards";
-import { timersInWorker } from "../core/timer";
+import { lagMeter } from "../core/port";
 import { duration } from "./BackupView";
 
 export type SendOutcome = { ok: true } | { ok: false; sent: number; total: number; message: string };
@@ -55,8 +55,10 @@ export function LoaderSend(props: {
   const [phase, setPhase] = useState<"ready" | "sending" | "stopping">("ready");
   const [sent, setSent] = useState(0);
   const [note, setNote] = useState<string | null>(null);
-  /** Seconds the tab spent hidden while sending (the pacing keeps time there, unless the timer worker is missing). */
+  /** Seconds the tab spent hidden while sending (the timer worker keeps the pacing there in Chrome; `lagMs` says). */
   const [hiddenS, setHiddenS] = useState(0);
+  /** How far the stream fell behind its plan (ms), as measured on the messages handed over. */
+  const [lagMs, setLagMs] = useState(0);
   const abort = useRef<AbortController | null>(null);
   const total = waits.length;
   const totalS = waits.reduce((a, b) => a + b, 0) / speed;
@@ -87,6 +89,7 @@ export function LoaderSend(props: {
     setPhase("sending");
     setSent(0);
     setHiddenS(0);
+    setLagMs(0);
     const title = document.title;
     let hiddenAt: number | null = null;
     const onVisibility = () => {
@@ -107,6 +110,7 @@ export function LoaderSend(props: {
     warnOnLeave(true);
     await awake.start();
     try {
+      const meter = lagMeter(timedOutput(conn), waits, speed);
       const opts = {
         signal: ctl.signal,
         speed,
@@ -116,10 +120,11 @@ export function LoaderSend(props: {
           if (now - lastPaint > 100 || k === total) {
             lastPaint = now;
             setSent(k);
+            setLagMs(meter.lagMs());
           }
         },
       };
-      const out = timedOutput(conn);
+      const out = meter.output;
       if (props.kind === "update") await streamUpdate(out, syx, opts);
       else await streamDownload(out, syx, opts);
       props.onDone({ ok: true });
@@ -156,17 +161,17 @@ export function LoaderSend(props: {
         {hiddenS > 0 && (
           <p class="warn">
             ! This tab was in the background for {Math.round(hiddenS)} s.{" "}
-            {timersInWorker() ? (
+            {lagMs < 100 ? (
               <>
-                The pacing runs on a background timer that the browser does not slow down, so the messages kept their
-                timing. A tab in the background can still be stopped (the computer going to sleep, the browser
-                suspending the tab to save memory): keep the tab in front until it is done.
+                The messages kept their timing all the same (the pacing runs on a background timer). A tab in the
+                background can still be stopped (the computer going to sleep, the browser suspending the tab to save
+                memory): keep the tab in front until it is done.
               </>
             ) : (
               <>
-                This browser slows a hidden tab's timers, so the gaps between messages grew (messages are never
-                bunched). Whether the boot loader minds long gaps is <Untested />: keep the tab in front until it is
-                done.
+                The browser slowed this tab, so the gaps between messages grew by {(lagMs / 1000).toFixed(1)} s in all
+                (messages are never bunched). Whether the boot loader minds long gaps is <Untested />: keep the tab in
+                front until it is done.
               </>
             )}
           </p>

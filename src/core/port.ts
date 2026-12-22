@@ -358,3 +358,30 @@ export async function pacedSend(output: TimedOutput, msgs: ArrayLike<number>[], 
     throw e;
   }
 }
+
+/**
+ * Wrap `out` to measure how far the stream fell behind its plan: message k is planned at the first message's time
+ * plus the waits before it (`waitsS`, seconds, divided by `speed`). A late timer pushes every later message back,
+ * so the largest lag seen is how much the gaps grew in all. Measured, not assumed: whether a hidden tab kept its
+ * timing depends on the browser (the timer worker keeps it in Chrome). For `LoaderSend`'s hidden-tab note.
+ */
+export function lagMeter(out: TimedOutput, waitsS: number[], speed: number): { output: TimedOutput; lagMs: () => number } {
+  let k = 0;
+  let first = 0;
+  let planned = 0;
+  let lag = 0;
+  return {
+    output: {
+      send(data, ts) {
+        const at = ts ?? performance.now();
+        if (k === 0) first = at;
+        lag = Math.max(lag, at - (first + planned));
+        planned += ((waitsS[k] ?? 0) * 1000) / speed;
+        k++;
+        out.send(data, ts);
+      },
+      clear: out.clear ? () => out.clear?.() : undefined,
+    },
+    lagMs: () => lag,
+  };
+}

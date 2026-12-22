@@ -84,7 +84,7 @@ npm run vectors      # regenerate vectors/ from ../jtx-remote (or JTX_REMOTE=/pa
 |---|---|---|
 | D1 | `src/core/wire.ts` | The monitor's wire codec (7-bit numbers, nibbles, frames) |
 | D2 | `src/core/port.ts` | The Port interface, the Web MIDI port, the reassembler and paced sending |
-| D15 | `src/core/timer.ts`, `timer-worker.ts` | Timers that keep time in a hidden tab: `sleep`, `recv`'s timeout and the paced stream's waits run on a small worker (Chrome slows a hidden page's own timers to one wake-up a second, and after five minutes hidden to one a minute), falling back to `setTimeout` without one; `yieldNow` yields without a timer while hidden |
+| D15 | `src/core/timer.ts`, `timer-worker.ts` | Timers that keep time in a hidden tab: `sleep`, `recv`'s timeout and the paced stream's waits run on a small worker (Chrome slows a hidden page's own timers to one wake-up a second, and after five minutes hidden to one a minute), falling back to `setTimeout` without one; `yieldNow` yields without a timer while hidden. The send's hidden-tab note reports the lag it measured (`lagMeter` in `port.ts`), not an assumption |
 | D3 | `src/core/monitor.ts` | The SR18 driver: ping, peek, poke, call, bank latch, NOR reads. One request at a time, plus an address allow-list |
 | D4 | `src/sim/` | The simulated SR-18 (the Demo unit), ported from jtx-remote's `sr18_sim` |
 | D5 | `src/write/` | Our RAM stub: its bytes and constants, `hash16`, and the ops over the monitor (load, call, NOR and RAM hashes) |

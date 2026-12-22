@@ -88,6 +88,19 @@ class WorkerClock {
     return w;
   }
 
+  /** Drop the worker and every waiting timer (tests start over with `resetTimers`). */
+  dispose(): void {
+    try {
+      this.worker?.terminate?.();
+    } catch {
+      /* gone already */
+    }
+    this.worker = undefined;
+    this.pending.clear();
+    for (const t of this.fallback.values()) clearTimeout(t);
+    this.fallback.clear();
+  }
+
   /** The worker could not start or died: every waiting timer goes to setTimeout, with the time it has left. */
   private failOver(): void {
     const w = this.worker;
@@ -125,6 +138,7 @@ export function timersInWorker(): boolean {
 
 /** Tests: start over with a worker from `make` (null: none), or with the browser's own when `make` is omitted. */
 export function resetTimers(make: () => TimerWorker | null = defaultWorker): void {
+  clock.dispose();
   clock = new WorkerClock(make);
 }
 

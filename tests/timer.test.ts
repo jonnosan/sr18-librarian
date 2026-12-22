@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { QueuePort, pacedSend, sleep } from "../src/core/port";
+import { QueuePort, lagMeter, pacedSend, sleep } from "../src/core/port";
 import { later, resetTimers, timersInWorker, yieldNow, type TimerWorker } from "../src/core/timer";
 
 /** A stand-in for the timer worker: it keeps what it was asked and fires a timer only when the test says so. */
@@ -70,6 +70,17 @@ describe("later (the timer worker)", () => {
     resetTimers(() => w);
     later(() => undefined, -5);
     expect(w.posted[0]).toEqual({ id: 1, ms: 0 });
+  });
+
+  it("starting over terminates the old worker, and its late messages run nothing", () => {
+    const w = new FakeWorker();
+    resetTimers(() => w);
+    const fn = vi.fn();
+    later(fn, 10);
+    resetTimers(() => new FakeWorker());
+    expect(w.terminated).toBe(true);
+    w.onmessage?.({ data: 1 });
+    expect(fn).not.toHaveBeenCalled();
   });
 
   it("makes one worker for all timers", () => {
@@ -219,5 +230,50 @@ describe("yieldNow", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("lagMeter (the hidden-tab note measures, it does not assume)", () => {
+  it("reads 0 when every message goes at its planned time, and the largest lag when timers ran late", () => {
+    const got: (number | undefined)[] = [];
+    const m = lagMeter({ send: (_d, ts) => void got.push(ts) }, [0.1, 0.2, 0.1, 0.1], 1);
+    m.output.send([1], 1000);
+    m.output.send([2], 1100);
+    m.output.send([3], 1300);
+    expect(m.lagMs()).toBe(0);
+    m.output.send([4], 1900); // planned 1400: 500 ms late
+    expect(m.lagMs()).toBe(500);
+    expect(got).toEqual([1000, 1100, 1300, 1900]); // passed through unchanged
+  });
+
+  it("scales the plan by the Demo unit's speed, and passes clear through", () => {
+    const clear = vi.fn();
+    const m = lagMeter({ send: () => undefined, clear }, [1, 1], 10);
+    m.output.send([1], 0);
+    m.output.send([2], 100);
+    expect(m.lagMs()).toBe(0);
+    m.output.clear?.();
+    expect(clear).toHaveBeenCalledOnce();
+  });
+
+  it("over a paced stream on the worker, nothing is late", async () => {
+    let t = 0;
+    const w = new FakeWorker();
+    w.postMessage = function (msg) {
+      FakeWorker.prototype.postMessage.call(this, msg);
+      if (msg.ms !== undefined) {
+        const ms = msg.ms;
+        queueMicrotask(() => {
+          if (!this.live.has(msg.id)) return;
+          t += ms;
+          this.fire(msg.id);
+        });
+      }
+    };
+    resetTimers(() => w);
+    const waits = Array.from({ length: 50 }, (_, i) => 0.02 + (i % 3) * 0.01);
+    const m = lagMeter({ send: () => undefined }, waits, 1);
+    await pacedSend(m.output, waits.map(() => [0xf0, 0xf7]), { now: () => t, aheadMs: 100, delaysMs: waits.map((s) => s * 1000) });
+    expect(m.lagMs()).toBeCloseTo(0, 6);
   });
 });
