@@ -258,7 +258,7 @@ CASES = [
                                           ["poke", S.channel_addr("drums"), {"n": 1, "mul": 0, "add": 3}],
                                           ["call", S.SAVE_SETUP]]},
     {"name": "identify_xr20_sr18_header", "about": "byte 1 with the SR-18 reply header (an XR20 on V2.07 as built): "
-     "a warning, no refusal", "sim": {"ram": [[S.PRODUCT_BYTE, 1]]}, "steps": [["identify"]]},
+     "expected, no warning", "sim": {"ram": [[S.PRODUCT_BYTE, 1]]}, "steps": [["identify"]]},
     {"name": "identify_sr18_xr20_header", "about": "byte 0 with the XR20 reply header: a warning, no refusal",
      "sim": {"product": "xr20", "ram": [[S.PRODUCT_BYTE, 0]]}, "steps": [["identify"]]},
     {"name": "identify_unknown", "about": "a product byte that is neither 0 nor 1: unknown (byte N), no warning",

@@ -1118,7 +1118,7 @@
   ]
  },
  {
-  "about": "byte 1 with the SR-18 reply header (an XR20 on V2.07 as built): a warning, no refusal",
+  "about": "byte 1 with the SR-18 reply header (an XR20 on V2.07 as built): expected, no warning",
   "after": {
    "bank": 0,
    "clock": 0.01024,
@@ -1143,7 +1143,7 @@
      "header": "sr18",
      "key": "xr20",
      "product": "Akai XR20",
-     "warning": "the product byte says Akai XR20 but the reply came with the SR-18 header (V2.07's monitor as built replies with the SR-18 header on both products, so an XR20 on V2.07 is expected to answer this way)"
+     "warning": null
     }
    }
   ],

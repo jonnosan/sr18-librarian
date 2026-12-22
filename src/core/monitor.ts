@@ -237,13 +237,10 @@ export class SR18 {
       const [key, product] = productOf(b);
       const header = this.lastHeader;
       let warning: string | null = null;
-      if (key !== null && header !== null && header !== key) {
+      // V2.07's monitor as built replies with the SR-18 header on both products: an XR20 answering with it is
+      // expected, so only the reverse (an SR-18 byte with the XR20 header) is worth a warning.
+      if (key !== null && header !== null && header !== key && !(key === "xr20" && header === "sr18")) {
         warning = `the product byte says ${product} but the reply came with the ${HEADER_NAMES[header]} header`;
-        if (key === "xr20" && header === "sr18") {
-          warning +=
-            " (V2.07's monitor as built replies with the SR-18 header on both products, so an XR20 on V2.07 is " +
-            "expected to answer this way)";
-        }
       }
       return { byte: b, key, product, header, warning };
     });
