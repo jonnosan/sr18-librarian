@@ -50,7 +50,7 @@ describe("the screen's indicators and the lights match jtx-remote (vectors/displ
 });
 
 describe("the Demo unit's screen indicators and lights (a model)", () => {
-  it("stopped on a pattern: PATTERN, TEMPO, the number and tempo fields, A lit, the pads lit", async () => {
+  it("stopped on a pattern: PATTERN, TEMPO, the number and tempo fields, the A and pad light states on (nothing lit on an SR-18)", async () => {
     const { d } = unit(null, {}, 1000);
     const s = await D.readDisplay(d);
     expect(s.field0.trimEnd()).toBe("Rock 1");

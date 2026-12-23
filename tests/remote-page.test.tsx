@@ -488,7 +488,7 @@ function shiftClick(b: HTMLElement) {
 describe("the Panel's screen indicators and lights, from the Demo unit's model", () => {
   const seg = (label: string) => [...root.querySelectorAll(".lcd .seg")].find((e) => e.textContent === label) as HTMLElement | undefined;
 
-  it("the pattern page: the fields, the lit indicators, the faint ones, the lights and the words beside them", async () => {
+  it("the pattern page: the fields, the lit indicators, the faint ones, no key or pad lights and the words beside them", async () => {
     await openRemote();
     await until(() => !!root.querySelector('.lcd-7seg[data-field="3"]')?.textContent?.includes("120"));
     expect(root.querySelector('.lcd-7seg[data-field="2"]')!.textContent).toBe("00");
@@ -498,13 +498,21 @@ describe("the Panel's screen indicators and lights, from the Demo unit's model",
     expect(root.querySelector(".lcd-q")!.getAttribute("data-quantize")).toBe("1/16");
     expect(root.querySelectorAll(".lcd-note .seg.on")).toHaveLength(3); // the note and two flags
     expect(text()).toContain("On the unit: PATTERN · pattern 00 · tempo 120 · DRUMS lit (drums selected) · quantize 1/16 · swing OFF");
-    expect(keyBtn(KEYS.A!).querySelector(".keyled")!.className).toContain("lit");
-    expect(keyBtn(KEYS.PLAY!).querySelector(".keyled")!.className).not.toContain("lit");
-    expect(keyBtn(KEYS.PAD1!).className).toContain("light-on"); // stopped: every pad lit (the firmware's rule)
+    // an SR-18 has no key or pad lights (looked at on a unit): none drawn, though the A and pad light bytes are on
+    expect(root.querySelectorAll(".sr18 .keyled")).toHaveLength(0);
+    expect(keyBtn(KEYS.PAD1!).className).not.toMatch(/light/);
+    expect(text()).not.toMatch(/\b(A|PLAY|MUTE|FILL|B) (lit|flashing)\b/);
+    expect(keyBtn(KEYS.A!).getAttribute("title")).not.toContain("light");
+    expect(keyBtn(KEYS.PAD1!).getAttribute("title")).not.toContain("light");
+    // stopped, the TEMPO light still pulses at the tempo on the screen (as on a unit)
+    const tempo = [...root.querySelectorAll(".led")].find((l) => l.textContent === "TEMPO")!;
+    await until(() => tempo.querySelector(".lamp")!.className.includes("pulse"));
+    expect((tempo.querySelector(".lamp") as HTMLElement).style.getPropertyValue("--beat")).toBe("500ms");
+    expect(tempo.getAttribute("title")).toContain("playing or stopped");
     expect(root.querySelector(".screen-words .tag")!.getAttribute("title")).toContain("Which word each indicator is on the glass");
   });
 
-  it("MUTE held + DRUM: DRUMS flashes and the MUTE light flashes; PLAY: its light, the TEMPO light pulses at the tempo", async () => {
+  it("MUTE held + DRUM: DRUMS flashes (MUTE draws no light); PLAY: the TEMPO light pulses at the tempo", async () => {
     await openRemote();
     const s = sim();
     shiftClick(keyBtn(KEYS.MUTE!));
@@ -513,14 +521,18 @@ describe("the Panel's screen indicators and lights, from the Demo unit's model",
     await until(() => seg("DRUMS")?.className.includes("blink") ?? false);
     expect(s.ram[0x42ef00]).toBe(1);
     expect(text()).toContain("DRUMS flashing (drums muted)");
-    await until(() => keyBtn(KEYS.MUTE!).querySelector(".keyled")!.className.includes("flash"));
+    expect(s.ram[0x42ece8 + 18]).toBe(5); // the firmware's MUTE light state blinks ...
+    expect(keyBtn(KEYS.MUTE!).querySelector(".keyled")).toBeNull(); // ... but an SR-18 has no light there
+    expect(text()).not.toContain("MUTE flashing");
     button("Release all").click();
     sim().setRunning(true);
-    await until(() => keyBtn(KEYS.PLAY!).querySelector(".keyled")!.className.includes("lit"));
+    await until(() => !!root.querySelector(".remote .run")?.textContent?.includes("playing"));
+    expect(keyBtn(KEYS.PLAY!).querySelector(".keyled")).toBeNull();
+    expect(text()).not.toContain("PLAY lit");
     const tempo = [...root.querySelectorAll(".led")].find((l) => l.textContent === "TEMPO")!;
     await until(() => tempo.querySelector(".lamp")!.className.includes("pulse"));
     expect((tempo.querySelector(".lamp") as HTMLElement).style.getPropertyValue("--beat")).toBe("500ms");
-    expect(keyBtn(KEYS.PAD1!).className).not.toContain("light-on");
+    expect(keyBtn(KEYS.PAD1!).className).not.toMatch(/light/);
     sim().setRunning(false);
   });
 
@@ -531,5 +543,6 @@ describe("the Panel's screen indicators and lights, from the Demo unit's model",
     const rec = [...root.querySelectorAll(".led")].find((l) => l.textContent === "REC")!;
     await until(() => rec.querySelector(".lamp")!.className.includes("flash"));
     expect(rec.getAttribute("title")).toContain("flashing, as the unit said");
+    await until(() => text().includes("REC flashing"));
   });
 });

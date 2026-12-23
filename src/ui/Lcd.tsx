@@ -208,9 +208,9 @@ export function screenWords(d: DisplayState | null, running: boolean | null): st
   if (d.quantize) out.push(`quantize ${d.quantize}`);
   if (d.swing) out.push(`swing ${d.swing}`);
   if (d.octave) out.push(`octave ${d.octave}`);
-  const lights = Object.entries(d.leds)
-    .filter(([k, v]) => v !== "off" && k !== "TEMPO")
-    .map(([k, v]) => `${k} ${v === "blink" ? "flashing" : "lit"}`);
+  // REC is the only light read from the unit that an SR-18 has (TEMPO is drawn from the tempo); the other light
+  // states the firmware keeps light nothing on the unit
+  const lights = d.leds.REC && d.leds.REC !== "off" ? [`REC ${d.leds.REC === "blink" ? "flashing" : "lit"}`] : [];
   if (running !== null) lights.unshift(running ? "playing" : "stopped");
   if (lights.length) out.push(lights.join(", "));
   return out.join(" · ");

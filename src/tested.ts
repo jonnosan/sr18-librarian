@@ -536,6 +536,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "display.tempo-light",
     what: "The TEMPO light, drawn pulsing once a beat at the tempo the screen shows (its own pulses are too short to read)",
+    tested: {
+      date: "2026-12-23",
+      how: "looked at on a unit: the TEMPO LED flashes at the tempo whether playing or stopped; the REC LED flashes red when REC is armed, as the page draws them",
+    },
   },
   {
     id: "display.glass-words",
@@ -547,7 +551,11 @@ const OTHER_CLAIMS: readonly Claim[] = [
   },
   {
     id: "pads.light",
-    what: "Whether, and when, the pads light up on an SR-18",
+    what: "Whether the pads or keys light up on an SR-18",
+    tested: {
+      date: "2026-12-23",
+      how: "looked at on a unit playing and stopped: no pad lights up, and no key has a light; the only lights are REC and TEMPO by the screen",
+    },
   },
   {
     id: "hihat.meanings",

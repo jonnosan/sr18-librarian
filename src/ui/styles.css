@@ -414,25 +414,15 @@ label > select { flex: 0 1 auto; min-width: 0; text-overflow: ellipsis; }
 .screen-words { font-size: 1rem; margin: 6px 0; }
 .screen-words b { color: var(--text); }
 
-/* The panel's lights: REC and TEMPO by the screen, a dot on FILL, A, B, PLAY and MUTE, a bar along a pad. */
+/* The panel's lights: REC and TEMPO by the screen (the only lights on an SR-18). */
 .lamp.lit { background: var(--lit); border-color: var(--lit); box-shadow: 0 0 6px var(--lit); }
 .lamp.flash { animation: led-flash 374ms steps(1, end) infinite; }
 .lamp.pulse { animation: led-pulse var(--beat, 500ms) linear infinite; }
 @keyframes led-flash { 0% { background: var(--lit); border-color: var(--lit); box-shadow: 0 0 6px var(--lit); } 50% { background: var(--well); border-color: var(--keyedge); box-shadow: none; } }
 @keyframes led-pulse { 0%, 14% { background: var(--lit); border-color: var(--lit); box-shadow: 0 0 6px var(--lit); } 15%, 100% { background: var(--well); } }
-.sr18 .keyled {
-  position: absolute; top: 3px; left: 50%; width: 14px; height: 4px; margin-left: -7px; border-radius: 2px;
-  background: var(--well); border: 1px solid var(--keyedge); pointer-events: none;
-}
-.sr18 .keyled.lit { background: var(--lit); border-color: var(--lit); box-shadow: 0 0 5px var(--lit); }
-.sr18 .keyled.flash { animation: led-flash 374ms steps(1, end) infinite; }
-.sr18 .padkey.light-on { box-shadow: inset 0 3px 0 var(--lit), 0 1px 0 var(--keyedge); }
-.sr18 .padkey.light-flash { animation: pad-flash 374ms steps(1, end) infinite; }
-@keyframes pad-flash { 0% { box-shadow: inset 0 3px 0 var(--lit), 0 1px 0 var(--keyedge); } 50% { box-shadow: 0 1px 0 var(--keyedge); } }
-.legend-led { display: inline-block; width: 14px; height: 4px; border-radius: 2px; background: var(--lit); vertical-align: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .lcd .seg.blink { animation-duration: 1.5s; }
-  .lamp.flash, .sr18 .keyled.flash, .sr18 .padkey.light-flash { animation-duration: 1.5s; }
+  .lamp.flash { animation-duration: 1.5s; }
 }
 
 /* The start screen, the status line and the one tab bar (App.tsx). */

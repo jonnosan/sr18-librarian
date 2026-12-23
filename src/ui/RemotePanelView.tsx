@@ -20,21 +20,12 @@ import { PanelFace, pendingText, type KeyState } from "./PanelFace";
 import type { Connection } from "./connection";
 import { PanelPoller, type PanelRead } from "./panelPoll";
 import { heldWhenPortWent, keysFor, type KeysState } from "./panelKeys";
-import { LATCHABLE, PADS, LATCH_HINT, LATCH_ONLY_NOTE, keyName } from "./panelLayout";
+import { LATCHABLE, LATCH_HINT, LATCH_ONLY_NOTE, keyName } from "./panelLayout";
 import { IfUntested, Untested, UntestedTag } from "./Untested";
 import { KEY_CLAIM_NAMES, isTested } from "../tested";
 import { KEYS } from "../write/stub";
 import { Lcd, screenWords } from "./Lcd";
-import { shownTempo, type Lamp } from "../write/display";
-
-/** The keys with a light of their own, by the light's name (src/write/display.ts LED_NAMES). */
-const KEY_LIGHTS = new Map<number, string>([
-  [KEYS.FILL as number, "FILL"],
-  [KEYS.A as number, "A"],
-  [KEYS.B as number, "B"],
-  [KEYS.PLAY as number, "PLAY"],
-  [KEYS.MUTE as number, "MUTE"],
-]);
+import { shownTempo } from "../write/display";
 
 export { POLL_MS, POLL_GAP_MS } from "./panelPoll";
 export { FOLLOW_MS, panelFor } from "./panelKeys";
@@ -47,7 +38,6 @@ function hidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
 
-const PAD_CODES = PADS.map((p) => p.code);
 /** Whether any key's claim is still untested (the legend and the Details say so only then). */
 const anyKeyUntested = [...KEY_CLAIM_NAMES.keys()].some((c) => !TESTED_KEYS.has(c));
 /** The keys tried on a unit, by their printed names, PLAY (PAUSE) aside (its own sentence says what it did). */
@@ -192,22 +182,16 @@ export function RemotePanelView(props: {
     disabled: why,
     held: keys.held.has(k.code),
     latched: keys.latched.has(k.code),
-    light: lightOf(k.code),
   });
   const heading = reached && !error ? "connected · screen live" : props.status;
   const disp = read?.display ?? null;
-  if (disp) {
-    const t = shownTempo(disp);
-    if (t !== null) tempoSeen.current = t;
-  }
+  const shown = disp ? shownTempo(disp) : null;
+  if (shown !== null) tempoSeen.current = shown;
   const fresh = (live || holding) && !busy && !held && !error;
-  const lightOf = (code: number): Lamp | undefined => {
-    const name = KEY_LIGHTS.get(code);
-    if (name) return disp ? disp.leds[name] : undefined;
-    const pad = PAD_CODES.indexOf(code);
-    return pad >= 0 && disp ? disp.pads[pad] : undefined;
-  };
-  const beat = fresh && read?.running && tempoSeen.current ? 60000 / tempoSeen.current : null;
+  // the unit's TEMPO light flashes at the tempo, playing or stopped (looked at on a unit): pulse whenever the screen
+  // shows a tempo, and while playing on a page without one, at the last tempo it showed
+  const tempo = shown ?? (read?.running ? tempoSeen.current : null);
+  const beat = fresh && tempo ? 60000 / tempo : null;
   const words = screenWords(disp, read ? read.running : null);
   const latchedNames = [...keys.latched].map(keyName);
   return (
@@ -319,9 +303,6 @@ export function RemotePanelView(props: {
         <span>
           <span class="legend-key latched" aria-hidden="true" /> lit: held down
         </span>
-        <span>
-          <span class="legend-led" aria-hidden="true" /> a key's light (FILL, A, B, PLAY, MUTE; a bar on a pad)
-        </span>
         <span>RECORD SETUP is drawn but never sent.</span>
         {notYet && <span>Keys wait for the first screen read.</span>}
       </p>
@@ -416,10 +397,9 @@ export function RemotePanelView(props: {
           </li>
           <li>
             The REC light is the unit's own state (lit recording, flashing when armed or asking). The TEMPO light
-            pulses too briefly to catch at 3 reads a second, so the page pulses it once a beat at the tempo the screen
-            shows while the unit plays (inferred). Whether the pads light up on an SR-18 is not checked: the firmware
-            keeps a light state for each pad, and when it lights them is not worked out (the Demo unit lights them all
-            while stopped, as a model).
+            flashes at the tempo whether the unit plays or not, too briefly to catch at 3 reads a second, so the page
+            pulses it once a beat at the tempo the screen shows. These two are the only lights on an SR-18: no pad
+            lights up and no key has a light, though the firmware keeps light states for some keys and the pads.
           </li>
         </ul>
       </details>

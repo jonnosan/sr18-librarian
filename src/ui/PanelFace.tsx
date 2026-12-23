@@ -52,11 +52,9 @@ export interface KeyState {
   held?: boolean;
   /** Held by a latch (drawn lit, aria-pressed). */
   latched?: boolean;
-  /** The key's own light, as the unit last said (undefined: the key has none, or it isn't read). */
-  light?: Lamp;
 }
 
-/** The REC and TEMPO lights beside the screen. TEMPO pulses once a beat (`beatMs`) while the unit plays. */
+/** The REC and TEMPO lights beside the screen. TEMPO pulses once a beat (`beatMs`), playing or stopped. */
 export interface Lights {
   rec?: Lamp;
   /** The TEMPO light: pulsing at this beat length, or off (null). */
@@ -316,7 +314,6 @@ export function PanelFace(props: {
     },
   });
   const stateClass = (s: KeyState) => `${s.untested ? " untested" : ""}${s.latched ? " latched" : s.held ? " down" : ""}`;
-  const lightWord = (l: Lamp | undefined) => (l === undefined ? "" : l === "blink" ? "its light flashing" : l === "on" ? "its light on" : "its light off");
   const button = (k: PanelKey, g: PanelGroup) => {
     const s = props.keyState(k);
     const refused = k.refused;
@@ -324,7 +321,7 @@ export function PanelFace(props: {
     const why = refused ?? (typeof s.disabled === "string" ? s.disabled : undefined);
     const title = refused
       ? refused
-      : [k.name + (k.sub ? ` ${k.sub}` : ""), lightWord(s.light), s.untested ? "untested on a unit" : "tried on a unit", s.latched ? "held: press again to let go" : "", k.hint, why]
+      : [k.name + (k.sub ? ` ${k.sub}` : ""), s.untested ? "untested on a unit" : "tried on a unit", s.latched ? "held: press again to let go" : "", k.hint, why]
           .filter(Boolean)
           .join(" · ");
     return (
@@ -340,7 +337,6 @@ export function PanelFace(props: {
         aria-pressed={s.latched ? "true" : undefined}
         {...handlers(k.code, disabled)}
       >
-        {s.light !== undefined && <span class={`keyled${lampClass(s.light)}`} aria-hidden="true" />}
         <KeyLabel k={k} />
       </button>
     );
@@ -363,8 +359,8 @@ export function PanelFace(props: {
               ? "not read from the unit"
               : tempo
                 ? beat
-                  ? `pulsing once a beat (${Math.round(60000 / beat)} BPM), drawn from the tempo and the run flag`
-                  : "off: drawn from the tempo and the run flag"
+                  ? `pulsing once a beat (${Math.round(60000 / beat)} BPM), playing or stopped, drawn from the tempo on the screen`
+                  : "off: drawn from the tempo on the screen, and none is shown"
                 : li.rec === "blink"
                   ? "flashing, as the unit said"
                   : li.rec === "on"
@@ -399,12 +395,12 @@ export function PanelFace(props: {
               <button
                 key={p.code}
                 type="button"
-                class={`key padkey${stateClass(s)}${s.light === "on" ? " light-on" : s.light === "blink" ? " light-flash" : ""}`}
+                class={`key padkey${stateClass(s)}`}
                 data-code={p.code}
                 style={style}
                 disabled={!!s.disabled}
                 aria-label={label}
-                title={[label, lightWord(s.light), s.untested ? "untested on a unit" : "tried on a unit", typeof s.disabled === "string" ? s.disabled : ""]
+                title={[label, s.untested ? "untested on a unit" : "tried on a unit", typeof s.disabled === "string" ? s.disabled : ""]
                   .filter(Boolean)
                   .join(" · ")}
                 {...handlers(p.code, !!s.disabled)}

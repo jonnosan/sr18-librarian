@@ -103,6 +103,8 @@ describe("the claims", () => {
         "keys.idle-bytes",
         "display.chars-past-16",
         "display.indicators",
+        "display.tempo-light",
+        "pads.light",
       ].sort(),
     );
   });

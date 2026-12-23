@@ -256,7 +256,7 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
             ; the TEMPO light is drawn from the tempo, since its pulses are too short to read.
             <IfUntested claim="pads.light">
               {" "}
-              Whether the pads light up on an SR-18 is <Untested claim="pads.light" />.
+              Whether the pads or keys light up on an SR-18 is <Untested claim="pads.light" />.
             </IfUntested>
           </li>
           <li>
