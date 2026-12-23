@@ -18,12 +18,15 @@ import { MON_SIG, MON_VER } from "../src/sim/sim";
 import { cableTest } from "../src/core/selftest";
 import { SimSR18 } from "../src/sim/sim";
 import {
+  APP_DATA,
+  APP_DATA_MIRROR,
   BUF,
   CUR_PLAYER,
   FILESYS_PTR,
   FLASHWRITE,
   FW_CODE,
   FW_PARAMS,
+  GAP,
   OP_CALL,
   OP_COPY,
   OP_ERASE,
@@ -221,6 +224,7 @@ describe("the Demo unit", () => {
       PIECE_READ, READ_TRIES, NUM_BANKS, BANK, WINDOW, DESC, TOC_AT, REC, HDR, SAMPLES, MULTISAMPLES, PATTERNS, SONGS,
       PROGRAMS: { ...PROGRAMS },
       FW_CODE_V2, V2_SIG, OP_NOR_HASH, OP_VERSION, FF_PAGE_AT, NOR_END, PRODUCT_BYTE,
+      GAP: [...GAP], APP_DATA: [...APP_DATA], APP_DATA_MIRROR: [...APP_DATA_MIRROR],
     };
     for (const k of Object.keys(c)) if (!k.startsWith("FLASHWRITE")) expect([k, ts[k]]).toEqual([k, c[k]]);
     expect(Object.keys(c).length).toBeGreaterThan(30);

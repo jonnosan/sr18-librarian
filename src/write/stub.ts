@@ -1,9 +1,16 @@
 /**
  * Our two RAM stubs (Blackfin code written for jtx-remote, MIT; not Alesis code) and the addresses they live at.
- * The monitor pokes a stub into RAM and runs it with `call`; its parameters are four little-endian u32s at 0x426000
+ * The monitor pokes a stub into RAM and runs it with `call`; its parameters are four little-endian u32s at 0x1FD400
  * (code, offset, source, length).
  *
- * - **FLASHWRITE (v1)**, 656 bytes at 0x425D00, the default: it has written every sector so far. Its NOR offsets are
+ * Both stubs, their parameters, the staging buffer and the 0xFF page sit in `GAP`, a stretch of RAM the firmware never
+ * uses (the end of the sequencer's event pool, 0x1F35B8, up to 2 MB). Never in the app's loaded data block
+ * (`APP_DATA`, 0x425270-0x42E6E2, and its mirror 2 MB up): that is assert text but also the menu pages' `switch` jump
+ * tables. Until 23 Dec 2026 v1 sat at 0x425D00 and its params at 0x426000, in that block, so opening a menu page
+ * (RECORD SETUP, most of SYSTEM SETUP) with v1 loaded jumped into the stub's bytes and froze the unit (read from the
+ * code; the hang matched; the stubs' current place is untested on a unit). Nothing of ours is poked into APP_DATA.
+ *
+ * - **FLASHWRITE (v1)**, 656 bytes at 0x1FD000, the default: it has written every sector so far. Its NOR offsets are
  *   relative to the bank the host latched just before the call. Playing a sample re-latches the bank, so a note
  *   between the latch poke and the call moves an erase or a program to another bank: keep the sequencer stopped
  *   and every other MIDI source unplugged.
@@ -21,7 +28,7 @@
 import { MON_MAX_POKE, fromHex } from "../core/wire";
 
 export const FLASHWRITE = fromHex(
-  "00e80000e3050de100604de142002ca06da000e1000040e1002028501832040c1c18086004083a18106004081418186004085c1820600408" +
+  "00e80000e3050de100d44de11f002ca06da000e1000040e1002028501832040c1c18086004083a18106004081418186004085c1820600408" +
   "8c1828600408921830600408a31838600408c01840600408c818cf209100cd20370000e3e40020e1aa0000e3cc0020e1550000e3d20020e1" +
   "800000e3c40020e1aa0000e3c00020e1550000e3c6008061189700e3e40000e3ea0000e3d4004700ac20370000e3c30020e1aa0000e3ab00" +
   "20e1550000e3b1002861189700e3cf00eea00630f867189700e3c900a9ac53321630020c051808941096fa67fb2f4861189700e3bc0000e3" +
@@ -37,7 +44,7 @@ export const FLASHWRITE = fromHex(
 
 /** FLASHWRITE v2 (UNTESTED ON A UNIT): the same params block and op numbers, absolute NOR offsets. */
 export const FLASHWRITE_V2 = fromHex(
-  "00e80000e3050de100604de142002ca06da0eea0040c3018186004086d1820600408b01828600408f3183060040803193860040820194060" +
+  "00e80000e3050de100d44de11f002ca06da0eea0040c3018186004086d1820600408b01828600408f3183060040803193860040820194060" +
   "0408281948600408c11820e17e0004080818086004080a181060040807182d2100e1020040e15746e62000e1050040e1d0bae12000e10200" +
   "40e1d0badc2000e1ffff40e101000554000cf51306e1000046e1020000e1000040e1080000e31301000cc910370000e34c01000cfb100530" +
   "00e3270100e36b0120e1aa0000e3530120e1550000e3590120e1800000e34b0120e1aa0000e3470120e1550000e34d018061189700e36b01" +
@@ -58,8 +65,9 @@ export const FLASHWRITE_V2 = fromHex(
   "1000000002005746",
 );
 
-export const FW_CODE = 0x00425d00;
-/** Where v2 is poked and called: the top of the free SDRAM gap, above the 32 KB staging buffer (untested). */
+/** Where v1 is poked and called (in GAP; untested there on a unit). */
+export const FW_CODE = 0x001fd000;
+/** Where v2 is poked and called: in GAP, just above the 32 KB staging buffer (untested). */
 export const FW_CODE_V2 = 0x001fc000;
 /** Op 0x7E's answer on v2 ("FW" 2); v1 answers its unknown-op 0. */
 export const V2_SIG = 0x46570002;
@@ -75,11 +83,23 @@ export const V2_ERRORS: ReadonlyMap<number, string> = new Map([
   [E_BUSY, "the sample DMA never stopped (nothing touched by this page or sector)"],
   [E_OP, "not a v2 op (v1's page program and reboot are gone)"],
 ]);
-export const FW_PARAMS = 0x00426000;
-export const FW_PARAMS_END = 0x00426010;
-/** The staging gap: from the end of the sequencer's event pool to 2 MB, unused by the firmware. */
+/** The four parameters' block. Built into both stubs (their P5 is loaded with it right after the prologue). */
+export const FW_PARAMS = 0x001fd400;
+export const FW_PARAMS_END = 0x001fd410;
+/** The free gap (jtx-remote `GAP`): from the end of the sequencer's event pool to 2 MB, unused by the firmware. */
 export const STAGING_LO = 0x001f35b8;
 export const STAGING_HI = 0x00200000;
+export const GAP = [STAGING_LO, STAGING_HI] as const;
+/** The app's loaded data block (live switch tables; the V2.07 monitor's own code is in it too): never poked. */
+export const APP_DATA = [0x00425270, 0x0042e6e2] as const;
+/** The same bytes seen 2 MB up (the SDRAM mirrors its lower 2 MB). */
+export const APP_DATA_MIRROR = [0x00625270, 0x0062e6e2] as const;
+
+/** Does a write of `length` bytes at `addr` touch the app's data block or its mirror? */
+export function inAppData(addr: number, length: number): boolean {
+  const n = Math.max(length, 1);
+  return [APP_DATA, APP_DATA_MIRROR].some(([lo, hi]) => addr < hi && addr + n > lo);
+}
 export const BUF = 0x001f4000;
 export const STAGE = 0x8000;
 export const RUN = 6; // pokes between calls, at most (the writer's policy)
@@ -110,7 +130,9 @@ export const FILESYS_PTR = 0x0042ebe0;
 export const RUNNING = 0x0042ee54;
 export const CUR_PLAYER = 0x0042ee84;
 export const SONG_MGR = 0x0042ef2c;
-export const REFUSED_KEYS = new Set([0x09]); // RECORD SETUP froze the unit, twice
+// RECORD SETUP froze the unit, twice: very likely through v1's old place in APP_DATA (its first page jumps through a
+// table there). The stub has moved; until RECORD SETUP is tried on a unit, still refused.
+export const REFUSED_KEYS = new Set([0x09]);
 // The panel routines the stub's op 8 calls (the sim models START, STOP, CONTINUE and the key broadcast).
 export const BROADCAST = 0xffa09a8c;
 export const KEY_DOWN = 0x200000;
@@ -248,10 +270,14 @@ export async function pokeImage(
   base: Uint8Array | null = null,
   stub: Stub = V1,
 ): Promise<number> {
-  if (!(BUF <= addr && addr + data.length <= 0x200000) && addr !== FW_CODE) {
+  if (!(BUF <= addr && addr + data.length <= GAP[1])) {
     throw new WriteError(`${hx(addr)}+${data.length}: outside the staging gap; refused`);
   }
-  if (stub === V2 && addr < FW_CODE_V2 + FLASHWRITE_V2.length && addr + data.length > FW_CODE_V2) {
+  const over = (lo: number, n: number) => addr < lo + n && addr + data.length > lo;
+  if (over(FW_CODE, FLASHWRITE.length) || over(FW_PARAMS, FW_PARAMS_END - FW_PARAMS)) {
+    throw new WriteError(`${hx(addr)}+${data.length}: over the v1 stub or the params; refused`);
+  }
+  if (stub === V2 && over(FW_CODE_V2, FLASHWRITE_V2.length)) {
     throw new WriteError(`${hx(addr)}+${data.length}: over the v2 stub; refused`);
   }
   await op(d, OP_NOP, 0, 0, 0, undefined, stub);

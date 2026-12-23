@@ -26,6 +26,11 @@
  * replying until `powerCycle()`):
  * - a peek or poke of the Blackfin core MMRs (>= 0xFFE00000) halts the unit;
  * - a poke into 0x200210-0x20023F (live app code; measured) wedges it;
+ * - a poke into the app's loaded data block 0x425270-0x42E6E2 (`APP_DATA`: assert text, but also the page code's
+ *   `switch` jump tables), or into its mirror 2 MB up, is a host error: recorded (thrown when strict), then stored and
+ *   answered as the unit does; it would freeze later, when a page whose table was overwritten opens (read from the
+ *   code: the RECORD SETUP hang, with the v1 stub then at 0x425D00). Nothing of ours, the monitor's included, writes
+ *   there, so nothing is exempt;
  * - the stub called before it is loaded crashes it;
  * - more than `run` (6) data pokes between two calls: recorded (thrown when strict), then the poke is stored and
  *   answered as the unit does; no wedge (the writer's policy, not a limit of the unit). Pokes of the stub's code
@@ -69,6 +74,8 @@ import {
   FW_CODE,
   FW_CODE_V2,
   FW_PARAMS,
+  APP_DATA,
+  APP_DATA_MIRROR,
   RUN,
   RUNNING,
   SCREEN,
@@ -580,6 +587,13 @@ export class SimSR18 implements Port {
     if (a + Math.max(data.length, 1) > CORE_MMR_LO) return this.break(`poke 0x${a.toString(16)}: the core MMRs halt the unit`, true);
     if (a < WEDGE_POKES[1] && a + data.length > WEDGE_POKES[0]) {
       return this.break(`poke 0x${a.toString(16)}: live app code at 0x200210; the monitor stops`, true);
+    }
+    if ([APP_DATA, APP_DATA_MIRROR].some(([lo, hi]) => a < hi && a + data.length > lo)) {
+      this.break(
+        `poke 0x${a.toString(16)}+${data.length}: the app's data block 0x${APP_DATA[0].toString(16)}-0x${APP_DATA[1].toString(16)} ` +
+          `or its mirror (live switch tables); a page opened later freezes the unit`,
+        false,
+      );
     }
     const inStub =
       (FW_CODE <= a && a + data.length <= FW_CODE + FLASHWRITE.length) ||

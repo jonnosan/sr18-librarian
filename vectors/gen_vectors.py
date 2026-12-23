@@ -282,6 +282,10 @@ def sim_raw() -> list:
                                 peek(S.FLASH_WINDOW, 4), [0x99, 0x24, 0x00]]),
         ("stub_before_load", {"strict": False}, [call(W.FW_CODE), S.frame(S.PING)]),
         ("wedge_poke", {"strict": False}, [poke(0x200220, b"\x00"), S.frame(S.PING)]),
+        ("app_data_poke", {"strict": False}, [poke(0x425D3C, bytes(4)), poke(0x426000, bytes(16)),
+                                              poke(0x625D3C, bytes(4)), poke(W.APP_DATA[1], bytes(4)),
+                                              poke(W.APP_DATA[0] - 4, bytes(4)), peek(0x426000, 16),
+                                              S.frame(S.PING)]),
         ("core_mmr_peek", {"strict": False}, [peek(0xFFE02004, 4), S.frame(S.PING)]),
         ("poke_count", {"strict": False}, [poke(0x1F4000 + 48 * i, bytes([i]) * 48) for i in range(8)]
                                           + [call(0x12345), poke(0x1F4000, b"\x01")]),
@@ -1936,7 +1940,8 @@ def main() -> None:
                       "FW_CODE_V2": W.FW_CODE_V2, "FLASHWRITE_V2_sha256": hashlib.sha256(W.FLASHWRITE_V2).hexdigest(),
                       "FLASHWRITE_V2_len": len(W.FLASHWRITE_V2), "V2_SIG": W.V2_SIG, "OP_NOR_HASH": W.OP_NOR_HASH,
                       "OP_VERSION": W.OP_VERSION, "FF_PAGE_AT": W.FF_PAGE_AT, "NOR_END": W.NOR_END,
-                      "PRODUCT_BYTE": S.PRODUCT_BYTE},
+                      "PRODUCT_BYTE": S.PRODUCT_BYTE, "GAP": list(W.GAP), "APP_DATA": list(W.APP_DATA),
+                      "APP_DATA_MIRROR": list(W.APP_DATA_MIRROR)},
     }
     (HERE / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
     print(f"gen_vectors: jtx-remote {SHA[:12]}; wrote {', '.join(files)} and manifest.json")

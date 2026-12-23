@@ -9,7 +9,9 @@
  * - transport limits: a poke must land inside the allow-list (the bank latch, our stub and its parameters, the
  *   staging gap, the Setup's per-layer bytes); at most 6 data pokes between two calls (pokes of the stub's own code
  *   and of the latch do not count, as in jtx-remote's simulator); the Blackfin core MMRs are refused for peeks too
- *   (as the Python does), since touching them halts the unit.
+ *   (as the Python does), since touching them halts the unit;
+ * - the app's loaded data block (`APP_DATA` and its mirror: live menu jump tables, where the old stub froze the unit)
+ *   is refused for pokes always, whatever `guard` says: defence in depth on top of the allow-list.
  */
 import type { Bytes, Port } from "./port";
 import { abortError, sleep } from "./port";
@@ -32,7 +34,7 @@ import {
   v7,
   type Product,
 } from "./wire";
-import { FLASHWRITE, FLASHWRITE_V2, FW_CODE, FW_CODE_V2, FW_PARAMS, FW_PARAMS_END, RUN, STAGING_HI, STAGING_LO } from "../write/stub";
+import { APP_DATA, APP_DATA_MIRROR, FLASHWRITE, FLASHWRITE_V2, FW_CODE, FW_CODE_V2, FW_PARAMS, FW_PARAMS_END, RUN, STAGING_HI, STAGING_LO, inAppData } from "../write/stub";
 
 export const FLASH_WINDOW = 0x20000000; // the 1 MB mapped NOR window
 export const FLASH_BANK_LATCH = 0x20100000; // write (bank << 8) here to select the visible 1 MB bank
@@ -79,7 +81,7 @@ export function channelAddr(layer: Layer): number {
 /** Where a poke may land. Anything else is refused before a byte is sent. */
 export const POKE_ALLOWED: ReadonlyArray<readonly [number, number, string]> = [
   [FLASH_BANK_LATCH, FLASH_BANK_LATCH + 2, "the NOR bank latch"],
-  [FW_CODE, FW_PARAMS_END, "the RAM stub and its parameters"],
+  [FW_CODE, FW_PARAMS_END, "the RAM stub and its parameters"], // inside the staging gap since the relocation
   [STAGING_LO, STAGING_HI, "the staging gap"],
   [channelAddr("drums"), channelAddr("bass") + 16, "the Setup's layer bytes"],
 ];
@@ -307,6 +309,13 @@ export class SR18 {
 
   private checkPoke(addr: number, length: number): void {
     refuseCoreMmr(addr, length, "poke");
+    if (inAppData(addr, length)) {
+      const h = (r: readonly [number, number]) => `${hex(r[0])}-${hex(r[1])}`;
+      throw new TransportRefused(
+        `poke ${hex(addr)} (+${length}) is in the app's data block (${h(APP_DATA)}, or its mirror ${h(APP_DATA_MIRROR)}): ` +
+          `its menu tables live there, and a page opened later would freeze the unit. Refused.`,
+      );
+    }
     if (!this.guard) return;
     const ok = POKE_ALLOWED.some(([lo, hi]) => addr >= lo && addr + length <= hi);
     if (!ok) {

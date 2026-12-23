@@ -1,5 +1,13 @@
 {
  "constants": {
+  "APP_DATA": [
+   4346480,
+   4384482
+  ],
+  "APP_DATA_MIRROR": [
+   6443632,
+   6481634
+  ],
   "BANK": 1048576,
   "BUF": 2048000,
   "CALL": 3,
@@ -10,16 +18,20 @@
   "FF_PAGE_AT": 2096896,
   "FILESYS_PTR": 4385760,
   "FLASHWRITE_V2_len": 1016,
-  "FLASHWRITE_V2_sha256": "00c62a9b04e865b0c40a0afed446c435b610c1db5750a9b5b3707e600dbce454",
+  "FLASHWRITE_V2_sha256": "94ed5440434dc109706d5bd90fab6b9c50976b830ab138eec9fd261bfd2355bd",
   "FLASHWRITE_len": 656,
-  "FLASHWRITE_sha256": "4da91e46706c7ea7313abaf66a0b13e205c8d2328168d7a05f19779e2f0e60a4",
+  "FLASHWRITE_sha256": "2a087de1c0cb42799e6a710e613d76a6fe50a3c97a5018e457decd35a6d8c36f",
   "FLASH_BANK_BYTES": 1048576,
   "FLASH_BANK_LATCH": 537919488,
   "FLASH_NUM_BANKS": 32,
   "FLASH_WINDOW": 536870912,
-  "FW_CODE": 4349184,
+  "FW_CODE": 2084864,
   "FW_CODE_V2": 2080768,
-  "FW_PARAMS": 4349952,
+  "FW_PARAMS": 2085888,
+  "GAP": [
+   2045368,
+   2097152
+  ],
   "HDR": 12,
   "LAYERS": {
    "bass": 2,
@@ -78,30 +90,30 @@
  },
  "files": {
   "bank.json": "4a93a42c93d05e38e23c7f8fadaaea0e446efaadecd8656ead85851c32cd1e04",
-  "codec.json": "a25805b14c49894c0c56f8c523b2ea3ba40bd35450b4c693bba2f3e61553a7d6",
+  "codec.json": "8af500df7f3e8693aaf7d6d6f98150a53f0a91b7f25a088d040ade940f37fcc3",
   "download.json": "f6c1eddd61b2176e99db975065c34ef68a324eebdb726f4ef6c28c66ac40d1ee",
-  "dump.json": "df6c5865acd2c9da2905a225f6dfe66f17ac3c351e14c53c7774cfc95ad7c2b4",
+  "dump.json": "bf9797b52b0156a509033ffe5ad552c442257bb73bef26b6ad479ee00ab696fc",
   "dumpstore.json": "45f8701f80da72e3de83bbf7cf378908de1ec48a2cda465a4472d60a1fcc6099",
-  "factory.json": "2bb1d6e0ba845beb05c198755d9fbc5b760d7d3fd048a24ec9014dec613c1036",
+  "factory.json": "3153b008042d4035d4c456dc27e2459bfee3800824c234003ca799d195007791",
   "firmware.json": "1f173483703721864f13390edb7a363c115d0c3441e1f23ccc80ee488f52219a",
   "hash16.json": "2e5e657cbda7ed674ba785999d940dd9f4ecfa40de095ed3a4f80cf4627c6c2a",
-  "install.json": "982bba3454f4a4aeef6b5d15f770f39dd1f938fe148fe3927e81791f5f6fd150",
+  "install.json": "d1b8c69b97bf044f9b4fcd938b262babe2be0fb9683761933b1ff2f7ab8757ee",
   "loader_sim.json": "208dbaf5af3dfb9cd0403c33dfb2db3810dc0fe896fa00fae1a75c601610642b",
   "monitor.json": "88d407587fbf7268da679163ed9ba04ce4535fa907f13411bc0a8df160684bb8",
-  "panel.json": "cf0e61bdaf846e53bdd1ff99d17ab22b9220e52b1fa68fb9bc265a308679486a",
-  "restore.json": "57a4b6694b52d021ceff23b0b8d39812ee45a40dc2d247f6f6d7c713f50b60ab",
-  "rmw.json": "5745bdb4e380112f875d2bed4fa3415c73a9e67dec5e6c1eb1b2aec0f69df025",
-  "sim_raw.json": "35fab514f40d15550d09644b1a69e3251030ea5591ba3b22891461d9aef30f90",
+  "panel.json": "d147f3d2e35ffbbd6f11f4521b20d89fe593ee4276076bd618be6791f96d4395",
+  "restore.json": "162b17dd6b9349b70e606596191cb31162e31d2b5e4b7fe74ca0b11413a801c9",
+  "rmw.json": "cc0c20f859a619e47508aabbabe478c4a7722d652231adef34654636c1fad212",
+  "sim_raw.json": "4d7c6f2444d2054e469fa26fb4d82ad2e93b41c3993d7d139e34d97305b8ee11",
   "soundrom.json": "f12ac9ef8a2445b0a3437262d012ce7b1c213071d5349643bd6740918f7fbadc",
   "sr18file.json": "c3b2746b2e42b89044e6a6aa43b771665f12f8491e6661798b8febe35c10f201",
-  "stub.json": "0fdc6ae17d4d467bc98207af6af5e73cd65671bb4bfe5a987285acfce1f9c6ff",
+  "stub.json": "63874e8f7d0404e2d886f9837f82e432ad1bff7cc109bf95ff0623dd9fd54e21",
   "wav.json": "6debecbb7313157567ed631a130344f7a0800e39a3e423695105164430ae800a",
   "wav_in.json": "57dae478f4951c90167b48707ca1e2ec42b86de657daebea52d179054db56d7d",
-  "write_stub.json": "6a1121317aaf5e047938ae6c09f6a2d930add418826a99a8029b214e11880917"
+  "write_stub.json": "341962f4bad6bf445fb5fd4a70dedad2e21615c59d78110dbc6c8db6f4a30fae"
  },
  "generator": 6,
  "jtx_remote": {
-  "commit": "1095695efae48e06455b25400113a4bbd924dc21",
+  "commit": "ab2418e2c6886ecde7ee4133004f2490ee6189fb",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }
