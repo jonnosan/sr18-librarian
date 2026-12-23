@@ -61,13 +61,13 @@ describe("the claims", () => {
     expect(new Set(latchIds)).toEqual(new Set(LATCHABLE));
   });
 
-  it("today's tried ones: ten keys and MUTE held; the sets are the same where they always lived", () => {
+  it("today's tried ones: ten keys, MUTE held and the writers' RAM place; the sets are the same where they always lived", () => {
     expect([...TESTED_KEYS].sort((a, b) => a - b)).toEqual([2, 10, 17, 18, 19, 24, 25, 41, 43, 48]);
     expect([...LATCH_TESTED]).toEqual([48]);
     expect(STUB_TESTED_KEYS).toBe(TESTED_KEYS);
     expect(LAYOUT_LATCH_TESTED).toBe(LATCH_TESTED);
     const tried = CLAIMS.filter((c) => c.tested).map((c) => c.id);
-    expect(tried.sort()).toEqual([...[...TESTED_KEYS].map((c) => `key:${c}`), "latch:48"].sort());
+    expect(tried.sort()).toEqual([...[...TESTED_KEYS].map((c) => `key:${c}`), "latch:48", "stub.gap-place"].sort());
   });
 });
 

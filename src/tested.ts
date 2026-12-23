@@ -106,6 +106,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "stub.gap-place",
     what: "The flash writers at their current place in RAM (moved out of the app's data block on 23 Dec 2026)",
+    tested: {
+      date: "2026-12-23",
+      how: "v1 at 0x1FD000 and v2 at 0x1FC000 loaded and run on a unit: 256 KB staged through v1 and 32 KB through v2, each checked by the unit's hash; all 252 sound-ROM sectors hashed by both, equal sector for sector; one sector read through each, equal byte for byte (no erase or program run)",
+    },
   },
   { id: "bank.stereo-or-rate", what: "Stereo WAVs, or rates other than 22050 Hz, written to a pad as they are" },
   { id: "bank.plays-after-power-cycle", what: "A sample written from the browser playing after a power-cycle" },
