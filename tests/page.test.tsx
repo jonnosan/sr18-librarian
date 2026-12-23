@@ -118,7 +118,7 @@ describe("F1 page with the Demo units", () => {
   it("captures a user-memory dump from the demo unit", async () => {
     mount();
     await choose("demo-v207");
-    button("Capture a user-memory backup").click();
+    button("Save your patterns & songs").click();
     await tick();
     button("Demo: send a dump").click();
     await until(() => root.textContent!.includes("Captured"));

@@ -14,7 +14,7 @@ import { UnitPlaying, checkedReader, whileStopped } from "../write/panel";
 import type { StubHost } from "../write/stub";
 import { PlayingNote } from "./playing";
 
-type Tab = "samples" | "sounds" | "kits";
+type Tab = "sounds" | "samples" | "kits";
 
 interface Lib {
   rom: SoundRom;
@@ -53,6 +53,9 @@ async function load(read: Reader, source: string, unit: StubHost | null = null):
 let audio: AudioContext | null = null;
 let playing: AudioBufferSourceNode | null = null;
 
+/** Told when the sample playing changes (its id, or null when it ends). */
+let onPlaying: ((id: string | null) => void) | null = null;
+
 /** Play a sample's 16-bit PCM once. */
 export function play(s: Sample, pcm: Uint8Array): void {
   audio ??= new AudioContext();
@@ -69,8 +72,26 @@ export function play(s: Sample, pcm: Uint8Array): void {
   const src = audio.createBufferSource();
   src.buffer = buf;
   src.connect(audio.destination);
+  src.onended = () => {
+    if (playing === src) {
+      playing = null;
+      onPlaying?.(null);
+    }
+  };
   src.start();
   playing = src;
+  onPlaying?.(s.id);
+}
+
+/** The kinds of kit as the unit's pad banks name them (the firmware's tables are drum, aux and bass). */
+const KIT_KIND: Record<string, string> = { drum: "DRUM", aux: "PERC", bass: "BASS" };
+
+/** "drum:Rock 1" as "Rock 1 (DRUM)". */
+function kitText(k: string): string {
+  const i = k.indexOf(":");
+  if (i < 0) return k;
+  const kind = k.slice(0, i);
+  return `${k.slice(i + 1)} (${KIT_KIND[kind] ?? kind})`;
 }
 
 function fmtSecs(s: Sample): string {
@@ -109,7 +130,15 @@ export function LibraryView(props: {
   const [error, setError] = useState<string | null>(null);
   /** The last live read was refused: the unit is playing. */
   const [playing, setPlaying] = useState(false);
-  const [tab, setTab] = useState<Tab>("samples");
+  const [tab, setTab] = useState<Tab>("sounds");
+  /** The sample sounding now (its ▶ shows it). */
+  const [sounding, setSounding] = useState<string | null>(null);
+  useEffect(() => {
+    onPlaying = setSounding;
+    return () => {
+      onPlaying = null;
+    };
+  }, []);
   const [filter, setFilter] = useState("");
   const [all, setAll] = useState(false);
   const cancel = useRef(false);
@@ -159,7 +188,7 @@ export function LibraryView(props: {
     setBusy("Reading the unit…");
     try {
       // One tab, one job at the unit: a backup here or in another tab holds the lock.
-      const got = await withUnitLock(() => whileStopped(unit, () => load(read, `the unit itself (live, slow)`, unit)));
+      const got = await withUnitLock(() => whileStopped(unit, () => load(read, conn.kind === "demo" ? "the Demo unit, read live" : "the unit itself, read live over MIDI", unit)));
       if (got === "busy") setError("The unit is busy: a backup is running (in this tab or another). Read the lists from the backup instead.");
       else setLib(got);
     } catch (e) {
@@ -243,7 +272,10 @@ export function LibraryView(props: {
       <h2>Library</h2>
       {!lib && (
         <>
-          <p>The factory samples, sounds and kits, read from a ROM backup in this browser: listen to them, see what uses what, and download WAVs.</p>
+          <p>
+            The unit's built-in sounds, read from a ROM backup in this browser: listen to them, see which kits use them,
+            and download them as WAVs. A sound is what a pad plays; it is made of one or more samples (recordings).
+          </p>
           <div class="row">
             {labels.length > 0 ? (
               <>
@@ -301,7 +333,7 @@ export function LibraryView(props: {
             </button>
           </p>
           <div class="row tabs" role="tablist">
-            {(["samples", "sounds", "kits"] as Tab[]).map((t) => (
+            {(["sounds", "samples", "kits"] as Tab[]).map((t) => (
               <button role="tab" aria-selected={tab === t} class={tab === t ? "tab on" : "tab"} onClick={() => setTab(t)} key={t}>
                 {t[0]!.toUpperCase() + t.slice(1)} {t === "samples" ? lib.samples.length : t === "sounds" ? lib.sounds.length : lib.kits.size}
               </button>
@@ -319,14 +351,16 @@ export function LibraryView(props: {
               <table class="lib">
                 <thead>
                   <tr>
+                    <th>
+                      <span class="sr-only">Listen</span>
+                    </th>
                     <th>Sample</th>
                     <th class="num">Bytes</th>
                     <th class="num">Rate</th>
                     <th>Ch</th>
                     <th class="num">Length</th>
                     <th>Loop</th>
-                    <th>Used by</th>
-                    <th />
+                    <th>Used by sounds</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -334,21 +368,17 @@ export function LibraryView(props: {
                     const u = lib.users.get(s.id) ?? [];
                     return (
                       <tr key={s.id}>
+                        <td class="acts">
+                          <PlayButton id={s.id} label={s.id} sounding={sounding} onClick={() => playSample(s)} />
+                          <button onClick={() => wavSample(s)}>WAV</button>
+                        </td>
                         <td class="mono">{s.id}</td>
                         <td class="num">{s.length.toLocaleString()}</td>
                         <td class="num">{s.rate} Hz</td>
                         <td>{s.channels === 1 ? "mono" : s.channels === 2 ? "stereo" : s.channels}</td>
                         <td class="num">{fmtSecs(s)}</td>
                         <td>{s.loop === null ? "no loop" : `@${s.loop}`}</td>
-                        <td>
-                          {u.length ? `${u.length}: ${u.join(", ")}` : <span class="muted">none</span>}
-                        </td>
-                        <td class="acts">
-                          <button title="Listen" aria-label={`Listen to ${s.id}`} onClick={() => playSample(s)}>
-                            ▶
-                          </button>
-                          <button onClick={() => wavSample(s)}>WAV</button>
-                        </td>
+                        <td>{u.length ? u.join(", ") : <span class="muted">none</span>}</td>
                       </tr>
                     );
                   })}
@@ -359,10 +389,12 @@ export function LibraryView(props: {
               <table class="lib">
                 <thead>
                   <tr>
+                    <th>
+                      <span class="sr-only">Listen</span>
+                    </th>
                     <th>Sound</th>
-                    <th>Samples</th>
                     <th>In kits</th>
-                    <th />
+                    <th>Samples</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -370,19 +402,23 @@ export function LibraryView(props: {
                     const k = lib.inKits.get(s.name) ?? [];
                     return (
                       <tr key={`${s.index}`}>
-                        <td>{s.name}</td>
-                        <td class="mono">
-                          {s.sampleIds.length}: {s.sampleIds.join(", ")}
-                        </td>
-                        <td>{k.length ? `${k.length}: ${k.join(", ")}` : <span class="muted">none</span>}</td>
                         <td class="acts">
-                          <button title="Listen to its first sample" aria-label={`Listen to ${s.name}`} disabled={!s.sampleIds.length} onClick={() => playSound(s)}>
-                            ▶
-                          </button>
+                          <PlayButton
+                            id={s.sampleIds[0] ?? ""}
+                            label={s.name}
+                            sounding={sounding}
+                            disabled={!s.sampleIds.length}
+                            onClick={() => playSound(s)}
+                          />
                           <button disabled={!s.sampleIds.length} onClick={() => wavSound(s)} title={s.sampleIds.length > 1 ? "Its samples as WAVs in one .tar" : "Its sample as a WAV"}>
                             {s.sampleIds.length > 1 ? "WAVs" : "WAV"}
                           </button>
                         </td>
+                        <td>
+                          <b>{s.name}</b>
+                        </td>
+                        <td>{k.length ? k.map(kitText).join(", ") : <span class="muted">none</span>}</td>
+                        <td class="mono small">{s.sampleIds.join(", ")}</td>
                       </tr>
                     );
                   })}
@@ -394,7 +430,7 @@ export function LibraryView(props: {
                 <thead>
                   <tr>
                     <th>Kit</th>
-                    <th>Kind</th>
+                    <th title="The pad bank it plays on (the firmware's tables are drum, aux and bass)">Pad bank</th>
                     <th>Sounds</th>
                   </tr>
                 </thead>
@@ -404,10 +440,8 @@ export function LibraryView(props: {
                     return (
                       <tr key={k}>
                         <td>{name}</td>
-                        <td>{kind}</td>
-                        <td>
-                          {v.length}: {v.join(", ")}
-                        </td>
+                        <td>{KIT_KIND[kind] ?? kind}</td>
+                        <td>{v.join(", ")}</td>
                       </tr>
                     );
                   })}
@@ -426,5 +460,22 @@ export function LibraryView(props: {
         </>
       )}
     </section>
+  );
+}
+
+/** ▶, or ■ while its sample sounds (pressing it again plays it again from the start). */
+function PlayButton(props: { id: string; label: string; sounding: string | null; disabled?: boolean; onClick: () => void }) {
+  const on = !!props.id && props.sounding === props.id;
+  return (
+    <button
+      class={on ? "playing-now" : ""}
+      title={on ? "Playing" : "Listen"}
+      aria-label={`Listen to ${props.label}`}
+      aria-pressed={on}
+      disabled={props.disabled}
+      onClick={props.onClick}
+    >
+      {on ? "■" : "▶"}
+    </button>
   );
 }

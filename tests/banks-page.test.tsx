@@ -123,7 +123,7 @@ async function toBanks(stores: MemoryStores, files = PADS()) {
 
 async function passGate(write = "Write to the SR-18") {
   if (!text().includes("✓ captured")) tick("Skip: I don't need");
-  button("Check the unit").click();
+  button("Check the unit is ready to write").click();
   await until(() => text().includes("✓ V2.07, stopped"));
   tick("I have unplugged every other MIDI source");
   type("Type ERASE", "ERASE");
@@ -139,7 +139,13 @@ describe("step 4 with the Demo unit", () => {
     expect(text()).toMatch(/about \d+–\d+ min to write/);
     expect(text()).toContain("c_vox.wav");
     expect(text()).toContain("44100 Hz stereo");
-    expect(text()).toContain("Changes to the factory set");
+    expect(text()).toContain("These factory sounds will be replaced");
+    // the pads are the unit's grid, named as printed; the files sit on DRUM pads 1-3
+    const pads = [...root.querySelectorAll(".padsonly .bankpad")];
+    expect(pads.length).toBe(12);
+    expect(pads.filter((p) => p.classList.contains("full")).length).toBe(3);
+    expect(text()).toContain("DRUM pad 1 (Kick)");
+    expect(text()).toContain("DRUM pad 3 (Snare 2)");
     expect(text()).toMatch(/\d+ sounds/);
     expect(text()).toMatch(/\d+ kits/);
     // the Drum Set's number and name
@@ -156,6 +162,11 @@ describe("step 4 with the Demo unit", () => {
     button("Write to the SR-18").click();
     await until(() => text().includes("✓ Done."), 60000);
     expect(text()).toContain("choose USER drum set U07 (PUTJ)");
+    // done: the gate is gone, the lost user memory is said, and another write can start
+    expect(text()).not.toContain("4c. Before writing");
+    expect(text()).toContain("This write replaced all user memory");
+    expect(text()).toContain("No copy of them was saved in this session.");
+    button("Write another Drum Set");
     expect(text()).toContain("✓ written and read back");
     // before a power-cycle the Demo unit still plays its factory samples
     await until(() => text().includes("What the Demo unit plays now"));
@@ -186,6 +197,11 @@ describe("step 4 with the Demo unit", () => {
     const part = new InstallJournal(stores.open(DEMO_LABEL));
     await part.load();
     expect(part.partWritten().length).toBe(1);
+    // its Recovery link opens Recovery on that very sector
+    const link = [...root.querySelectorAll("button.link")].filter((x) => x.textContent === "Recovery").pop() as HTMLButtonElement;
+    link.click();
+    await until(() => text().includes("This is the sector the stopped write named"));
+    expect(Number(byLabel<HTMLSelectElement>("Sector").value)).toBe(part.partWritten()[0]);
 
     // a reload: the page finds the journal and the build it was writing
     render(null, root);
@@ -248,13 +264,14 @@ describe("step 4 refusals", () => {
     await toBanks(new MemoryStores());
     await until(() => text().includes("No ROM backup in this browser"));
     expect(text()).not.toContain("4c. Before writing");
+    expect(text()).toContain("Before you start: writing needs a complete ROM backup of this unit");
   }, 30000);
 
   it("an 8-bit WAV is not planned until it is converted (opt-in, not parity-checked)", async () => {
     const stores = await backedUp();
     await toBanks(stores, [wav("eight.wav", 2000, 22050, 1, 8)]);
     await until(() => text().includes("8-bit: the SR-18 takes 16-bit samples"));
-    expect(text()).toContain("Not planned: pad 1 (eight.wav)");
+    expect(text()).toContain("Not planned: DRUM pad 1 (Kick) has eight.wav");
     // a stand-in for WebAudio: 1000 frames of silence at 22050 Hz
     (globalThis as any).OfflineAudioContext = class {
       constructor(_c: number, readonly length: number, readonly sampleRate: number) {}
@@ -273,15 +290,38 @@ describe("step 4 refusals", () => {
       }
     };
     button("Convert all to 22 kHz mono").click();
-    await until(() => text().includes("converted · not parity-checked"));
+    await until(() => text().includes("converted in your browser"));
     await until(() => text().includes("1 sample,"));
     expect(text()).toContain("22050 Hz mono");
   }, 60000);
 
+  it("a file that is not audio: said plainly, no convert offered", async () => {
+    const stores = await backedUp();
+    await toBanks(stores, [new File([new TextEncoder().encode("hello, these are my notes, not audio") as BlobPart], "notes.txt")]);
+    await until(() => text().includes("This file isn't audio this page can read. Take it off."));
+    expect(text()).toContain("Not planned: DRUM pad 1 (Kick) has notes.wav, not audio this page can read. Take it off.");
+    expect([...root.querySelectorAll("button")].some((b) => b.textContent?.includes("convert to 22 kHz mono"))).toBe(false);
+  }, 30000);
+
+  it("a file moves to another pad (here a PERC pad), and the plan follows", async () => {
+    const stores = await backedUp();
+    await toBanks(stores, [wav("a_kick.wav", 1000), wav("b_hat.wav", 1200, 22050, 1, 16, 3)]);
+    await until(() => text().includes("2 samples,"));
+    const sel = byLabel<HTMLSelectElement>("Move the file on pad 1");
+    sel.value = "14";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    const has = (t: string) => [...root.querySelectorAll("button")].some((b) => b.textContent === t);
+    await until(() => has("PERC · 1 file") && has("DRUM · 1 file"));
+    expect(text()).toContain("PERC pad 2 (on the Snare 1 pad)a_kick.wav");
+    await until(() => text().includes("2 samples,"));
+  }, 30000);
+
   it("a WAV bigger than every factory slot", async () => {
     const stores = await backedUp();
     await toBanks(stores, [wav("long.wav", 60000)]);
-    await until(() => text().includes("no factory slot big enough"));
+    await until(() => text().includes("Too big to fit: long.wav ("));
+    expect(text()).toContain("The largest factory sample a file can replace is");
+    expect(text()).not.toContain("01_long");
   }, 30000);
 
   it("the gate: a playing unit, a silent unit, and ERASE not typed", async () => {
@@ -289,12 +329,12 @@ describe("step 4 refusals", () => {
     await toBanks(stores);
     await until(() => text().includes("3 samples,"));
     button("Demo: press PLAY").click();
-    button("Check the unit").click();
+    button("Check the unit is ready to write").click();
     await until(() => text().includes("The unit is playing"));
     button("Demo: press STOP").click();
     tick("Skip: I don't need");
     tick("I have unplugged every other MIDI source");
-    button("Check the unit").click();
+    button("Check the unit is ready to write").click();
     await until(() => text().includes("✓ V2.07, stopped"));
     type("Type ERASE", "erase");
     expect(button("Write to the SR-18").disabled).toBe(true);
@@ -302,7 +342,7 @@ describe("step 4 refusals", () => {
 
     await choose("demo-stock");
     await until(() => !text().includes("✓ V2.07, stopped")); // the new unit's view
-    button("Check the unit").click();
+    button("Check the unit is ready to write").click();
     await until(() => text().includes("The unit does not answer"), 30000);
   }, 120000);
 
@@ -345,7 +385,7 @@ describe("a real unit and the Demo unit's backup", () => {
     await until(() => text().includes("4a. Pads"));
     pick("Add WAVs", PADS());
     await until(() => text().includes("3 samples,"));
-    button("Check the unit").click();
+    button("Check the unit is ready to write").click();
     await until(() => text().includes("this is the Demo unit's backup (made-up sounds)"));
     button("Restore").click();
     await until(() => text().includes("Compare with my backup") && text().includes("Complete:"));
@@ -370,13 +410,13 @@ describe("Restore with the Demo unit", () => {
     mount(new MemoryStores());
     await choose("demo-v207");
     button("Restore").click();
-    await until(() => text().includes("Restore my user-memory backup"));
+    await until(() => text().includes("Restore my patterns & songs"));
     pick("User-memory backup file", [syxFile("junk.syx", new Uint8Array([0xf0, 1, 2, 3, 0xf7]))]);
-    await until(() => text().includes("junk.syx: not an SR-18 restore file"));
+    await until(() => text().includes("junk.syx isn't a saved copy of an SR-18's patterns & songs"));
     expect(text()).not.toContain("Write it to the SR-18");
     pick("User-memory backup file", [syxFile("mine.syx", demoSyx())]);
-    await until(() => text().includes("✓ mine.syx: 3 blocks"));
-    expect(text()).toContain("the Setup");
+    await until(() => text().includes("✓ mine.syx contains"));
+    expect(text()).toContain("the Setup (3 blocks)");
     expect(button("Write it to the SR-18").disabled).toBe(true);
     tick("Replace ALL user memory");
     tick("Every other MIDI source is unplugged");
@@ -400,7 +440,7 @@ describe("Restore with the Demo unit", () => {
     button("Restore").click();
     await until(() => text().includes("Compare with my backup") && text().includes("Complete:"));
     button("Compare with my backup").click();
-    await until(() => /\d+ sectors? differ from your backup/.test(text()), 60000);
+    await until(() => /\d+ sectors? differs? from your backup/.test(text()), 60000);
     tick("Every other MIDI source is unplugged from the SR-18, and it stays stopped");
     await until(() => !button("Put back the factory sectors").disabled);
     button("Put back the factory sectors").click();

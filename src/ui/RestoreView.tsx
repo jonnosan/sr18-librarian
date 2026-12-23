@@ -49,16 +49,21 @@ function contents(syx: Uint8Array): string {
   ]
     .filter(([k]) => k)
     .map(([k, w]) => `${k} ${w}${k === 1 ? "" : "s"}`);
-  return (parts.length ? parts.join(", ") : "no patterns, songs or Drum Sets") + (n(SETUP) ? ", the Setup" : "");
+  if (n(SETUP)) parts.push("the Setup");
+  return parts.length ? `contains ${parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0]}` : "contains nothing";
 }
 
 /** Refuses anything that is not a restore the unit would take whole. */
-export function checkUserBackup(name: string, syx: Uint8Array): Checked | { refused: string } {
+export function checkUserBackup(name: string, syx: Uint8Array): Checked | { refused: string; detail?: string } {
   try {
     const { blocks } = restoreImage(syx);
     return { name, syx, blocks, summary: contents(syx) };
   } catch (e) {
-    return { refused: `${name}: ${e instanceof WriteError ? e.message : `not an SR-18 user-memory backup (${e instanceof Error ? e.message : String(e)})`}. Nothing is written from it.` };
+    const why = e instanceof Error ? e.message : String(e);
+    return {
+      refused: `${name} isn't a saved copy of an SR-18's patterns & songs (a SEND OUT MIDI .syx), so nothing is written from it.`,
+      detail: e instanceof WriteError ? why : `not an SR-18 user-memory backup (${why})`,
+    };
   }
 }
 
@@ -94,7 +99,7 @@ export function RestoreView(props: {
   const guards = useWriteGuards();
   const [saved, setSaved] = useState<string[]>([]);
   const [source, setSource] = useState<Source | null>(null);
-  const [checked, setChecked] = useState<Checked | { refused: string } | null>(null);
+  const [checked, setChecked] = useState<Checked | { refused: string; detail?: string } | null>(null);
   const [userOk, setUserOk] = useState(false);
   const [unplugged, setUnplugged] = useState(false);
   const [unpluggedRom, setUnpluggedRom] = useState(false);
@@ -288,18 +293,18 @@ export function RestoreView(props: {
   }
 
   const refused = checked && "refused" in checked ? checked.refused : null;
+  const refusedDetail = checked && "refused" in checked ? (checked.detail ?? null) : null;
   const good = checked && !("refused" in checked) ? checked : null;
 
   return (
     <>
       <section class="card">
         <h2>
-          Restore my user-memory backup <Untested />
+          Restore my patterns &amp; songs (user memory) <Untested />
         </h2>
         <p>
-          Writes a SEND OUT MIDI backup (.syx) back into the unit's user memory, replacing every user pattern, song and
-          Drum Set there, then reads it back to check it. The unit loads it at the next power-on. Untested on a unit: a
-          SEND OUT MIDI backup restored this way.
+          Writes a saved copy of the unit's user memory (a SEND OUT MIDI .syx) back into the unit, replacing every user
+          pattern, song and Drum Set there, then reads it back to check it. The unit loads it at the next power-on.
         </p>
         <div class="choices">
           {props.captured?.complete && (
@@ -334,11 +339,15 @@ export function RestoreView(props: {
             />
           </label>
         </div>
-        {refused && <p class="bad">✗ {refused}</p>}
+        {refused && (
+          <p class="bad" title={refusedDetail ?? undefined}>
+            ✗ {refused}
+          </p>
+        )}
         {good && (
           <>
             <p class="ok">
-              ✓ {good.name}: {good.blocks} blocks, {good.summary}. The unit would take it whole.
+              ✓ {good.name} {good.summary} ({good.blocks} blocks). The unit would take it whole.
             </p>
             <label class="check">
               <input type="checkbox" checked={userOk} disabled={busy} onChange={(e) => setUserOk((e.target as HTMLInputElement).checked)} />
@@ -401,7 +410,10 @@ export function RestoreView(props: {
             then put them back: it carries on.
           </p>
         )}
-        <StubChoice stub={stub} setStub={setStub} disabled={busy} />
+        <details class="more">
+          <summary>Advanced: the flash writer</summary>
+          <StubChoice stub={stub} setStub={setStub} disabled={busy} />
+        </details>
         <div class="row">
           <button disabled={!conn || !safety?.ok || busy} onClick={() => runFactory(false)}>
             Compare with my backup
@@ -417,7 +429,7 @@ export function RestoreView(props: {
             <>
               <p>
                 <b>
-                  {factory.bad.length} sector{factory.bad.length === 1 ? "" : "s"} differ from your backup
+                  {factory.bad.length} sector{factory.bad.length === 1 ? " differs" : "s differ"} from your backup
                 </b>{" "}
                 (about {factory.bad.length * 2}–{factory.bad.length * 3} min to put back):
               </p>

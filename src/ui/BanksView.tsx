@@ -1,8 +1,9 @@
 /**
  * Step 4: a user Drum Set from your own samples (mockup "4. Banks").
  *
- * 4a. Pads: 24 drop targets (12 DRUMS, 12 PERC). A 16-bit PCM WAV goes in as it is; anything else can be converted
- *     in this browser to 22050 Hz mono (WebAudio, NOT parity-checked).
+ * 4a. Pads: the unit's twelve pads as they are laid out (PanelFace's PadGrid), with a DRUM / PERC switch: 24 drop
+ *     targets in all. A file can be dragged from pad to pad (or moved with "move to"). A 16-bit PCM WAV goes in as it
+ *     is; anything else can be converted in this browser to 22050 Hz mono (WebAudio, NOT parity-checked).
  * 4b. Plan and impact: best fit from the ROM backup, a per-pad override (pins kept), the sectors and the time, and
  *     every factory sound and kit that changes.
  * 4c. Before writing: the ROM backup passes its checks and its sound directory is the unit's; a user-memory backup
@@ -25,8 +26,11 @@ import { InstallJournal, buildSha, type JournalState } from "../write/journal";
 import { restore } from "../write/restore";
 import { WriteStopped } from "../write/sector";
 import { DEFAULT_STUB, TOC_SECTOR, WriteError, running, type Stub } from "../write/stub";
+import { PadFace, PadGrid } from "./PanelFace";
+import { padName } from "./panelLayout";
 import {
   DEMO_BACKUP_REFUSED,
+  padBank,
   checkUnit,
   isDemoBackup,
   kb,
@@ -118,6 +122,20 @@ const FACTORY_JOURNAL_NAME = "factory-journal.json";
 const PLAYING_MID_WRITE =
   "the unit started playing. Press STOP on it, then run it again (the sector before this one was verified; the next was not started).";
 
+/** "DRUM pad 1 (Kick)", "PERC pad 4 (on the HiHat pad)": the printed names are the DRUM bank's. */
+export function padText(pad: number): string {
+  const { bank, n } = padBank(pad);
+  return bank === "DRUM" ? `DRUM pad ${n} (${padName(n)})` : `PERC pad ${n} (on the ${padName(n)} pad)`;
+}
+
+/** A build's file ("03_kick.wav": pad 3) as the pad and the user's own file name. */
+function buildFileText(file: string, pads: Map<number, PadEntry>): string {
+  const m = /^(\d\d)_/.exec(file);
+  const pad = m ? Number(m[1]) : NaN;
+  const e = pads.get(pad);
+  return e ? `${e.name} (${kb(e.bytes.length)}, ${padText(pad)})` : file;
+}
+
 /** A pad's file name as the build will carry it: a .wav name without folders. */
 function wavName(name: string): string {
   const base = name.split(/[\\/]/).pop() || "sample";
@@ -137,13 +155,20 @@ export function BanksView(props: {
   onCaptured: (d: CapturedDump) => void;
   onRunning?: (on: boolean) => void;
   goBackup?: () => void;
-  goRecovery?: () => void;
+  /** Recovery, with the sector a stopped write names (if one). */
+  goRecovery?: (sector?: number) => void;
+  /** Restore (to put user memory back after a write). */
+  goRestore?: () => void;
 }) {
   const { conn, stores, label } = props;
   const demo = conn?.kind === "demo";
   const [pads, setPads] = useState<Map<number, PadEntry>>(new Map());
   const [padNote, setPadNote] = useState<string | null>(null);
   const [converting, setConverting] = useState<number[]>([]);
+  /** Which pad bank the grid shows. */
+  const [bank, setBank] = useState<"DRUM" | "PERC">("DRUM");
+  /** A pad being dragged to another (its number). */
+  const dragFrom = useRef<number | null>(null);
   const [kit, setKit] = useState(0);
   const [name, setNameRaw] = useState("BANK");
   const [pins, setPins] = useState<Map<number, string>>(new Map());
@@ -245,6 +270,19 @@ export function BanksView(props: {
       return n;
     });
   }
+  /** Move a pad's file to another pad; a file already there swaps places with it. */
+  function movePad(from: number, to: number) {
+    if (from === to || !pads.has(from)) return;
+    const next = new Map(pads);
+    const a = next.get(from) as PadEntry;
+    const b = next.get(to);
+    next.set(to, a);
+    if (b) next.set(from, b);
+    else next.delete(from);
+    setPads(next);
+    dropPin(from);
+    dropPin(to);
+  }
   function removePad(p: number) {
     const next = new Map(pads);
     next.delete(p);
@@ -263,13 +301,14 @@ export function BanksView(props: {
         const wav = await toMono22k(e.original);
         next.set(p, padEntry(wavName(e.name), wav, e.original, true));
         dropPin(p);
-      } catch (err) {
-        failed.push(`pad ${p} (${e.name}): ${err instanceof Error ? err.message : String(err)}`);
+      } catch {
+        failed.push(`${e.name} (${padText(p)}) isn't audio this browser can read: take it off`);
+        next.set(p, { ...e, unreadable: true });
       }
     }
     setPads(next);
     setConverting([]);
-    if (failed.length) setPadNote(`Not converted: ${failed.join("; ")}`);
+    if (failed.length) setPadNote(`Not converted: ${failed.join("; ")}.`);
   }
   function undoConvert(p: number) {
     const e = pads.get(p);
@@ -291,8 +330,9 @@ export function BanksView(props: {
     const bad = [...pads].filter(([, e]) => e.problem);
     if (bad.length) {
       setPlanned(null);
+      const fixable = bad.some(([, e]) => !e.unreadable);
       setPlanNote(
-        `Not planned: ${bad.map(([p, e]) => `pad ${p} (${e.name}) is ${e.problem}`).join("; ")}. Convert it to 22 kHz mono, or take it off.`,
+        `Not planned: ${bad.map(([p, e]) => `${padText(p)} has ${e.name}, ${e.problem}`).join("; ")}. ${fixable ? "Convert it to 22 kHz mono, or take it off." : "Take it off."}`,
       );
       return;
     }
@@ -314,7 +354,21 @@ export function BanksView(props: {
       } catch (e) {
         if (!live) return;
         setPlanned(null);
-        setPlanNote(e instanceof Refusal || e instanceof BankError ? e.message : `Not planned: ${e instanceof Error ? e.message : String(e)}`);
+        if (e instanceof BankError && e.message.startsWith("no factory slot big enough")) {
+          // In owners' words: which file, how big, and the largest factory sample there is to replace.
+          let largest = 0;
+          try {
+            largest = Math.max(0, ...(await new SoundRom((await reader()).read).samples()).map((x) => x.length));
+          } catch {
+            largest = 0;
+          }
+          if (!live) return;
+          const names = [...e.message.matchAll(/(\d\d_\S+?\.wav) \(\d+ B\)/gi)].map((m) => buildFileText(m[1] as string, pads));
+          setPlanNote(
+            `Too big to fit: ${names.join(", ") || "a file"}. ${largest ? `The largest factory sample a file can replace is ${kb(largest)}. ` : ""}` +
+              "Shorten the file (or convert it to 22 kHz mono, which halves a 44.1 kHz one), or use fewer or shorter files.",
+          );
+        } else setPlanNote(e instanceof Refusal || e instanceof BankError ? e.message : `Not planned: ${e instanceof Error ? e.message : String(e)}`);
       } finally {
         await release();
         if (live) setPlanning(false);
@@ -462,7 +516,7 @@ export function BanksView(props: {
   // -- drawing
   const entries = [...pads.values()];
   const allSame = entries.length > 0 && entries.every((e) => e.info && e.info.rate === entries[0]?.info?.rate && e.info.channels === entries[0]?.info?.channels);
-  const convertible = [...pads].filter(([, e]) => !e.converted && (e.problem || untestedFormat(e))).map(([p]) => p);
+  const convertible = [...pads].filter(([, e]) => !e.converted && !e.unreadable && (e.problem || untestedFormat(e))).map(([p]) => p);
   const locked = active || !!resume;
 
   return (
@@ -488,7 +542,10 @@ export function BanksView(props: {
             <p class="bad">
               The build it was writing is not in this browser any more. Put the factory sound ROM back (Restore), or, if
               the unit says "assert" at boot, rebuild that sector (
-              <button class="link" onClick={props.goRecovery}>
+              <button
+                class="link"
+                onClick={() => props.goRecovery?.(resume.journal.sectors.find((x) => x.state === "erasing")?.sector)}
+              >
                 Recovery
               </button>
               ).
@@ -504,6 +561,17 @@ export function BanksView(props: {
           old sound is gone until you restore the ROM from your backup), and writing the Drum Set{" "}
           <b>replaces all user memory</b>: every user pattern, song and Drum Set on the unit.
         </p>
+        {safety && !safety.ok && (
+          <p class="note bad">
+            <b>Before you start:</b> writing needs a complete ROM backup of this unit, the way back to its factory
+            sounds (about 6 hours over MIDI). {safetyText(safety)}{" "}
+            {props.goBackup && (
+              <button class="link" onClick={props.goBackup}>
+                Go to step 3 →
+              </button>
+            )}
+          </p>
+        )}
         <h3>4a. Pads</h3>
         <div class="row">
           <label>
@@ -528,9 +596,10 @@ export function BanksView(props: {
             />
           </label>
           <span class="muted small">(8 characters)</span>
-          <label class="filebtn">
-            Add WAVs to the empty pads{" "}
+          <label class={`filebtn button-like${locked ? " off" : ""}`}>
+            Add WAVs to the empty pads…
             <input
+              class="sr-only"
               type="file"
               multiple
               accept=".wav,audio/*"
@@ -545,36 +614,72 @@ export function BanksView(props: {
             />
           </label>
         </div>
-        <div class="pads">
-          {[
-            ["Drums", 1],
-            ["Perc", 13],
-          ].map(([title, from]) => (
-            <div key={title as string}>
-              <h4>{title}</h4>
-              <ol class="padlist">
-                {Array.from({ length: 12 }, (_, i) => (from as number) + i).map((p) => (
-                  <PadRow
-                    key={p}
-                    pad={p}
-                    entry={pads.get(p)}
-                    busy={converting.includes(p)}
-                    locked={locked}
-                    onFiles={(fs) => putFiles(p, fs)}
-                    onRemove={() => removePad(p)}
-                    onConvert={() => convert([p])}
-                    onUndo={() => undoConvert(p)}
-                  />
-                ))}
-              </ol>
-            </div>
-          ))}
+        <div class="row bank-switch" role="group" aria-label="Pad bank">
+          {(["DRUM", "PERC"] as const).map((b) => {
+            const n = [...pads.keys()].filter((p) => padBank(p).bank === b).length;
+            return (
+              <button
+                key={b}
+                class={`tab${bank === b ? " on" : ""}`}
+                aria-pressed={bank === b}
+                onClick={() => setBank(b)}
+              >
+                {b}
+                {n ? ` · ${n} file${n === 1 ? "" : "s"}` : ""}
+              </button>
+            );
+          })}
+          <span class="muted small">
+            Pads as on the unit. Click a pad to choose a file, or drop WAVs on it; drag a file to another pad to move it.
+          </span>
         </div>
+        <div class="sr18 padsonly">
+          <PadGrid
+            render={(pp, style) => {
+              const p = bank === "DRUM" ? pp.pad : pp.pad + 12;
+              return (
+                <BankPad
+                  key={p}
+                  pad={p}
+                  face={pp}
+                  style={style}
+                  entry={pads.get(p)}
+                  locked={locked}
+                  onFiles={(fs) => putFiles(p, fs)}
+                  onDragFrom={() => (dragFrom.current = p)}
+                  onDropFrom={() => {
+                    if (dragFrom.current !== null) movePad(dragFrom.current, p);
+                    dragFrom.current = null;
+                  }}
+                />
+              );
+            }}
+          />
+        </div>
+        {pads.size > 0 && (
+          <ul class="padfiles">
+            {[...pads.keys()]
+              .sort((x, y) => x - y)
+              .map((p) => (
+                <PadRow
+                  key={p}
+                  pad={p}
+                  entry={pads.get(p) as PadEntry}
+                  busy={converting.includes(p)}
+                  locked={locked}
+                  onRemove={() => removePad(p)}
+                  onConvert={() => convert([p])}
+                  onUndo={() => undoConvert(p)}
+                  onMove={(to) => movePad(p, to)}
+                />
+              ))}
+          </ul>
+        )}
         {entries.length > 0 && (
           <p class="small">
-            {allSame && entries[0]?.info
-              ? `All files are ${entries[0].info.rate === 44100 ? "44.1" : entries[0].info.rate / 1000} kHz ${entries[0].info.channels === 1 ? "mono" : "stereo"} 16-bit (sent as they are).`
-              : `${entries.filter((e) => !e.problem).length} of ${entries.length} file(s) go in as they are.`}{" "}
+            {allSame && entries[0]?.info && !untestedFormat(entries[0])
+              ? `All files are ${entries[0].info.rate / 1000} kHz ${entries[0].info.channels === 1 ? "mono" : "stereo"} 16-bit: they go in as they are.`
+              : `${entries.filter((e) => !e.problem && !untestedFormat(e)).length} of ${entries.length} file${entries.length === 1 ? "" : "s"} need nothing.`}{" "}
             {entries.some(untestedFormat) && (
               <>
                 Stereo, or a rate other than 22050 Hz: <Untested />.{" "}
@@ -587,7 +692,7 @@ export function BanksView(props: {
             )}{" "}
             {convertible.length > 0 && (
               <span class="muted">
-                (in this browser with WebAudio: halves a 44.1 kHz file; <b>not parity-checked</b> against jtx-remote)
+                (converted in your browser: not yet compared with the reference tool, jtx-remote)
               </span>
             )}
           </p>
@@ -624,6 +729,7 @@ export function BanksView(props: {
                 setChanging(null);
               }}
               unpin={dropPin}
+              pads={pads}
               download={() => {
                 const f = planned.build.files;
                 download(`sr18-bank-${kitLabel(kit)}-restore.syx`, f.get("restore.syx") as Uint8Array);
@@ -633,14 +739,14 @@ export function BanksView(props: {
         </section>
       )}
 
-      {job && (
+      {job && run.phase !== "done" && (
         <section class="card">
           <h3>4c. Before writing{resume ? " (run it again)" : ""}</h3>
           <p class="warn">
             ⚠ Writing a Drum Set replaces ALL user memory: every user pattern, song and Drum Set on the unit.
           </p>
           <dl class="facts">
-            <dt>User-memory backup</dt>
+            <dt>Your patterns &amp; songs</dt>
             <dd>
               {props.captured?.complete ? (
                 <span>
@@ -657,7 +763,7 @@ export function BanksView(props: {
                   {conn && <CaptureCard conn={conn} onCaptured={props.onCaptured} compact />}
                   <label class="check">
                     <input type="checkbox" checked={skipBackup} disabled={active} onChange={(e) => setSkipBackup((e.target as HTMLInputElement).checked)} />
-                    Skip: I don't need my user patterns, songs and Drum Sets
+                    Skip: I don't need my user patterns, songs and Drum Sets (they will be gone)
                   </label>
                 </div>
               )}
@@ -682,7 +788,7 @@ export function BanksView(props: {
             <dd>
               <ReadyLine ready={ready} checking={checking} />{" "}
               <button disabled={!conn || active || checking} onClick={check}>
-                Check the unit
+                Check the unit is ready to write
               </button>
               {conn?.sim && !active && (
                 <button
@@ -699,7 +805,10 @@ export function BanksView(props: {
               )}
             </dd>
           </dl>
-          <StubChoice stub={stub} setStub={setStub} disabled={active} />
+          <details class="more">
+            <summary>Advanced: the flash writer</summary>
+            <StubChoice stub={stub} setStub={setStub} disabled={active} />
+          </details>
           <label class="check">
             <input type="checkbox" checked={unplugged} disabled={active} onChange={(e) => setUnplugged((e.target as HTMLInputElement).checked)} />
             I have unplugged every other MIDI source from the SR-18 (keyboard, sequencer, a DAW sending clock), and
@@ -737,9 +846,36 @@ export function BanksView(props: {
               <p>
                 The new samples only sound after a power-cycle: there is no remote reload yet. User pattern{" "}
                 {String(run.job.kit).padStart(2, "0")} and user song {String(run.job.kit).padStart(2, "0")} (empty, one
-                bar) select the Drum Set too. Untested on a unit: a slot written from the browser playing after a
-                power-cycle <Untested />.
+                bar) select the Drum Set too. A sample written from the browser playing after a power-cycle is{" "}
+                <Untested /> on a unit.
               </p>
+              <p>
+                This write replaced all user memory: the unit's own patterns, songs and Drum Sets are gone from it.{" "}
+                {props.captured?.complete ? (
+                  <>
+                    Put yours back from the copy saved before the write:{" "}
+                    <button class="link" onClick={props.goRestore}>
+                      Restore → my patterns &amp; songs
+                    </button>
+                    . That also replaces this Drum Set, so save it on the unit first if you want both.
+                  </>
+                ) : (
+                  "No copy of them was saved in this session."
+                )}
+              </p>
+              <div class="row">
+                <button
+                  onClick={() => {
+                    setRun({ phase: "idle" });
+                    setPads(new Map());
+                    setPins(new Map());
+                    setErase("");
+                    setReady(null);
+                  }}
+                >
+                  Write another Drum Set
+                </button>
+              </div>
               {conn?.sim && <DemoAfterWrite conn={conn} pads={run.job.pads} kit={run.job.kit} name={run.job.name} />}
             </>
           )}
@@ -755,10 +891,10 @@ export function BanksView(props: {
                 A stop can be resumed: <b>run it again</b> (above). It checks every sector on the unit, reads back what the
                 stop left and carries on. Do not power-cycle the unit until it has finished; if it says "assert" at boot,
                 rebuild that sector from your backup in{" "}
-                <button class="link" onClick={props.goRecovery}>
+                <button class="link" onClick={() => props.goRecovery?.(run.part[0])}>
                   Recovery
                 </button>
-                .
+                {run.part.length ? " (the sector is chosen for you there)" : ""}.
               </p>
             </>
           )}
@@ -789,28 +925,37 @@ function whyNot(s: { conn: Connection | null; safety: Safety | null; backupOk: b
   const left: string[] = [];
   if (!s.conn) left.push("choose a unit");
   if (!s.safety?.ok) left.push("a complete ROM backup");
-  if (!s.backupOk) left.push("a user-memory backup, or the skip");
-  if (!s.ready?.ok) left.push("Check the unit");
+  if (!s.backupOk) left.push("your patterns & songs saved, or the skip");
+  if (!s.ready?.ok) left.push("Check the unit is ready to write");
   if (!s.unplugged) left.push("the MIDI sources ticked");
   if (s.erase.trim() !== "ERASE") left.push("ERASE typed");
   return `Still needed: ${left.join(", ")}.`;
 }
 
-function PadRow(props: {
+/** One pad of the grid: its printed face, and the file on it (or "+ WAV"). Click to choose, drop to add or move. */
+function BankPad(props: {
   pad: number;
+  face: import("./panelLayout").PanelPad;
+  style: Record<string, string>;
   entry?: PadEntry;
-  busy: boolean;
   locked: boolean;
   onFiles: (fs: File[]) => void;
-  onRemove: () => void;
-  onConvert: () => void;
-  onUndo: () => void;
+  onDragFrom: () => void;
+  onDropFrom: () => void;
 }) {
   const { pad, entry: e } = props;
   const [over, setOver] = useState(false);
+  const name = padText(pad);
   return (
-    <li
-      class={`pad${over ? " over" : ""}${e ? " full" : ""}`}
+    <label
+      class={`key padkey bankpad${over ? " over" : ""}${e ? " full" : ""}${e?.problem ? " problem" : ""}`}
+      style={props.style}
+      title={e ? `${name}: ${e.name}` : `${name}: choose a WAV, or drop one here`}
+      draggable={!!e && !props.locked}
+      onDragStart={(ev) => {
+        props.onDragFrom();
+        ev.dataTransfer?.setData("text/plain", String(pad));
+      }}
       onDragOver={(ev) => {
         if (props.locked) return;
         ev.preventDefault();
@@ -823,55 +968,98 @@ function PadRow(props: {
         if (props.locked) return;
         const fs = [...(ev.dataTransfer?.files ?? [])];
         if (fs.length) props.onFiles(fs);
+        else props.onDropFrom();
       }}
     >
-      <span class="n">{pad}</span>
-      {e ? (
-        <span class="what">
-          <span class="fname" title={e.name}>
-            {e.name}
-          </span>{" "}
-          <span class="meta">
-            {kb(e.bytes.length)}
-            {e.info && ` ${secs(e)} · ${e.info.rate} Hz ${e.info.channels === 1 ? "mono" : e.info.channels === 2 ? "stereo" : `${e.info.channels} ch`}`}
-          </span>{" "}
-          {e.converted && <span class="tag soft" title="Converted in this browser with WebAudio; not checked against jtx-remote">converted · not parity-checked</span>}
-          {!e.converted && untestedFormat(e) && <Untested />}
-          {e.problem && <span class="bad small"> {e.problem}</span>}{" "}
-          {!props.locked && (
-            <span class="acts">
-              {!e.converted && (e.problem || untestedFormat(e)) && (
-                <button class="link" disabled={props.busy} onClick={props.onConvert}>
-                  convert to 22 kHz mono
-                </button>
-              )}
-              {e.converted && (
-                <button class="link" onClick={props.onUndo}>
-                  undo convert
-                </button>
-              )}{" "}
-              <button class="link" aria-label={`Take the file off pad ${pad}`} onClick={props.onRemove}>
-                ×
+      <PadFace p={props.face}>
+        <span class={`padfile${e ? "" : " muted"}`}>{e ? e.name : "+ WAV"}</span>
+      </PadFace>
+      <input
+        class="sr-only"
+        type="file"
+        accept=".wav,audio/*"
+        aria-label={`Pad ${pad} file`}
+        disabled={props.locked}
+        onChange={(ev) => {
+          const fs = [...((ev.target as HTMLInputElement).files ?? [])];
+          if (fs.length) props.onFiles(fs);
+          (ev.target as HTMLInputElement).value = "";
+        }}
+      />
+    </label>
+  );
+}
+
+/** A filled pad's details under the grid: the file, its format, convert, move and take off. */
+function PadRow(props: {
+  pad: number;
+  entry: PadEntry;
+  busy: boolean;
+  locked: boolean;
+  onRemove: () => void;
+  onConvert: () => void;
+  onUndo: () => void;
+  onMove: (to: number) => void;
+}) {
+  const { pad, entry: e } = props;
+  return (
+    <li class={`pad full${e.problem ? " problem" : ""}`}>
+      <span class="padwhere">{padText(pad)}</span>
+      <span class="what">
+        <span class="fname" title={e.name}>
+          {e.name}
+        </span>{" "}
+        <span class="meta">
+          {kb(e.bytes.length)}
+          {e.info && ` ${secs(e)} · ${e.info.rate} Hz ${e.info.channels === 1 ? "mono" : e.info.channels === 2 ? "stereo" : `${e.info.channels} ch`}`}
+        </span>{" "}
+        {e.converted && (
+          <span class="tag soft" title="Converted in this browser with WebAudio; not yet compared with the reference tool (jtx-remote)">
+            converted in your browser
+          </span>
+        )}
+        {!e.converted && untestedFormat(e) && <Untested />}
+        {e.problem && (
+          <span class="bad small">
+            {" "}
+            {e.unreadable ? "This file isn't audio this page can read. Take it off." : e.problem}
+          </span>
+        )}{" "}
+        {!props.locked && (
+          <span class="acts">
+            {!e.converted && !e.unreadable && (e.problem || untestedFormat(e)) && (
+              <button class="link" disabled={props.busy} onClick={props.onConvert}>
+                convert to 22 kHz mono
               </button>
-            </span>
-          )}
-        </span>
-      ) : (
-        <label class="drop">
-          <span class="muted">(drop a WAV)</span>
-          <input
-            type="file"
-            accept=".wav,audio/*"
-            aria-label={`Pad ${pad} file`}
-            disabled={props.locked}
-            onChange={(ev) => {
-              const fs = [...((ev.target as HTMLInputElement).files ?? [])];
-              if (fs.length) props.onFiles(fs);
-              (ev.target as HTMLInputElement).value = "";
-            }}
-          />
-        </label>
-      )}
+            )}
+            {e.converted && (
+              <button class="link" onClick={props.onUndo}>
+                undo convert
+              </button>
+            )}{" "}
+            <select
+              aria-label={`Move the file on pad ${pad}`}
+              value=""
+              onChange={(ev) => {
+                const to = Number((ev.target as HTMLSelectElement).value);
+                if (to) props.onMove(to);
+              }}
+            >
+              <option value="">move to…</option>
+              {Array.from({ length: PADS }, (_, i) => i + 1)
+                .filter((p) => p !== pad)
+                .map((p) => (
+                  <option value={String(p)} key={p}>
+                    {padText(p)}
+                  </option>
+                ))}
+            </select>{" "}
+            <button class="link" aria-label={`Take the file off pad ${pad}`} onClick={props.onRemove}>
+              take off
+            </button>
+          </span>
+        )}
+      </span>
     </li>
   );
 }
@@ -887,6 +1075,7 @@ function PlanView(props: {
   pin: (pad: number, sid: string) => void;
   unpin: (pad: number) => void;
   download: () => void;
+  pads: Map<number, PadEntry>;
 }) {
   const { build, impact: im, samples, users, keep } = props.planned;
   const [lo, hi] = im.minutes;
@@ -897,27 +1086,51 @@ function PlanView(props: {
   const list = (xs: string[], all: boolean) => (all || xs.length <= SHOW ? xs : xs.slice(0, SHOW));
   const kitName = (k: string) => {
     const [kind, n] = k.split(":");
-    return kind === "drum" ? n : `${n} (${kind})`;
+    return kind === "drum" ? n : `${n} (${kind === "aux" ? "PERC" : (kind ?? "").toUpperCase()})`;
   };
   return (
     <>
       <p>
+        <b>These factory sounds will be replaced</b> (gone until you restore the ROM from your backup):{" "}
+        {list(im.sounds, props.showAll.sounds).join(", ") || "none"}
+        {im.sounds.length > SHOW && (
+          <>
+            {" "}
+            <button class="link" onClick={() => props.setShowAll({ ...props.showAll, sounds: !props.showAll.sounds })}>
+              {props.showAll.sounds ? "show fewer" : `… show all ${im.sounds.length}`}
+            </button>
+          </>
+        )}
+        . Kits that use them: {list(im.kits, props.showAll.kits).map(kitName).join(", ") || "none"}
+        {im.kits.length > SHOW && (
+          <>
+            {" "}
+            <button class="link" onClick={() => props.setShowAll({ ...props.showAll, kits: !props.showAll.kits })}>
+              {props.showAll.kits ? "show fewer" : `… show all ${im.kits.length}`}
+            </button>
+          </>
+        )}
+        .
+      </p>
+      <p class="muted">
         <b>
           {build.plan.pads.length} sample{build.plan.pads.length === 1 ? "" : "s"}, {(im.bytes / 1e6).toFixed(2)} MB →{" "}
           {build.plan.pads.length} factory slot{build.plan.pads.length === 1 ? "" : "s"} in {im.sectors} sector
           {im.sectors === 1 ? "" : "s"} · about {lo}–{hi} min to write
         </b>
       </p>
-      <p class="muted small">Best fit is picked automatically; each slot can be changed. A changed slot stays pinned.</p>
+      <p class="muted small">
+        Each file replaces one factory sample at least as big. The best fit is picked for you; "change" picks another
+        sound to give up (a changed choice stays pinned).
+      </p>
       <div class="scroll">
         <table class="lib plan">
           <thead>
             <tr>
               <th>Pad</th>
-              <th>New sample</th>
-              <th>Slot (factory)</th>
+              <th>Your file</th>
+              <th>Replaces the sample of</th>
               <th class="num">Its size</th>
-              <th>Used by</th>
               <th>Plays as</th>
               <th />
             </tr>
@@ -929,9 +1142,9 @@ function PlanView(props: {
               const choices = bySize.filter((s) => s.length >= p.bytes && !keep.has(s.id) && !taken.has(s.id));
               return (
                 <tr key={p.pad}>
-                  <td class="num">{p.pad}</td>
-                  <td class="mono">{p.file.slice(3)}</td>
-                  <td class="mono">
+                  <td>{padText(p.pad)}</td>
+                  <td class="mono">{props.pads.get(p.pad)?.name ?? p.file.slice(3)}</td>
+                  <td>
                     {props.changing === p.pad ? (
                       <select
                         aria-label={`Slot for pad ${p.pad}`}
@@ -940,18 +1153,22 @@ function PlanView(props: {
                       >
                         {choices.map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.id} · {kb(s.length)} · {(users.get(s.id) ?? []).join(", ") || "no sound uses it"}
+                            {(users.get(s.id) ?? []).join(", ") || "a sample no sound uses"} · {kb(s.length)} · {s.id}
                             {slotsUsed.has(s.id) && s.id !== p.slot ? " · (another pad's now)" : ""}
                           </option>
                         ))}
                       </select>
                     ) : (
-                      p.slot
+                      <>
+                        {p.usedBy.join(", ") || <span class="muted">no sound</span>}{" "}
+                        <span class="muted small mono" title="the factory sample's id">
+                          {p.slot}
+                        </span>
+                      </>
                     )}{" "}
                     {pinned && <span class="tag soft">pinned</span>}
                   </td>
                   <td class="num">{kb(p.slotBytes)}</td>
-                  <td>{p.usedBy.join(", ") || <span class="muted">no sound</span>}</td>
                   <td>{p.host}</td>
                   <td class="acts">
                     {!props.locked && props.changing !== p.pad && (
@@ -976,48 +1193,32 @@ function PlanView(props: {
           </tbody>
         </table>
       </div>
-      <p>Changes to the factory set (the old sounds are gone until you restore the ROM):</p>
-      <dl class="facts">
-        <dt>{im.sounds.length} sounds</dt>
-        <dd>
-          {list(im.sounds, props.showAll.sounds).join(", ")}
-          {im.sounds.length > SHOW && (
-            <>
-              {" "}
-              <button class="link" onClick={() => props.setShowAll({ ...props.showAll, sounds: !props.showAll.sounds })}>
-                {props.showAll.sounds ? "show fewer" : `… show all ${im.sounds.length}`}
-              </button>
-            </>
-          )}
-          <div class="muted small">
-            {im.hosts.length} re-pointed at a new sample (one per pad), {im.damaged.length} still playing a new sample
-            through their old keymap.
-          </div>
-        </dd>
-        <dt>{im.kits.length} kits</dt>
-        <dd>
-          {list(im.kits, props.showAll.kits).map(kitName).join(", ") || "none"}
-          {im.kits.length > SHOW && (
-            <>
-              {" "}
-              <button class="link" onClick={() => props.setShowAll({ ...props.showAll, kits: !props.showAll.kits })}>
-                {props.showAll.kits ? "show fewer" : `… show all ${im.kits.length}`}
-              </button>
-            </>
-          )}
-        </dd>
-        <dt>Sectors</dt>
-        <dd class="mono small">{build.plan.sectors.map(hx7).join(" ")} (the sound directory last)</dd>
-      </dl>
-      <div class="row">
-        <button class="link" onClick={props.download}>
-          Download restore.syx
-        </button>
-        <span class="muted small">
-          ({build.restore.blocks} blocks: the factory Setup, Drum Set {kitLabel(build.plan.kit)} and the pattern and song that
-          select it)
-        </span>
-      </div>
+      <details class="more">
+        <summary>Details</summary>
+        <dl class="facts">
+          <dt>{im.sounds.length} sounds</dt>
+          <dd>
+            {im.sounds.join(", ")}
+            <div class="muted small">
+              {im.hosts.length} play a new sample (one per pad); {im.damaged.length} others share a replaced sample and
+              will sound different too.
+            </div>
+          </dd>
+          <dt>{im.kits.length} kits</dt>
+          <dd>{im.kits.map(kitName).join(", ") || "none"}</dd>
+          <dt>Sectors</dt>
+          <dd class="mono small">{build.plan.sectors.map(hx7).join(" ")} (the sound directory last)</dd>
+          <dt>User memory</dt>
+          <dd>
+            The page writes it for you after the sound ROM ({build.restore.blocks} blocks: the factory Setup, Drum Set{" "}
+            {kitLabel(build.plan.kit)} and the pattern and song that select it).{" "}
+            <button class="link" onClick={props.download}>
+              Download it (restore.syx)
+            </button>{" "}
+            only to load this Drum Set again later without rebuilding it.
+          </dd>
+        </dl>
+      </details>
     </>
   );
 }

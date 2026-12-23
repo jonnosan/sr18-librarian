@@ -39,12 +39,20 @@ export function RecoveryView(props: {
   demoSpeed: number;
   onRunning?: (on: boolean) => void;
   goBackup?: () => void;
+  /** The sector a stopped write named (step 4 sends it here): chosen for the user. */
+  sector?: number | null;
 }) {
   const { conn, stores, label } = props;
   const store = stores.open(label);
   const demo = conn?.kind === "demo";
   const [safety, setSafety] = useState<Safety | null>(null);
-  const [base, setBase] = useState(DEFAULT_SECTOR);
+  const [base, setBase] = useState(props.sector ?? DEFAULT_SECTOR);
+  useEffect(() => {
+    if (props.sector === null || props.sector === undefined || holding) return;
+    setBase(props.sector);
+    setBuilt(null);
+    setStage({ s: "idle" });
+  }, [props.sector]);
   const [built, setBuilt] = useState<{ base: number; syx: Uint8Array; sha: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -171,8 +179,8 @@ export function RecoveryView(props: {
         </dd>
       </dl>
       <p class="muted small">
-        The backup must be this unit's own, whole (all 32 banks) and pass its SHA256SUMS: the recovery writes the
-        unit's NOR from it.
+        The backup must be this unit's own, whole (all 32 banks) and pass its checksums: the recovery copies the sector
+        from it.
       </p>
 
       <div class="row">
@@ -199,16 +207,19 @@ export function RecoveryView(props: {
           Build
         </button>
       </div>
-      <p class="muted small">
-        Pick the sector the failed write named (it is the one being written when it stopped). Sectors below 0x80000
-        hold the boot loader and the app: those come back with a firmware update (step 2), never a recovery.
-      </p>
+      {props.sector !== null && props.sector !== undefined && base === props.sector ? (
+        <p class="small">✓ This is the sector the stopped write named: build it, then send it.</p>
+      ) : (
+        <p class="muted small">
+          Choose the sector the stopped write named (step 4 says which, and its Recovery link chooses it for you).
+        </p>
+      )}
       {busy && <p class="busy">Building…</p>}
       {note && <p class="bad">{note}</p>}
       {built && (
         <div class="row">
           <span class="ok">
-            ✓ Recovery for sector {hx(built.base)}: {Math.round(built.syx.length / 1024)} KB, 683 blocks, checked
+            ✓ Recovery for sector {hx(built.base)} built and checked ({Math.round(built.syx.length / 1024)} KB)
           </span>
           <button onClick={() => download(`sr18-recovery-${hx(built.base).toLowerCase()}.syx`, built.syx)}>
             Download .syx

@@ -108,6 +108,8 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   /** Which product step 1 found on this connection (the app's product byte), or null before a check answers. */
   const [found, setFound] = useState<Found | null>(null);
   const [view, setView] = useState<View>("check");
+  /** The sector a stopped write named, for Recovery to start on (null: its own default). */
+  const [recoverySector, setRecoverySector] = useState<number | null>(null);
   const [realLabel, setRealLabel] = useState("My SR-18");
   const [dumpsChanged, setDumpsChanged] = useState(0);
   const [backup, setBackup] = useState<DumpStatus | null>(null);
@@ -408,6 +410,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               label={label}
               demoSpeed={demoSpeed}
               onRunning={setRecovering}
+              sector={recoverySector}
               goBackup={() => setView("backup")}
             />
           </div>
@@ -423,7 +426,11 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               onCaptured={keepCapture}
               onRunning={setWriting}
               goBackup={() => setView("backup")}
-              goRecovery={() => setView("recovery")}
+              goRecovery={(sector) => {
+                if (sector !== undefined) setRecoverySector(sector);
+                setView("recovery");
+              }}
+              goRestore={() => setView("restore")}
             />
           </div>
         )}

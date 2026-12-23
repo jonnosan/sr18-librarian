@@ -70,11 +70,13 @@ describe("step 3 and the Library with the Demo unit", () => {
     await until(() => root.textContent!.includes("Samples 14"));
     expect(root.textContent).toContain("Sounds 12");
     expect(root.textContent).toContain("Kits 6");
-    expect(root.textContent).toContain("de000001");
-    expect(root.textContent).toContain("2: DemoKik1, DemoKik2");
-    button("Sounds 12").click();
+    // sounds first, by name, with the kits that use them (no "drum:" prefixes)
     await until(() => root.textContent!.includes("DemoBas1"));
-    expect(root.textContent).toContain("3: drum:DemoKit1, drum:DemoKit2, drum:DemoKit3");
+    expect(root.textContent).toContain("DemoKit1 (DRUM), DemoKit2 (DRUM), DemoKit3 (DRUM)");
+    expect(root.textContent).not.toContain("drum:");
+    button("Samples 14").click();
+    await until(() => root.textContent!.includes("de000001"));
+    expect(root.textContent).toContain("DemoKik1, DemoKik2");
     button("Kits 6").click();
     await until(() => root.textContent!.includes("DemoKit2"));
     const filter = root.querySelector("input[type=search]") as HTMLInputElement;

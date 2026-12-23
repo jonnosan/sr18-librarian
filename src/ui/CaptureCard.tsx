@@ -71,7 +71,7 @@ export function CaptureCard({
       {!compact && (
         <>
           <h2>
-            Optional: capture a user-memory backup <Untested />
+            Optional: save your patterns &amp; songs (user memory) <Untested />
           </h2>
           <p>
             The SR-18 can send all its user patterns, songs and Drum Sets out of its MIDI OUT. This page listens and
@@ -82,7 +82,7 @@ export function CaptureCard({
       )}
       {!listening && (
         <button onClick={start} disabled={!conn}>
-          Capture a user-memory backup
+          Save your patterns &amp; songs
         </button>
       )}
       {listening && (

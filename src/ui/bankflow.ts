@@ -31,19 +31,41 @@ export interface PadEntry {
   problem: string | null;
   /** Converted in this browser with WebAudio (not parity-checked). */
   converted: boolean;
+  /** Not audio at all (a text file, say): no conversion is offered. */
+  unreadable?: boolean;
 }
 
 export function padEntry(name: string, bytes: Uint8Array, original = bytes, converted = false): PadEntry {
   let info: WavInfo | null = null;
   let problem: string | null = null;
+  let unreadable = false;
   try {
     info = readWav(bytes);
     if (info.sampwidth !== 2) problem = `${8 * info.sampwidth}-bit: the SR-18 takes 16-bit samples`;
     else if (!info.frames) problem = "it holds no sound";
-  } catch (e) {
-    problem = `not a WAV the builder takes as it is (${e instanceof Error ? e.message : String(e)})`;
+  } catch {
+    if (looksLikeAudio(original)) problem = "not a 16-bit WAV: it needs converting";
+    else {
+      problem = "not audio this page can read";
+      unreadable = true;
+    }
   }
-  return { name, bytes, original, info: problem ? null : info, problem, converted };
+  return { name, bytes, original, info: problem ? null : info, problem, converted, unreadable };
+}
+
+/** Whether a file starts like a sound file a browser may decode (WAV, AIFF, MP3, FLAC, Ogg, MP4/M4A). */
+export function looksLikeAudio(b: Uint8Array): boolean {
+  const ascii = (at: number, n: number) => String.fromCharCode(...b.subarray(at, at + n));
+  if (b.length < 12) return false;
+  const head = ascii(0, 4);
+  if (head === "RIFF" || head === "FORM" || head === "fLaC" || head === "OggS" || ascii(0, 3) === "ID3") return true;
+  if (ascii(4, 4) === "ftyp") return true;
+  return b[0] === 0xff && ((b[1] as number) & 0xe0) === 0xe0; // an MPEG audio frame
+}
+
+/** Step 4's pads: 1-12 are the DRUM bank, 13-24 the PERC bank, on the same twelve physical pads. */
+export function padBank(pad: number): { bank: "DRUM" | "PERC"; n: number } {
+  return { bank: pad <= 12 ? "DRUM" : "PERC", n: ((pad - 1) % 12) + 1 };
 }
 
 /** Rates and channel counts not yet heard on a unit: anything but 22050 Hz mono. */

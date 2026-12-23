@@ -296,3 +296,34 @@ svg.hat { vertical-align: -1px; stroke: currentColor; stroke-width: 1.6; }
 .legend-key::after { content: ""; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--tag-text); }
 details.more { margin: 8px 0; }
 details.more summary { cursor: pointer; color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+table.lib td.acts button:first-child { margin-left: 0; }
+button.playing-now { border-color: var(--accent); color: var(--accent); }
+/* Step 4's pads: the unit's pad grid on its own (PadGrid), each pad a drop target and a file picker. */
+.sr18.padsonly { margin: 8px 0; }
+.sr18.padsonly .pgroup { position: relative; left: auto; top: auto; width: 100%; height: auto; aspect-ratio: calc(var(--ar) / 1.5); }
+.sr18 .bankpad { cursor: pointer; font-weight: 600; }
+.sr18 .bankpad.full { background: color-mix(in srgb, var(--accent) 14%, var(--keycap)); border-color: var(--accent); }
+.sr18 .bankpad.problem { border-color: var(--bad); }
+.sr18 .bankpad.over { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sr18 .bankpad:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.padfile { font-weight: 400; font-size: 0.92em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.bank-switch .tab.on { border-color: var(--accent); font-weight: 600; }
+ul.padfiles { list-style: none; margin: 8px 0; padding: 0; }
+.pad .padwhere { flex: none; width: 15em; color: var(--muted); }
+.pad.problem { border-color: var(--bad); }
+.pad select { font-size: 0.85rem; padding: 1px 4px; }
+@media (max-width: 600px) { .pad { flex-wrap: wrap; } .pad .padwhere { width: 100%; } }
+@container (max-width: 639px) {
+  .sr18.padsonly .pgroup { aspect-ratio: var(--ar-narrow); }
+}
+label.button-like {
+  color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer;
+}
+label.button-like:hover { border-color: var(--accent); }
+label.button-like:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+label.button-like.off { opacity: 0.55; cursor: not-allowed; }
+.pad select { max-width: 13em; }
+label { max-width: 100%; min-width: 0; }
+label > select { flex: 0 1 auto; min-width: 0; text-overflow: ellipsis; }
+.pad .acts { white-space: normal; }
