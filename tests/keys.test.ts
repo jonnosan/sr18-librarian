@@ -135,6 +135,51 @@ describe("the key layer", () => {
   });
 });
 
+describe("the key layer under lost replies (review)", () => {
+  it("a lost flip reply and a failed restore: the key stays counted, press tries again, releaseAll after", async () => {
+    const { sim, d, vk } = unit({ strict: false });
+    const poke = d.poke.bind(d);
+    let n = 0;
+    d.poke = async (a, data) => {
+      n++;
+      if (n === 1) {
+        await poke(a, data);
+        throw new Error("no poke reply"); // stored, its reply lost
+      }
+      if (n <= 4) throw new Error("unit silent"); // the restore, then press's two: not stored
+      return poke(a, data);
+    };
+    await expect(vk.press("MUTE")).rejects.toThrow();
+    expect(idle(sim)[5]).toBe(0x7f);
+    expect(vk.held.has(KEYS.MUTE!)).toBe(true);
+    await vk.releaseAll();
+    sim.settle();
+    expect(idle(sim)).toEqual(BOOT);
+    expect(vk.held.size).toBe(0);
+  });
+
+  it("an auto-repeat key: no held-bitmap read while it is down, and its pokes use the short reply timeout", async () => {
+    const { sim, d, vk } = unit();
+    const seen: (number | string)[] = [];
+    const peek = d.peek.bind(d);
+    const poke = d.poke.bind(d);
+    d.peek = async (a, len) => {
+      if (a >= K.BITMAP && a < K.BITMAP + 8) seen.push(`bitmap ${a - K.BITMAP}`);
+      return peek(a, len);
+    };
+    d.poke = async (a, data) => {
+      seen.push(d.replyTimeoutMs);
+      return poke(a, data);
+    };
+    await vk.holding(["TAP"], () => vk.press("INC"));
+    sim.settle();
+    expect(sim.tempo).toBe(121);
+    expect(seen).toEqual([200, "bitmap 5", K.QUICK_REPLY * 1000, K.QUICK_REPLY * 1000, 200]);
+    expect(d.replyTimeoutMs).toBe(200);
+    expect(idle(sim)).toEqual(BOOT);
+  });
+});
+
 describe("the page's poke guard for keys", () => {
   it("exactly the 8 idle bytes, and they don't count towards the 6-poke rule", async () => {
     const { sim, d } = unit({ strict: false });

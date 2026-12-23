@@ -15,7 +15,7 @@ import { KEYS } from "../src/write/stub";
 import { IDLE, MUTES } from "../src/write/keys";
 import { SimSR18 } from "../src/sim/sim";
 import { SR18 } from "../src/core/monitor";
-import { PanelKeys } from "../src/ui/panelKeys";
+import { PanelKeys, panelFor } from "../src/ui/panelKeys";
 import { Panel } from "../src/write/panel";
 import { DIAL_MAX_PENDING, LATCHABLE, LATCH_HINT, LATCH_UNTESTED } from "../src/ui/panelLayout";
 import { UNIT_LOCK } from "../src/ui/guards";
@@ -576,5 +576,106 @@ describe("letting go on every way out (review)", () => {
     const downs = broadcasts(s).filter(([w]) => w === "down").map(([, x]) => x);
     const net = downs.filter((x) => x === KEYS.INC).length - downs.filter((x) => x === KEYS.DEC).length;
     expect(net).toBe(-2);
+  });
+});
+
+describe("a let-go the unit doesn't answer is never forgotten (review)", () => {
+  function conn(): { c: Connection; s: SimSR18; ctl: AbortController } {
+    const s = new SimSR18({ os: "V2.07", strict: false, realtime: true, record: true });
+    const ctl = new AbortController();
+    const c: Connection = { kind: "demo", port: s, unit: new SR18(s, { replyTimeoutMs: 150 }), sim: s, signal: ctl.signal, end: () => undefined };
+    return { c, s, ctl };
+  }
+  const idle = async (k: PanelKeys) => {
+    for (let i = 0; i < 300 && (k.state().sending || k.state().pending); i++) await sleep(20);
+    await sleep(30);
+  };
+  function slowly(s: SimSR18, ms: number) {
+    const send = s.send.bind(s);
+    s.send = (m) => setTimeout(() => send(m), ms);
+  }
+
+  it("MUTE's let-go lost: still held, and put back when the unit answers again", async () => {
+    const { c, s } = conn();
+    const k = new PanelKeys(c);
+    k.keyDown(KEYS.MUTE!, { latch: true });
+    await idle(k);
+    expect(idleBytes(s)[5]).toBe(0x7f);
+    const send = s.send.bind(s);
+    s.send = () => undefined; // the cable out for a moment: the let-go never reaches the unit
+    k.keyDown(KEYS.MUTE!); // pressed again: lets go of the latch
+    await idle(k);
+    expect(idleBytes(s)[5]).toBe(0x7f);
+    expect(k.state().held.has(KEYS.MUTE!)).toBe(true); // still counted: the unit still has it held
+    expect(panelFor(c).keys.held.has(KEYS.MUTE!)).toBe(true);
+    expect(k.state().note?.text).toContain("the page tries again when the unit answers");
+    s.send = send;
+    k.heard(); // a screen read answered
+    await idle(k);
+    await sleep(100);
+    expect(idleBytes(s)).toEqual(BOOT_IDLE);
+    expect(k.state().held.size).toBe(0);
+  });
+
+  it("the tab closing with an earlier connection's bytes not put back yet: they go back at once too", async () => {
+    const first = conn();
+    const k = new PanelKeys(first.c);
+    k.keyDown(KEYS.MUTE!, { latch: true });
+    await idle(k);
+    first.ctl.abort(new Error("unplugged"));
+    const ctl = new AbortController();
+    const send = first.s.send.bind(first.s);
+    first.s.send = () => undefined; // the unit doesn't answer the new connection at first
+    const c: Connection = { kind: "demo", port: first.s, unit: new SR18(first.s, { replyTimeoutMs: 150 }), sim: first.s, signal: ctl.signal, end: () => undefined };
+    const next = new PanelKeys(c);
+    await idle(next);
+    await sleep(400);
+    expect(idleBytes(first.s)[5]).toBe(0x7f);
+    first.s.send = send;
+    window.dispatchEvent(new Event("pagehide"));
+    await sleep(50);
+    expect(idleBytes(first.s)).toEqual(BOOT_IDLE);
+    expect(next.state().note?.text).toContain("The tab was closing: the page let go of MUTE");
+    window.dispatchEvent(new Event("pageshow"));
+    ctl.abort(new Error("done"));
+  });
+
+  it("the port going while a dial step's INC is down: the next connection puts its byte back", async () => {
+    const first = conn();
+    const k = new PanelKeys(first.c);
+    slowly(first.s, 10);
+    k.turn(1);
+    await until(() => idleBytes(first.s)[1] === 0x7f, 3000); // INC is down (code 16: row 1, column 7)
+    first.ctl.abort(new Error("unplugged"));
+    const { heldWhenPortWent } = await import("../src/ui/panelKeys");
+    expect(heldWhenPortWent()).toContain("INC");
+    await sleep(300);
+    const ctl = new AbortController();
+    first.s.send = SimSR18.prototype.send.bind(first.s);
+    const c: Connection = { kind: "demo", port: first.s, unit: new SR18(first.s), sim: first.s, signal: ctl.signal, end: () => undefined };
+    const next = new PanelKeys(c);
+    await idle(next);
+    await until(() => next.state().note?.text.includes("The page put back the key bytes") ?? false);
+    expect(idleBytes(first.s)).toEqual(BOOT_IDLE);
+    ctl.abort(new Error("done"));
+  });
+});
+
+describe("a tab that didn't close after all (review)", () => {
+  it("keys work again after a beforeunload that wasn't followed by the page going", async () => {
+    const s = new SimSR18({ os: "V2.07", strict: false, realtime: true, record: true });
+    const ctl = new AbortController();
+    const c: Connection = { kind: "demo", port: s, unit: new SR18(s), sim: s, signal: ctl.signal, end: () => undefined };
+    const k = new PanelKeys(c);
+    k.keyDown(KEYS.MUTE!, { latch: true });
+    for (let i = 0; i < 100 && k.state().sending; i++) await sleep(20);
+    await sleep(30);
+    window.dispatchEvent(new Event("beforeunload", { cancelable: true })); // e.g. another step's "leave?" and Stay
+    expect(idleBytes(s)).toEqual(BOOT_IDLE);
+    k.keyDown(KEYS.PLAY!);
+    k.keyUp(KEYS.PLAY!);
+    await until(() => broadcasts(s).some(([w, x]) => w === "up" && x === KEYS.PLAY), 3000);
+    expect(idleBytes(s)).toEqual(BOOT_IDLE);
+    ctl.abort(new Error("done"));
   });
 });

@@ -1515,14 +1515,6 @@
     ],
     [
      "in",
-     "f000000e2d0801455e0b02000100f7"
-    ],
-    [
-     "out",
-     "f000000e2d0841455e0b020001000800f7"
-    ],
-    [
-     "in",
      "f000000e2d08023d5e0b020001000f0ff7"
     ],
     [
@@ -1615,7 +1607,7 @@
    "op": "press",
    "result": null,
    "running": false,
-   "t": 1.56736
+   "t": 1.55712
   },
   {
    "args": [
@@ -1629,14 +1621,6 @@
     [
      "out",
      "f000000e2d08423c5e0b02007ff7"
-    ],
-    [
-     "in",
-     "f000000e2d0801445e0b02000100f7"
-    ],
-    [
-     "out",
-     "f000000e2d0841445e0b020001000800f7"
     ],
     [
      "in",
@@ -1740,7 +1724,7 @@
    "op": "press",
    "result": null,
    "running": false,
-   "t": 1.67744
+   "t": 1.65696
   },
   {
    "args": [
@@ -1754,14 +1738,6 @@
     [
      "out",
      "f000000e2d08423d5e0b02007ff7"
-    ],
-    [
-     "in",
-     "f000000e2d0801455e0b02000100f7"
-    ],
-    [
-     "out",
-     "f000000e2d0841455e0b020001000800f7"
     ],
     [
      "in",
@@ -1873,7 +1849,7 @@
    "op": "press",
    "result": null,
    "running": false,
-   "t": 1.78752
+   "t": 1.7568
   },
   {
    "args": [
@@ -1994,7 +1970,7 @@
    "op": "key_up",
    "result": null,
    "running": false,
-   "t": 1.84744
+   "t": 1.81672
   },
   {
    "args": [
@@ -2107,7 +2083,7 @@
    "message": "INC auto-repeats when held about 400 ms: hold it with press(hold=...) up to 300 ms, or pass repeat=True",
    "op": "key_down",
    "running": false,
-   "t": 1.84744
+   "t": 1.81672
   },
   {
    "args": [
@@ -2221,7 +2197,7 @@
    "message": "key code 9 has frozen the unit; refused",
    "op": "chord",
    "running": false,
-   "t": 1.84744
+   "t": 1.81672
   },
   {
    "args": [
@@ -2334,7 +2310,7 @@
    "message": "key code 9 has frozen the unit; refused",
    "op": "key_down",
    "running": false,
-   "t": 1.84744
+   "t": 1.81672
   },
   {
    "args": [
@@ -2447,7 +2423,7 @@
    "message": "key code 9 has frozen the unit; refused",
    "op": "key_up",
    "running": false,
-   "t": 1.84744
+   "t": 1.81672
   },
   {
    "args": [
@@ -2560,7 +2536,7 @@
    "message": "key code 49 is not one of the panel's keys (1..48 in KEYS); refused",
    "op": "key_down",
    "running": false,
-   "t": 1.84744
+   "t": 1.81672
   },
   {
    "args": [
@@ -2673,7 +2649,7 @@
    "message": "no key 'nokey' (the names are in KEYS)",
    "op": "key_up",
    "running": false,
-   "t": 1.84744
+   "t": 1.81672
   },
   {
    "args": [],
@@ -2783,7 +2759,7 @@
    "op": "stuck",
    "result": null,
    "running": false,
-   "t": 1.84744
+   "t": 1.81672
   },
   {
    "args": [
@@ -2913,7 +2889,7 @@
    "message": "the idle bytes read ff ff ff ff ff 7f 00 00: MUTE looks held by an earlier writer (the unit treats it as held until restarted). Nothing was sent; `clear_stuck()` puts the boot value FF back.",
    "op": "press",
    "running": false,
-   "t": 1.86216
+   "t": 1.83144
   },
   {
    "args": [],
@@ -3050,7 +3026,7 @@
     48
    ],
    "running": false,
-   "t": 1.9368
+   "t": 1.90608
   },
   {
    "args": [
@@ -3211,7 +3187,7 @@
    "op": "press",
    "result": null,
    "running": false,
-   "t": 2.0616
+   "t": 2.03088
   },
   {
    "args": [
@@ -3343,7 +3319,7 @@
    "op": "settle",
    "result": null,
    "running": false,
-   "t": 2.1616
+   "t": 2.13088
   },
   {
    "args": [
@@ -3485,7 +3461,7 @@
    "op": "peek",
    "result": "ffffffffffff0000ffffffffffff000000000000000000000000000000000000",
    "running": false,
-   "t": 2.19168
+   "t": 2.16096
   },
   {
    "args": [
@@ -3627,7 +3603,7 @@
    "op": "peek",
    "result": "50554d503030202020202020202020202020202020202020",
    "running": false,
-   "t": 2.21664
+   "t": 2.18592
   }
  ],
  "tempo": 121,

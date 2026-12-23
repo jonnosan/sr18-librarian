@@ -19,7 +19,9 @@
  *   tab closes (the bytes sent at once), and when the unit has not answered for `SILENT_MS` (2 s). When the port goes
  *   there is nothing to send to: the page says the unit thinks the key is still held until it is restarted or the
  *   page reconnects, and on the next connection it puts the bytes back before any key is sent (`restoreOrphan`,
- *   which Check unit also runs as soon as the unit has answered).
+ *   which Check unit also runs as soon as the unit has answered). A let-go the unit doesn't answer (or that has to
+ *   wait for another step's lock) leaves the key held on the page and in the key layer: it is sent again when the
+ *   unit next answers, on Release all, and by the tab closing or the port going, so a byte is never forgotten.
  * - **The dial.** Each step is one press of INC or DEC (`DIAL_KEYS`). Steps add up into one signed count (a step
  *   back cancels a step on), at most `DIAL_MAX_PENDING` either way; one press is sent only once the last has been
  *   answered, so a fast spin never piles up. INC and DEC are untested on a unit. While TAP is held they edit the tempo.
@@ -167,6 +169,10 @@ export class PanelKeys {
   private restore: Flipped | null = null;
   /** The unit's idle bytes say a key is held by someone else (StuckKey): Release all puts the boot value back. */
   private stuck: number[] | null = null;
+  /** Keys whose let-go wasn't answered (or had to wait for the lock): still held, sent again when the unit answers. */
+  private retry = new Set<number>();
+  /** The `lastAnswer` the silence watchdog last let go for: it lets go once per silence, not every tick of it. */
+  private silentFor = -1;
 
   constructor(
     readonly conn: Connection,
@@ -233,6 +239,19 @@ export class PanelKeys {
   heard(): void {
     this.lastAnswer = performance.now();
     if (this.restore && !this.queue.some((o) => o.kind === "restore") && this.inflight?.kind !== "restore") this.enqueue({ kind: "restore" });
+    // a let-go the unit didn't answer: the key is still counted as held, so its byte is sent back again now
+    let again = false;
+    for (const c of this.retry) {
+      if (!this.held.has(c)) this.retry.delete(c);
+      else if (!this.queue.some((o) => o.kind === "up" && o.code === c) && !(this.inflight?.kind === "up" && this.inflight.code === c)) {
+        this.queue.push({ kind: "up", code: c });
+        again = true;
+      }
+    }
+    if (again) {
+      this.kick();
+      this.changed();
+    }
   }
 
   /**
@@ -256,6 +275,7 @@ export class PanelKeys {
   // ---- what the page's drawing says --------------------------------------------------------------------------
   keyDown(code: number, opts: { latch?: boolean } = {}): void {
     if (REFUSED_ON_PANEL.has(code) || this.gone) return this.skipNextUp(code);
+    if (this.closed) this.reopen(); // a key pressed on the page: the tab didn't close after all (Stay was chosen)
     const name = keyName(code);
     if (this.latched.has(code)) {
       // pressed again: lets go of the latch; the up of this press is not sent again
@@ -291,6 +311,7 @@ export class PanelKeys {
   /** The dial turned `n` steps (+ clockwise: INC; - anticlockwise: DEC). */
   turn(n: number): void {
     if (!n || this.gone) return;
+    if (this.closed) this.reopen(); // the tab didn't close after all
     if (this.busy) {
       this.say("The dial wasn't sent: another step of this page is using the unit.", true);
       return this.changed();
@@ -339,18 +360,23 @@ export class PanelKeys {
     for (const c of p.keys.held.keys()) codes.add(c);
     const k = this.inflight?.kind;
     if (this.inflight && (k === "down" || k === "tap" || k === "step") && p.keys.idle) codes.add(this.inflight.code);
+    // bytes an earlier connection left flipped and not put back yet go back too (the tab is their last chance)
+    const fix = this.restore;
     this.pending = 0;
     this.queue = [];
-    if (!codes.size || this.gone) return true;
-    const who = names(codes);
+    if ((!codes.size && !fix) || this.gone) return true;
+    const who = names(new Set([...codes, ...(fix?.codes ?? [])]));
+    const n = new Set([...codes, ...(fix?.codes ?? [])]).size;
     if (this.busy || this.elsewhere) {
       this.say(`${who} couldn't be let go as the tab closed: another step or tab has the unit. Stay, and press Release all when it is done, or ${who} on the unit.`, true);
       this.changed();
       return false;
     }
     const idle = p.keys.idle;
-    const rows = [...new Set([...codes].map((c) => where(c)[0]))].sort((a, b) => a - b);
-    const frames = idle ? rows.map((r) => [IDLE + r, idle[r] as number] as const) : [];
+    const put = new Map<number, number>();
+    if (idle) for (const c of codes) put.set(where(c)[0], idle[where(c)[0]] as number);
+    if (fix) for (const c of fix.codes) if (!put.has(where(c)[0])) put.set(where(c)[0], fix.idle[where(c)[0]] as number);
+    const frames = [...put].sort((a, b) => a[0] - b[0]).map(([r, b]) => [IDLE + r, b] as const);
     let sent = false;
     try {
       sent = this.conn.unit.pokesAtOnce(frames);
@@ -363,9 +389,11 @@ export class PanelKeys {
       this.held.clear();
       this.latched.clear();
       p.keys.held.clear();
+      this.retry.clear();
+      this.restore = null;
       this.say(`The tab was closing: the page let go of ${who}.`);
     } else {
-      this.say(`${who} couldn't be let go as the tab closed: ${stillHeld(who, codes.size)}.`, true);
+      this.say(`${who} couldn't be let go as the tab closed: ${stillHeld(who, n)}.`, true);
     }
     this.changed();
     return sent;
@@ -423,7 +451,8 @@ export class PanelKeys {
     const tick = () => {
       this.watchdog = null;
       if (!this.active() || this.gone) return;
-      if (performance.now() - this.lastAnswer >= silent && (this.held.size || this.pending)) {
+      if (performance.now() - this.lastAnswer >= silent && this.lastAnswer !== this.silentFor && (this.held.size || this.pending)) {
+        this.silentFor = this.lastAnswer; // once per silence: a let-go that fails is sent again when the unit answers
         const who = names(this.held);
         const n = this.held.size;
         this.dropDial("the unit stopped answering");
@@ -445,12 +474,14 @@ export class PanelKeys {
     live.delete(this);
     const p = panelFor(this.conn);
     const codes = new Set([...this.held, ...p.keys.held.keys()]);
-    if (this.inflight?.kind === "down" && p.keys.idle) codes.add(this.inflight.code);
+    const k = this.inflight?.kind;
+    if (this.inflight && (k === "down" || k === "tap" || k === "step") && p.keys.idle) codes.add(this.inflight.code);
     const idle = p.keys.idle ? [...p.keys.idle] : null;
     this.queue = [];
     this.pending = 0;
     this.held.clear();
     this.latched.clear();
+    this.retry.clear();
     if (codes.size) {
       const who = names(codes);
       this.say(`The MIDI port went while ${who} ${codes.size === 1 ? "was" : "were"} held: ${stillHeld(who, codes.size)}.`, true);
@@ -565,12 +596,16 @@ export class PanelKeys {
           this.skipNextUp(op.code);
         }
         if (op.kind !== "up") this.say(`Not sent: the unit is busy with another step or another tab of this page (a backup, a write or a flash).`, true);
-        else this.say(`${name} couldn't be let go: the unit is busy with another step or tab. Press Release all when it is done; until then ${stillHeld(name, 1)}.`, true);
+        else {
+          this.retry.add(op.code); // sent again once the unit answers a read
+          this.say(`${name} couldn't be let go: the unit is busy with another step or tab. Press Release all when it is done; until then ${stillHeld(name, 1)}.`, true);
+        }
         return;
       }
       this.lastAnswer = performance.now();
       if (op.kind === "down") {
         this.held.add(op.code);
+        this.retry.delete(op.code); // held on purpose again
         if (op.latch) this.addLog({ label: `${name} held`, at });
         if (this.closed) this.enqueue({ kind: "up", code: op.code }); // landed after the tab let go: let go of it too
         this.arm();
@@ -581,6 +616,7 @@ export class PanelKeys {
         return;
       }
       this.held.delete(op.code);
+      this.retry.delete(op.code);
       const line: KeyLogLine = { label: op.latch ? `${name} let go` : name, at };
       this.addLog(line);
       if (op.code === KEYS.PLAY || op.code === KEYS.STOP) await this.follow(op.code, line, op.code === KEYS.PLAY && this.playFrom === true);
@@ -596,12 +632,12 @@ export class PanelKeys {
           this.say(`${name} was not sent: the unit's idle key bytes say ${names(e.keys)} ${e.keys.length === 1 ? "is" : "are"} held already (left by an earlier page or tool). Release all puts them back.`, true);
         } else this.say(`${name} was not sent: ${msg}`, true);
       } else {
-        // the unit didn't take the byte back: nothing more the page can do but say so
-        this.held.delete(op.code);
+        // the unit didn't answer the let-go: the key stays held, here and in the key layer, so the next answer from
+        // the unit, Release all, the tab closing and the port going all put its byte back (never forgotten)
         this.latched.delete(op.code);
-        p.keys.held.delete(op.code);
+        this.retry.add(op.code);
         // a note already saying why (the unit went silent) stays: it names the key too
-        if (!this.note?.bad) this.say(`${name} couldn't be let go (${msg}): ${stillHeld(name, 1)}.`, true);
+        if (!this.note?.bad) this.say(`${name} couldn't be let go (${msg}): the page tries again when the unit answers; until then ${stillHeld(name, 1)}.`, true);
       }
     } finally {
       this.sending = null;

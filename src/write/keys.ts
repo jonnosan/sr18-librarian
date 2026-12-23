@@ -15,7 +15,11 @@
  * (never a hard-coded FF); a key row that does not read FF refuses (StuckKey); 20 ms after a flip and 50 ms after a
  * restore before the next change; keys in one row share its byte; every path puts every byte back; RECORD SETUP (9)
  * and anything not one of the 48 codes are refused; INC, DEC and the PAGE keys auto-repeat when held, so holding one
- * past 300 ms (or with keyDown) needs `repeat`; only the idle bytes are poked, never the bitmap or the reported state.
+ * past 300 ms (or with keyDown) needs `repeat`, and while one is down nothing waits on a reply longer than
+ * `QUICK_REPLY` (its pokes use that reply timeout where the driver has one, and `press` reads no held bitmap for it);
+ * a key counts as held from just before its flip goes out until a restore of its row has been answered, so a flip or
+ * restore whose reply was lost is put back again by `releaseAll`, never forgotten; only the idle bytes are poked,
+ * never the bitmap or the reported state.
  */
 import { later } from "../core/timer";
 import { KEYS, KEY_NAMES, REFUSED_KEYS } from "./stub";
@@ -34,6 +38,8 @@ export const RELEASE_WAIT = 0.05;
 export const PRESS_HOLD = 0.03;
 export const REPEAT_SAFE = 0.3;
 export const REPEATS_AFTER = 0.4;
+/** The reply timeout for the pokes of an auto-repeat key (a reply takes about 10 ms). */
+export const QUICK_REPLY = 0.15;
 export const AUTO_REPEAT: ReadonlySet<number> = new Set([KEYS.INC!, KEYS.DEC!, KEYS.PAGE_RIGHT!, KEYS.PAGE_LEFT!]);
 export const VIRTUAL_TESTED: ReadonlySet<number> = new Set([KEYS.MUTE!, KEYS.DRUM!]);
 export const LAYER_KEYS: ReadonlyMap<number, number> = new Map([
@@ -61,10 +67,11 @@ export class StuckKey extends Error {
   }
 }
 
-/** What the layer needs of the driver: `SR18` has it. */
+/** What the layer needs of the driver: `SR18` has it (and `replyTimeoutMs`, which an auto-repeat key's pokes lower). */
 export interface KeyHost {
   peek(addr: number, length: number): Promise<Uint8Array>;
   poke(addr: number, data: ArrayLike<number>): Promise<void>;
+  replyTimeoutMs?: number;
 }
 
 /** Seconds: `monotonic()` and `sleep(s)`. */
@@ -160,8 +167,17 @@ export class VirtualKeys {
     return b;
   }
 
-  private put(row: number, held: Iterable<number>): Promise<void> {
-    return this.d.poke(IDLE + row, [this.rowByte(row, held)]);
+  private async put(row: number, held: Iterable<number>, quick = false): Promise<void> {
+    const data = [this.rowByte(row, held)];
+    const was = this.d.replyTimeoutMs;
+    if (!quick || typeof was !== "number") return this.d.poke(IDLE + row, data);
+    // an auto-repeat key: a lost reply must not hold it into its repeat
+    this.d.replyTimeoutMs = Math.min(was, QUICK_REPLY * 1000);
+    try {
+      await this.d.poke(IDLE + row, data);
+    } finally {
+      this.d.replyTimeoutMs = was;
+    }
   }
 
   /** The bytes a page would need to put back now: null when nothing is flipped. */
@@ -170,7 +186,8 @@ export class VirtualKeys {
     return { idle: [...this.idle], codes: [...this.held.keys()] };
   }
 
-  async keyDown(key: string | number, repeat = false): Promise<number> {
+  /** `verify` (default: the layer's) peeks the held bitmap after the wait. */
+  async keyDown(key: string | number, repeat = false, verify: boolean | null = null): Promise<number> {
     const code = codeOf(key);
     if (AUTO_REPEAT.has(code) && !repeat) {
       throw new KeyRefused(
@@ -181,19 +198,26 @@ export class VirtualKeys {
     if (!this.held.size) await this.readIdle();
     const [row, col] = where(code);
     if (this.blocked) throw new KeyRefused(`${KEY_NAMES.get(code)}: the page is closing; not sent`);
-    const after = new Set([...this.held.keys(), code]);
+    const quick = AUTO_REPEAT.has(code);
+    // counted as held before the poke goes out: if the flip lands but its reply is lost, and putting the row back
+    // fails too, the key stays counted, so releaseAll (and a page letting go) puts it back later
+    this.held.set(code, this.clock.monotonic());
     try {
-      await this.put(row, after);
+      await this.put(row, this.held.keys(), quick);
     } catch (e) {
       // the poke may have landed (a lost reply): put the row back as it was, then report the first error
       await this.clock.sleep(FLIP_WAIT);
-      await this.put(row, this.held.keys()).catch(() => undefined);
+      try {
+        await this.put(row, [...this.held.keys()].filter((c) => c !== code), quick);
+        this.held.delete(code);
+      } catch {
+        // still counted as held: releaseAll tries again
+      }
       await this.clock.sleep(RELEASE_WAIT);
       throw e;
     }
-    this.held.set(code, this.clock.monotonic());
     await this.clock.sleep(FLIP_WAIT);
-    if (this.verify) {
+    if (verify ?? this.verify) {
       let seen: number;
       try {
         seen = (((await this.d.peek(BITMAP + row, 1))[0] as number) >> col) & 1;
@@ -213,7 +237,7 @@ export class VirtualKeys {
     const code = codeOf(key);
     if (!this.held.has(code)) return;
     const rest = [...this.held.keys()].filter((c) => c !== code);
-    await this.put(where(code)[0], rest);
+    await this.put(where(code)[0], rest, AUTO_REPEAT.has(code)); // if it fails, the key stays counted as held
     this.held.delete(code);
     await this.clock.sleep(RELEASE_WAIT);
   }
@@ -240,11 +264,17 @@ export class VirtualKeys {
       );
     }
     if (this.held.has(code)) throw new KeyRefused(`${KEY_NAMES.get(code)} is held already`);
+    // an auto-repeat key: no held-bitmap read while it is down (a lost reply would hold it a whole reply timeout)
     try {
-      await this.keyDown(code, true);
+      await this.keyDown(code, true, AUTO_REPEAT.has(code) ? false : null);
       if (hold > FLIP_WAIT) await this.clock.sleep(hold - FLIP_WAIT);
     } finally {
-      await this.keyUp(code);
+      try {
+        await this.keyUp(code);
+      } catch (e) {
+        if (!this.held.has(code)) throw e;
+        await this.keyUp(code); // once more at once (the driver has resynced); else releaseAll
+      }
     }
   }
 
