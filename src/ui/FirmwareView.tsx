@@ -134,6 +134,18 @@ export function FirmwareView(props: {
           : null
       : null;
 
+  // Another goal: a finished send (and its check) belongs to the old one, so start the send steps over.
+  function chooseGoal(g: "update" | "revert") {
+    setGoal(g);
+    checkAbort.current?.abort();
+    setStage({ s: "choose" });
+    setCheck({ c: "idle" });
+    // a passed sound-ROM check belongs to the revert step it was made in: leaving the step drops it and the unit's lock
+    // (nothing runs now: the radios are disabled while anything holds the unit)
+    setStockGate({ ok: false });
+    lock.current.release();
+  }
+
   async function take(name: string, bytes: Uint8Array) {
     lock.current.release();
     setFileNote(null);
@@ -250,7 +262,7 @@ export function FirmwareView(props: {
             name="fw-goal"
             checked={goal === "update"}
             disabled={holding}
-            onChange={() => setGoal("update")}
+            onChange={() => chooseGoal("update")}
           />{" "}
           Update the unit to V2.07
         </label>
@@ -260,7 +272,7 @@ export function FirmwareView(props: {
             name="fw-goal"
             checked={goal === "revert"}
             disabled={holding}
-            onChange={() => setGoal("revert")}
+            onChange={() => chooseGoal("revert")}
           />{" "}
           Go back to stock 1.02 <Untested claim="firmware.revert" />
         </label>

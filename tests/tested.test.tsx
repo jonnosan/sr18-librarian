@@ -100,6 +100,8 @@ describe("the claims", () => {
         "restore.user-memory",
         "restore.factory-rom",
         "recovery.browser",
+        "firmware.revert",
+        "firmware.install-browser",
         "bank.plays-after-power-cycle",
         "bank.empty-pad-level",
         "cable.thru-test",
@@ -156,7 +158,7 @@ describe("the page's tags", () => {
   });
 
   it("the tag shows while a claim is untested, with its words as the title, and goes once it is tested", () => {
-    const id = "firmware.revert";
+    const id = "xr20";
     expect(isTested(id)).toBe(false);
     const el = show(
       <p>

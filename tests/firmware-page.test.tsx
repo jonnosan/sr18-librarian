@@ -125,6 +125,11 @@ describe("step 2 with the Demo unit", () => {
     button("Demo: power-cycle the unit").click();
     expect(sim.os).toBe("1.02");
     expect(root.textContent).toContain("Stock 1.02 answers nothing over MIDI");
+    // and up to V2.07 again: choosing the other goal starts the send steps over (a unit, 24 Dec 2026: it kept
+    // "Sent stock 1.02" and offered no send)
+    ([...main().querySelectorAll("input[name=fw-goal]")][0] as HTMLInputElement).click();
+    await until(() => [...main().querySelectorAll("button")].some((b) => b.textContent!.includes("Send V2.07 to the unit")));
+    expect(root.textContent).not.toContain("Sent stock 1.02");
   }, 30000);
 
   it("refuses a file that is neither firmware", async () => {

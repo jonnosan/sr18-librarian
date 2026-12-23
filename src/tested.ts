@@ -455,8 +455,19 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "firmware.install-browser",
     what: "Putting V2.07 on a stock unit from the browser: built from Alesis' 1.02 update file and sent through Download Ready",
+    tested: {
+      date: "2026-12-24",
+      how: "V2.07 built in the page from Alesis' 1.02 file (SHA-256 checked) and sent to a unit running stock 1.02 through Download Ready (counter ended at 447k); after a power-cycle the monitor answered V2.07",
+    },
   },
-  { id: "firmware.revert", what: "Going back to stock 1.02 from the browser" },
+  {
+    id: "firmware.revert",
+    what: "Going back to stock 1.02 from the browser",
+    tested: {
+      date: "2026-12-24",
+      how: "after the page's factory check (252/252 sectors), stock 1.02 sent through Download Ready (1,707 messages, about 3.5 min); after a power-cycle SYSTEM SETUP at power-on showed V1.02 and the monitor stayed silent for 60 s",
+    },
+  },
   {
     id: "recovery.browser",
     what: "A recovery from the browser: one sound-ROM sector rebuilt through Download Ready",
