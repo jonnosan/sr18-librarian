@@ -284,7 +284,7 @@ svg.hat { vertical-align: -1px; stroke: currentColor; stroke-width: 1.6; }
   .lcd { font-size: clamp(11px, 4.1cqi, 18px); }
   .sr18 .key { font-size: 10px; }
   .sr18 .key.big { font-size: 12px; }
-  .sr18 .padkey { padding: 3px 4px; font-size: 10px; }
+  .sr18 .padkey { padding: 3px 3px; font-size: 10px; letter-spacing: 0; }
   .sr18-frame { padding: 8px 6px; }
   .pad-top { flex-direction: column; gap: 0; }
   .pad-name { white-space: normal; overflow: visible; overflow-wrap: normal; line-height: 1.15; }

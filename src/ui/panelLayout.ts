@@ -63,7 +63,7 @@ export interface PanelGroup {
 const key = (name: keyof typeof KEYS, label: string, cx: number, cy: number, w: number, h: number, more: Partial<PanelKey> = {}): PanelKey => ({
   code: KEYS[name] as number,
   label,
-  name: label.replace("\n", " "),
+  name: label.replace("/\n", "/").replace("\n", " "),
   cx,
   cy,
   w,
@@ -107,7 +107,7 @@ export const KEYS_ON_PANEL: PanelKey[] = [
   key("PRESET", "PRESET/\nUSER", 69.4, 43.2, 6.3, 4.6),
   key("STEPEDIT", "STEP\nEDIT", 76.3, 43.2, 6.3, 4.6),
   key("DRUMSET", "DRUM\nSET", 62.6, 48.7, 6.3, 4.6),
-  key("RECSET", "RECORD\nSETUP", 69.4, 48.7, 6.3, 4.6, { refused: "froze the unit twice: not sent" }),
+  key("RECSET", "RECORD\nSETUP", 69.4, 48.7, 6.3, 4.6, { refused: "never sent: it froze the unit twice" }),
   key("SYSSET", "SYSTEM\nSETUP", 76.3, 48.7, 6.3, 4.6),
   key("SAVE", "SAVE/\nCOPY", 62.6, 54.2, 6.3, 4.6),
   key("ERASE", "ERASE", 69.4, 54.2, 6.3, 4.6),

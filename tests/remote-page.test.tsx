@@ -129,7 +129,7 @@ describe("the Remote panel with the Demo unit", () => {
     // RECORD SETUP is drawn where it is on the unit, but disabled: it is never sent
     const recset = keyBtn(KEYS.RECSET!);
     expect(recset.disabled).toBe(true);
-    expect(recset.title).toBe("froze the unit twice: not sent");
+    expect(recset.title).toBe("never sent: it froze the unit twice");
     recset.dispatchEvent(new Event("click", { bubbles: true }));
     expect([...root.querySelectorAll("button.key")].some((b) => /COUNT|START/.test(b.textContent!))).toBe(false);
     keyBtn(KEYS.PLAY!).click();
@@ -258,8 +258,8 @@ describe("the Remote panel is drawn as the unit's own panel", () => {
     expect(codes.length).toBe(48);
     expect([...codes].sort((a, b) => a - b)).toEqual(Array.from({ length: 48 }, (_, i) => i + 1));
     const label = (c: number) => keyBtn(c).getAttribute("aria-label");
-    expect(label(KEYS.SONG!)).toBe("PATTERN/ SONG");
-    expect(label(KEYS.PRESET!)).toBe("PRESET/ USER");
+    expect(label(KEYS.SONG!)).toBe("PATTERN/SONG");
+    expect(label(KEYS.PRESET!)).toBe("PRESET/USER");
     expect(label(KEYS.PATPLAY!)).toBe("PTN PLAY");
     expect(label(KEYS.PAGE_RIGHT!)).toBe("PAGE up");
     expect(label(KEYS.PAGE_LEFT!)).toBe("PAGE down");
@@ -270,7 +270,7 @@ describe("the Remote panel is drawn as the unit's own panel", () => {
     expect(label(KEYS.PAD4!)).toBe("Pad 4, HiHat (closed)");
     expect(label(KEYS.PAD6!)).toBe("Pad 6, HiHat (open)");
     expect(label(KEYS.PAD12!)).toBe("Pad 12, Bell");
-    expect(keyBtn(KEYS.PAD8!).textContent).toBe("Tom 2F#8");
+    expect(keyBtn(KEYS.PAD8!).textContent).toBe("Tom\u00a02F#8"); // the name keeps its number on its line
     const top = (c: number) => parseFloat(keyBtn(c).style.top);
     const left = (c: number) => parseFloat(keyBtn(c).style.left);
     expect(top(KEYS.PAD7!)).toBeLessThan(top(KEYS.PAD1!));

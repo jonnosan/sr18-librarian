@@ -72,7 +72,7 @@ function at(g: PanelGroup, b: Box) {
 
 /** The cymbal picture printed after "HiHat" on pads 4-6: two lines across a stand, closed to wide apart. */
 export function HatSymbol({ hat }: { hat: "closed" | "near" | "wide" }) {
-  const gap = hat === "closed" ? 1.6 : hat === "near" ? 3.6 : 6.4;
+  const gap = hat === "closed" ? 2.8 : hat === "near" ? 4.6 : 7.2;
   return (
     <svg class="hat" viewBox="0 0 16 12" width="16" height="12" aria-hidden="true">
       <line x1="8" y1="0" x2="8" y2="12" />
@@ -88,7 +88,7 @@ export function PadFace({ p, name, children }: { p: PanelPad; name?: string; chi
     <>
       <span class="pad-top">
         <span class="pad-name">
-          {name ?? p.name}
+          {name ?? p.name.replace(" ", "\u00a0")}
           {p.hat && !name && (
             <>
               {" "}
@@ -176,7 +176,7 @@ export function PanelFace(props: {
         style={at(g, boxOf(k.cx, k.cy, k.w, k.h))}
         disabled={disabled}
         title={title}
-        aria-label={refused ? `${k.name} (not sent: ${refused})` : k.name}
+        aria-label={refused ? `${k.name} (${refused})` : k.name}
         onClick={() => !refused && props.onPress(k, k.name)}
       >
         <KeyLabel k={k} />
