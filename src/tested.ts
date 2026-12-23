@@ -502,6 +502,14 @@ const OTHER_CLAIMS: readonly Claim[] = [
     },
   },
   {
+    id: "restore.factory-rom",
+    what: "Putting the factory sound ROM back from a ROM backup: the compare, then the sectors that differ rewritten",
+    tested: {
+      date: "2026-12-24",
+      how: "57 sectors of a bank install put back from the page with writer v1 (the override, PUT BACK 57), each verified by the unit's hash; after a power-cycle the compare found all 252 sectors equal to the backup",
+    },
+  },
+  {
     id: "stub.v2",
     what: "Flash writer v2: absolute offsets, the bank selected by the writer itself with interrupts off",
   },
