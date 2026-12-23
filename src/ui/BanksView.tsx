@@ -40,7 +40,7 @@ import {
   savedBuilds,
   secs,
   setName,
-  untestedFormat,
+  otherRate,
   type PadEntry,
   type SavedBuild,
   type UnitReady,
@@ -520,7 +520,7 @@ export function BanksView(props: {
   // -- drawing
   const entries = [...pads.values()];
   const allSame = entries.length > 0 && entries.every((e) => e.info && e.info.rate === entries[0]?.info?.rate && e.info.channels === entries[0]?.info?.channels);
-  const convertible = [...pads].filter(([, e]) => !e.converted && !e.unreadable && (e.problem || untestedFormat(e))).map(([p]) => p);
+  const convertible = [...pads].filter(([, e]) => !e.converted && !e.unreadable && (e.problem || otherRate(e))).map(([p]) => p);
   const locked = active || !!resume;
 
   return (
@@ -681,14 +681,10 @@ export function BanksView(props: {
         )}
         {entries.length > 0 && (
           <p class="small">
-            {allSame && entries[0]?.info && !untestedFormat(entries[0])
-              ? `All files are ${entries[0].info.rate / 1000} kHz ${entries[0].info.channels === 1 ? "mono" : "stereo"} 16-bit: they go in as they are.`
-              : `${entries.filter((e) => !e.problem && !untestedFormat(e)).length} of ${entries.length} file${entries.length === 1 ? "" : "s"} need nothing.`}{" "}
-            {entries.some(untestedFormat) && (
-              <IfUntested claim="bank.stereo-or-rate">
-                Stereo, or a rate other than 22050 Hz: <Untested claim="bank.stereo-or-rate" />.{" "}
-              </IfUntested>
-            )}
+            {allSame && entries[0]?.info
+              ? `All files are ${entries[0].info.rate / 1000} kHz mono 16-bit: they go in as they are.`
+              : `${entries.filter((e) => !e.problem).length} of ${entries.length} file${entries.length === 1 ? "" : "s"} go in as they are.`}{" "}
+            {entries.some(otherRate) && "A rate other than 22050 Hz plays at its own pitch; converting is optional. "}
             {convertible.length > 0 && (
               <button disabled={locked || converting.length > 0} onClick={() => convert(convertible)}>
                 Convert {convertible.length === entries.length ? "all" : `${convertible.length}`} to 22 kHz mono
@@ -1026,7 +1022,6 @@ function PadRow(props: {
             converted in your browser
           </span>
         )}
-        {!e.converted && untestedFormat(e) && <Untested claim="bank.stereo-or-rate" />}
         {e.problem && (
           <span class="bad small">
             {" "}
@@ -1035,7 +1030,7 @@ function PadRow(props: {
         )}{" "}
         {!props.locked && (
           <span class="acts">
-            {!e.converted && !e.unreadable && (e.problem || untestedFormat(e)) && (
+            {!e.converted && !e.unreadable && (e.problem || otherRate(e)) && (
               <button class="link" disabled={props.busy} onClick={props.onConvert}>
                 convert to 22 kHz mono
               </button>

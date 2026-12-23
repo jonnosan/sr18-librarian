@@ -531,6 +531,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "stub.v2",
     what: "Flash writer v2: absolute offsets, the bank selected by the writer itself with interrupts off",
+    tested: {
+      date: "2026-12-24",
+      how: "a Drum Set of three samples written with writer v2 (4 sectors, each verified by the unit\'s hash), then put back with it; after a power-cycle the pads played the written samples and the compare read all 252 sectors equal",
+    },
   },
   {
     id: "stub.gap-place",
@@ -542,7 +546,11 @@ const OTHER_CLAIMS: readonly Claim[] = [
   },
   {
     id: "bank.stereo-or-rate",
-    what: "Stereo WAVs, or rates other than 22050 Hz, written to a pad as they are",
+    what: "Stereo WAVs, or rates other than 22050 Hz, written to a pad as they are (rates play at their pitch; stereo does not, and is refused)",
+    tested: {
+      date: "2026-12-24",
+      how: "a mono 11025 Hz WAV played at its own pitch (1500 Hz, 309 ms); a stereo 44.1 kHz WAV (L 660 / R 880 Hz) played at half pitch with both channels mixed (330 + 440 Hz in both outputs): stereo is now refused until converted",
+    },
   },
   {
     id: "bank.plays-after-power-cycle",
@@ -555,6 +563,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "bank.minimal-image",
     what: "A Drum Set written without its user pattern and song (the minimal image)",
+    tested: {
+      date: "2026-12-24",
+      how: "the same Drum Set written as setup and Drum Set only (10 blocks, through the user-memory restore); after a power-cycle user Drum Set 000 was there and its pads sounded the same as with the full image (levels and lengths equal, correlation 0.99-1.00)",
+    },
   },
   {
     id: "bank.empty-pad-level",

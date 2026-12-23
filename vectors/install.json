@@ -6,7 +6,7 @@
     {
      "bank": 0,
      "build": "three",
-     "digest": "dc63c7e8a5c357df1454393bd8873c1231c3ddc3c7a628250e6894ee2895fe97",
+     "digest": "86dba11ef94a480829eca3e1f763e52c8e9d8b28d80fc397272bd19e14e9a68c",
      "do": "install",
      "frames": 2030,
      "head": [
@@ -1608,8 +1608,8 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 33 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v1",
      "violations": 0
     }
@@ -1621,7 +1621,7 @@
     {
      "bank": 0,
      "build": "three",
-     "digest": "d96ddb2e4f62e38b2f08e9035421571ed71ea7983374679e68567f3941185412",
+     "digest": "a030d596c9647ffc9a2f6ec166a29730fbb9c3a6cc9ab28e10dc806eda258115",
      "do": "install",
      "frames": 1984,
      "head": [
@@ -3099,8 +3099,8 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 33 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v2",
      "violations": 0
     }
@@ -3112,7 +3112,7 @@
     {
      "bank": 0,
      "build": "three",
-     "digest": "dc63c7e8a5c357df1454393bd8873c1231c3ddc3c7a628250e6894ee2895fe97",
+     "digest": "86dba11ef94a480829eca3e1f763e52c8e9d8b28d80fc397272bd19e14e9a68c",
      "do": "install",
      "frames": 2030,
      "head": [
@@ -4714,15 +4714,15 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 33 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v1",
      "violations": 0
     },
     {
      "bank": 0,
      "build": "three",
-     "digest": "1ca3dcfd6932108e0043bc95ab03d89a79173febd84e90bac79809b34dda10de",
+     "digest": "3ff44bfe3d4da07a4dd443d805416301e475a278a82dd21c6912ba3dfad05fe4",
      "do": "install",
      "frames": 72,
      "head": [
@@ -4922,8 +4922,8 @@
       "  0 sector(s) to write, 0 of an earlier song to put back (0 s)",
       "done in 0 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v1",
      "violations": 0
     }
@@ -4935,7 +4935,7 @@
     {
      "bank": 0,
      "build": "three",
-     "digest": "dc63c7e8a5c357df1454393bd8873c1231c3ddc3c7a628250e6894ee2895fe97",
+     "digest": "86dba11ef94a480829eca3e1f763e52c8e9d8b28d80fc397272bd19e14e9a68c",
      "do": "install",
      "frames": 2030,
      "head": [
@@ -6537,15 +6537,15 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 33 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v1",
      "violations": 0
     },
     {
      "bank": 0,
      "build": "second_song",
-     "digest": "8aa404dca11c32ff57ed6a2180c1a1d1e07a88bc5d5a266da30c413d69329c9b",
+     "digest": "2c941b4cf6f159bd7e9d56711ea622877b84c3235ab8b6ae5a417e6899fa96ed",
      "do": "install",
      "error": "ForeignDump",
      "frames": 70,
@@ -6741,8 +6741,8 @@
       "2 samples + 2 keymaps in 2 sectors. Checking every sound-ROM sector on the unit ..."
      ],
      "message": "3 sound-ROM sector(s) differ from the dump and from everything this install knows of: 0x80000, 0xa0000, 0xc0000. Nothing written. If the dump is another unit's or another sound ROM's, putting those sectors 'back' from it would write its bytes into this unit: use this unit's own dump. If an earlier song left them, name its build with --was; if you know they are yours to put back, allow them with --put-back 3.",
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "sectors": [
       524288,
       655360,
@@ -6754,7 +6754,7 @@
     {
      "bank": 0,
      "build": "second_song",
-     "digest": "ad4900c09e7ed5282cf83d87afa3fa87a19382c4e6cebfb5c51a933c8c9e0189",
+     "digest": "ff1df2d7d442d5d385d3ef6e80cc8561bda34709f4bca029862095767cdba8c2",
      "do": "install",
      "frames": 2080,
      "head": [
@@ -8407,7 +8407,7 @@
     {
      "bank": 0,
      "build": "three",
-     "digest": "d96ddb2e4f62e38b2f08e9035421571ed71ea7983374679e68567f3941185412",
+     "digest": "a030d596c9647ffc9a2f6ec166a29730fbb9c3a6cc9ab28e10dc806eda258115",
      "do": "install",
      "frames": 1984,
      "head": [
@@ -9885,15 +9885,15 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 33 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v2",
      "violations": 0
     },
     {
      "bank": 0,
      "build": "second_song",
-     "digest": "e7211b59169b3aa61968240fa3b9a4ade4306de42e78bef4ff45ce8253f94032",
+     "digest": "05cc94a7bb710032fef8cb2e9e713f21c81b3a77305489e7de23b22640c6bb5e",
      "do": "install",
      "frames": 2032,
      "head": [
@@ -11751,7 +11751,7 @@
     {
      "bank": 0,
      "build": "three",
-     "digest": "7a2d8245a6050afd9720469e2126d75212354232cd1524d72f6018d379d11f97",
+     "digest": "8058fedefd0b7dd9338abb8dc52ce5a69457b6ce1bbf0bee8b180e1bf098338c",
      "do": "install",
      "frames": 7816,
      "head": [
@@ -13589,8 +13589,8 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 148 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v1",
      "violations": 0
     }
@@ -13899,7 +13899,7 @@
     {
      "bank": 0,
      "build": "three",
-     "digest": "6012119af5b8af5f931739b937626ea90e10bc049b5bde5e5d2327a93afa6861",
+     "digest": "6a755097faadc96ed880373c1617d861d2ea7f03221f801a7f5ba0264097a26b",
      "do": "install",
      "frames": 7776,
      "head": [
@@ -15633,8 +15633,8 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 148 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v2",
      "violations": 0
     }
@@ -15835,7 +15835,7 @@
     {
      "bank": 0,
      "build": "three",
-     "digest": "d0a872fdbc56f3205ada99bb5111e55f210021cf7d3ce84ab399293bca570076",
+     "digest": "83a0c7e88d6cf8b96859341388806ff7f09863a6ae23ba371f4424fd827fc49f",
      "do": "install",
      "frames": 7552,
      "head": [
@@ -17562,9 +17562,9 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 143 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
      "put_back": 1,
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v1",
      "violations": 0
     }
@@ -17582,7 +17582,7 @@
     {
      "bank": 0,
      "build": "three",
-     "digest": "8d424d7a85c28db8ce46bf291cc05368e67d6baf686178976d06b46eb396a689",
+     "digest": "518d1f6cc46a4381f778f83a6c0f7dd6f0bfd47610642c1da5c5a8152f28e28b",
      "do": "install",
      "error": "WriteError",
      "frames": 1272,
@@ -18634,8 +18634,8 @@
       "[2/3] 0x00c0000"
      ],
      "message": "0xc0000: VERIFY FAILED after programming; the sector is part-written. Run it again, or rebuild it from the dump (build-recovery / send-recovery).",
-     "nor_sha256": "b0d6bb6776e45adf4156f22d17d7536be054e7efa2dc1b1693f5ea4eae5238e2",
-     "rom_sha256": "31a5ede75b82ac4912add10969ae98dd59d191e4ac9ec1a05173a36b05af47f8",
+     "nor_sha256": "02cb57ce6067668ada1f44269c11109f72126fe5c53a2f9dfdd94e406e6dc0cc",
+     "rom_sha256": "62eedf7ceb46b7de8db7dc06b5dcb6011e499b4037ce2ac72a6254cd25882ce1",
      "stub": "v1",
      "violations": 0
     }
@@ -18657,7 +18657,7 @@
     {
      "bank": 0,
      "build": "three",
-     "digest": "d96ddb2e4f62e38b2f08e9035421571ed71ea7983374679e68567f3941185412",
+     "digest": "a030d596c9647ffc9a2f6ec166a29730fbb9c3a6cc9ab28e10dc806eda258115",
      "do": "install",
      "frames": 1984,
      "head": [
@@ -20135,8 +20135,8 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 33 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v2",
      "violations": 0
     }
@@ -20148,7 +20148,7 @@
     {
      "bank": 0,
      "build": "override_span",
-     "digest": "df4d4ba98fd9918d4951ed74dcf7f9a63ad198fb8a787f9ca22e0678aefa58cf",
+     "digest": "b1c31fdab22c5fe5ccd4545f063a0a7c2daec6d735464abf11aade13cce48825",
      "do": "install",
      "frames": 1826,
      "head": [
@@ -21634,8 +21634,8 @@
       "  0x0080000: 20 chunk(s) poked, programmed, verified (1 s)",
       "done in 29 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "ca9df0a8205f9349a6b90159b7e7c23ba158c438d2e1ebc843af53ac6f43ee11",
-     "rom_sha256": "9d25bd6d620164ab4e1c3345f4ab78dc1f3d6e1b6a054dccef414050510de2e4",
+     "nor_sha256": "caf39bd6290dafb5a494fbaba2f8344c7142a7641c210d24728a177019f4cc9a",
+     "rom_sha256": "67593b47e0d666abcb80cdaa69b9f0eb5a1b639a3903212d882e042d37d20670",
      "stub": "v1",
      "violations": 0
     },
@@ -21646,7 +21646,7 @@
       786432
      ],
      "bank": 0,
-     "digest": "c3dce85b6b4f854e2f4d519a2235cc20c5019897c2fc0dc4868e74214ab9e0d7",
+     "digest": "31e3eb59b4492930482a2dfbd304602758ea1d6dfb635e1e3a235758f898b914",
      "do": "factory_rom",
      "frames": 54,
      "go": false,
@@ -21809,14 +21809,14 @@
      "logs": [
       "3 sound-ROM sector(s) differ from the dump (0 s)"
      ],
-     "nor_sha256": "ca9df0a8205f9349a6b90159b7e7c23ba158c438d2e1ebc843af53ac6f43ee11",
-     "rom_sha256": "9d25bd6d620164ab4e1c3345f4ab78dc1f3d6e1b6a054dccef414050510de2e4",
+     "nor_sha256": "caf39bd6290dafb5a494fbaba2f8344c7142a7641c210d24728a177019f4cc9a",
+     "rom_sha256": "67593b47e0d666abcb80cdaa69b9f0eb5a1b639a3903212d882e042d37d20670",
      "stub": "v1",
      "violations": 0
     },
     {
      "bank": 0,
-     "digest": "10bb594fde6e7146137b2d5b5ee018cb4ce0c72e47089634f5d43db544f2e2a6",
+     "digest": "08d06cc27f07490c11688be8c558a0b84ed5fe54dc86187cd0aac87cb098d83e",
      "do": "factory_rom",
      "error": "ForeignDump",
      "frames": 70,
@@ -22013,8 +22013,8 @@
       "3 sound-ROM sector(s) differ from the dump (0 s)"
      ],
      "message": "3 sound-ROM sector(s) differ from the dump and from everything this factory-rom knows of: 0x80000, 0xa0000, 0xc0000. Nothing written. If the dump is another unit's or another sound ROM's, putting those sectors 'back' from it would write its bytes into this unit: use this unit's own dump. If an earlier song left them, name its build with --was; if you know they are yours to put back, allow them with --put-back 3.",
-     "nor_sha256": "ca9df0a8205f9349a6b90159b7e7c23ba158c438d2e1ebc843af53ac6f43ee11",
-     "rom_sha256": "9d25bd6d620164ab4e1c3345f4ab78dc1f3d6e1b6a054dccef414050510de2e4",
+     "nor_sha256": "caf39bd6290dafb5a494fbaba2f8344c7142a7641c210d24728a177019f4cc9a",
+     "rom_sha256": "67593b47e0d666abcb80cdaa69b9f0eb5a1b639a3903212d882e042d37d20670",
      "sectors": [
       524288,
       655360,
@@ -22030,7 +22030,7 @@
       786432
      ],
      "bank": 0,
-     "digest": "31a264ae6d8eb44054105f148ae6762e88814eead11f2455afe2f36134a6d8d9",
+     "digest": "c4fbb26b5157baf17247d7d8d3957eae58d173e44332eda5c41ef962b0862368",
      "do": "factory_rom",
      "frames": 1808,
      "go": true,
@@ -23663,7 +23663,7 @@
     {
      "bank": 0,
      "build": "minimal",
-     "digest": "d96ddb2e4f62e38b2f08e9035421571ed71ea7983374679e68567f3941185412",
+     "digest": "a030d596c9647ffc9a2f6ec166a29730fbb9c3a6cc9ab28e10dc806eda258115",
      "do": "install",
      "frames": 1984,
      "head": [
@@ -25141,8 +25141,8 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 33 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v2",
      "violations": 0
     },
@@ -25153,7 +25153,7 @@
       786432
      ],
      "bank": 0,
-     "digest": "4356bdb3042fdbbc43934c29432b4d43866d514c0cc71df5f6ad8b3d99bb4f8a",
+     "digest": "8bc1dce0fff402e7521dfeee37962280176b785d1ec7b55ec9c208955bed6be5",
      "do": "factory_rom",
      "frames": 18424,
      "go": true,
@@ -26980,7 +26980,7 @@
      ],
      "bank": 0,
      "build": "three",
-     "digest": "87ccde3b4f1930307dc3b025e2c0af93c0d982c6735bba8f0eb88c90975a65f8",
+     "digest": "d14ae1e7c92f0ea27cc36294180ca09d947637d07872cc3f64d6046a062f6cd8",
      "do": "install",
      "frames": 7546,
      "head": [
@@ -28695,8 +28695,8 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 143 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v1",
      "violations": 0
     }
@@ -28717,7 +28717,7 @@
      ],
      "bank": 0,
      "build": "three",
-     "digest": "94512b927503d9aa023cca0d9a7c91a8f9d5ff4e015bb68e17a59486aeb6e2a7",
+     "digest": "b57139b6866006b05e8301740ea7745f25fa448b4421f41207aa12013e74f161",
      "do": "install",
      "frames": 7502,
      "head": [
@@ -30320,8 +30320,8 @@
       "  0x0080000: 21 chunk(s) poked, programmed, verified (1 s)",
       "done in 143 s. The unit plays the new samples after a power-cycle."
      ],
-     "nor_sha256": "f650f8b343c8e3f423d91a910bd71b726cf3087dc011026dbfb133885d4dc54d",
-     "rom_sha256": "1ee5113d6759bc35321551d3a049194c9efb9199a7f208658d4c3ba827ee5f33",
+     "nor_sha256": "a2a9520351a491794a43fb2382d9206a305765345fef7b67dd5f86a766ea5074",
+     "rom_sha256": "9941f2e5958cc26aec44ba51ce178806dbfa311eeffbaa24eac4234474b93c33",
      "stub": "v2",
      "violations": 0
     }

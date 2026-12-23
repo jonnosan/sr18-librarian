@@ -1171,7 +1171,8 @@ def pcm(frames, channels=1, seed=0) -> bytes:
 
 WAV_SETS = {
     "A": {"a_clap.wav": {"frames": 900}, "b_hat.wav": {"frames": 100},
-          "c_vox.wav": {"frames": 2000, "rate": 44100, "channels": 2}},
+          "c_vox.wav": {"frames": 4000, "rate": 44100}},
+    "stereo": {"st.wav": {"frames": 900, "channels": 2}},
     "tiny": {f"{i}.wav": {"frames": 50, "seed": i} for i in range(4)},
     "C": {"k.wav": {"frames": 400, "seed": 9}, "s.wav": {"frames": 700, "seed": 3}},
     "names": {"B.wav": {"frames": 20}, "a.wav": {"frames": 30}, "c.WAV": {"frames": 40}, "notes.txt": {"raw": "6869"}},
@@ -1222,6 +1223,7 @@ BANK_CASES = [
     {"name": "keep_unknown", "set": "A", "kw": {"keep_sounds": ["Nope"]}},
     {"name": "no_pads", "set": None, "kw": {}},
     {"name": "pad_25", "set": None, "pads": {"25": "A/b_hat.wav"}, "kw": {}},
+    {"name": "stereo_refused", "set": "stereo", "kw": {}},
 ]
 
 

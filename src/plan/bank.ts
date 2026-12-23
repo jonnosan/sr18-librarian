@@ -15,10 +15,11 @@
  *    level 0 (silent). A user Drum Set is a drum-kit file and a bass-program file with the same number.
  * 4. **The restore image** (`restore.syx`): the factory setup, the Drum Set and, unless `pattern` is false, a 1-bar
  *    empty pattern and a one-step song with the same number that select it. **It replaces every user pattern, song
- *    and Drum Set.** (`pattern: false`, the minimal image, is untested on a unit: claim `bank.minimal-image`.)
+ *    and Drum Set.** (`pattern: false`, the minimal image, tried on a unit 24 Dec 2026: claim `bank.minimal-image`.)
  *
- * Untested on a unit: rates other than 22050 Hz, stereo WAVs, and the empty pads at level 0 (claims
- * `bank.stereo-or-rate`, `bank.empty-pad-level` in src/tested.ts).
+ * Tried on a unit (24 Dec 2026): another rate (11025 Hz mono) plays at its own pitch; a stereo WAV does not (the unit
+ * plays its interleaved data as mono, half pitch, channels mixed), so it is refused, as jtx-remote does (claim
+ * `bank.stereo-or-rate`); the empty pads at level 0 are silent and the minimal image selects its Drum Set.
  */
 import { DESC, FIXED_PITCH_BYTE, descriptor, pad as makePad, zone } from "../formats/keymap";
 import { pyJson, pyList, pyRepr } from "../formats/pyjson";
@@ -200,6 +201,13 @@ export async function planBank(read: Reader, pads: Map<number, PadSource>, opts:
     const blob = sampleBlob(src.source, src.bytes, 2 ** 30);
     const [rate, channels, frames] = wavInfo(src.bytes);
     const base = src.source.split("/").pop() as string;
+    if (channels !== 1) {
+      throw new BankError(
+        `pad ${p}: ${base} has ${channels} channels. The SR-18 plays a sample's data as mono, so a ` +
+          `stereo file sounds at half pitch with its channels mixed (tried on a unit, 24 Dec 2026): ` +
+          `make it mono first`,
+      );
+    }
     plan.pads.push({
       pad: p, source: src.source, file: `${String(p).padStart(2, "0")}_${base}`, bytes: blob.length, rate, channels, frames,
       slot: "", slot_bytes: 0, host: "",

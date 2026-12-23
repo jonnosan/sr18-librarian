@@ -43,6 +43,8 @@ export function padEntry(name: string, bytes: Uint8Array, original = bytes, conv
     info = readWav(bytes);
     if (info.sampwidth !== 2) problem = `${8 * info.sampwidth}-bit: the SR-18 takes 16-bit samples`;
     else if (!info.frames) problem = "it holds no sound";
+    else if (info.channels !== 1)
+      problem = "stereo: the SR-18 plays a sample as mono, so it would sound at half pitch with its channels mixed";
   } catch {
     if (looksLikeAudio(original)) problem = "not a 16-bit WAV: it needs converting";
     else {
@@ -68,9 +70,10 @@ export function padBank(pad: number): { bank: "DRUM" | "PERC"; n: number } {
   return { bank: pad <= 12 ? "DRUM" : "PERC", n: ((pad - 1) % 12) + 1 };
 }
 
-/** Rates and channel counts not yet heard on a unit: anything but 22050 Hz mono. */
-export function untestedFormat(e: PadEntry): boolean {
-  return !!e.info && (e.info.rate !== RATE || e.info.channels !== 1);
+/** A rate other than 22050 Hz (mono): it goes in as it is and plays at its own pitch (11025 Hz tried on a unit,
+ * 24 Dec 2026); converting is offered, not needed. Stereo is a `problem` above. */
+export function otherRate(e: PadEntry): boolean {
+  return !!e.info && e.info.rate !== RATE;
 }
 
 export function kb(n: number): string {

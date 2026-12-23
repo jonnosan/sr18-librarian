@@ -27,7 +27,7 @@ function wav(frames: number, rate = 22050, ch = 1, seed = 0): Uint8Array {
 const PADS: [number, PadSource][] = [
   [1, { source: "in/clap.wav", bytes: wav(900) }],
   [2, { source: "in/hat.wav", bytes: wav(100, 22050, 1, 5) }],
-  [13, { source: "in/vox.wav", bytes: wav(2000, 44100, 2) }],
+  [13, { source: "in/vox.wav", bytes: wav(4000, 44100) }],
 ];
 
 const NOR_END = 0x100000;
@@ -38,6 +38,17 @@ async function built() {
   const b = await buildBank(dump.read, new Map(PADS), { kit: 9, name: "demo" });
   return { img, dump, b };
 }
+
+describe("a build made before stereo was refused at planning", () => {
+  it("install refuses its stereo sample before anything is sent (a unit played one at half pitch)", async () => {
+    const { dump, b } = await built();
+    const files = new Map(b.files);
+    const name = [...files.keys()].find((k) => k.endsWith("clap.wav")) as string;
+    files.set(name, wav(450, 22050, 2)); // the same bytes as the mono 900 frames: only the channel count differs
+    const { planInstall } = await import("../src/write/install");
+    await expect(planInstall(dump.read, uploadSet("old", files))).rejects.toThrow("2 channels");
+  });
+});
 
 describe("the write engine end to end on the Demo unit", () => {
   for (const stub of [V1, V2]) {

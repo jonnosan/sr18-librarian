@@ -105,6 +105,9 @@ describe("the claims", () => {
         "display.glass-words",
         "loader.long-gaps",
         "play.song-from-top",
+        "stub.v2",
+        "bank.stereo-or-rate",
+        "bank.minimal-image",
         "bank.plays-after-power-cycle",
         "bank.empty-pad-level",
         "cable.thru-test",
@@ -195,7 +198,7 @@ describe("the page's tags", () => {
     expect(mute.textContent).toContain("the drum mute toggled");
     expect(
       el
-        .querySelector('[id="claim-stub.v2"]')!
+        .querySelector('[id="claim-xr20"]')!
         .closest("ul")!
         .classList.contains("not-tried"),
     ).toBe(true);

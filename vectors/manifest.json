@@ -89,7 +89,7 @@
   "WINDOW": 536870912
  },
  "files": {
-  "bank.json": "4a93a42c93d05e38e23c7f8fadaaea0e446efaadecd8656ead85851c32cd1e04",
+  "bank.json": "a6916da9005b46c0953674b0bd63447da94f4efac4e73fb17f4635b23c95bfaa",
   "codec.json": "8af500df7f3e8693aaf7d6d6f98150a53f0a91b7f25a088d040ade940f37fcc3",
   "display.json": "a395eb2bf672befb876f14f2fc4a204f9f0d5c78152ee2f29524d19e40a7f476",
   "download.json": "f6c1eddd61b2176e99db975065c34ef68a324eebdb726f4ef6c28c66ac40d1ee",
@@ -98,7 +98,7 @@
   "factory.json": "3153b008042d4035d4c456dc27e2459bfee3800824c234003ca799d195007791",
   "firmware.json": "1f173483703721864f13390edb7a363c115d0c3441e1f23ccc80ee488f52219a",
   "hash16.json": "2e5e657cbda7ed674ba785999d940dd9f4ecfa40de095ed3a4f80cf4627c6c2a",
-  "install.json": "d1b8c69b97bf044f9b4fcd938b262babe2be0fb9683761933b1ff2f7ab8757ee",
+  "install.json": "163aaf4a6186e7ca30d607e640962762be6fa65bce49d652c24b16f9187ef578",
   "loader_sim.json": "208dbaf5af3dfb9cd0403c33dfb2db3810dc0fe896fa00fae1a75c601610642b",
   "monitor.json": "f7c931d7d3150ffea5d6624a6635dae7a1555a7fd68470e4c6829ab567f3c1fd",
   "panel.json": "3acbed6e4adc5b78126e4e31650584c001b3eeb69e61d331c58d6eca7dc10094",
@@ -114,7 +114,7 @@
  },
  "generator": 8,
  "jtx_remote": {
-  "commit": "169280a178afc8618e786770f417112b2b732f69",
+  "commit": "7b1c7b387595ecd53fe91a2e1cf2e605c4b20b84",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }

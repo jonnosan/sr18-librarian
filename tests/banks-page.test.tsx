@@ -109,7 +109,7 @@ async function choose(id: string) {
   await enterDemo(root, id);
 }
 
-const PADS = () => [wav("a_kick.wav", 3000), wav("b_hat.wav", 1200, 22050, 1, 16, 3), wav("c_vox.wav", 2000, 44100, 2)];
+const PADS = () => [wav("a_kick.wav", 3000), wav("b_hat.wav", 1200, 22050, 1, 16, 3), wav("c_vox.wav", 4000, 44100)];
 
 async function toBanks(stores: MemoryStores, files = PADS()) {
   mount(stores);
@@ -136,7 +136,7 @@ describe("step 4 with the Demo unit", () => {
     expect(text()).toContain("3 factory slots in");
     expect(text()).toMatch(/about \d+–\d+ min to write/);
     expect(text()).toContain("c_vox.wav");
-    expect(text()).toContain("44100 Hz stereo");
+    expect(text()).toContain("44100 Hz mono");
     expect(text()).toContain("These factory sounds will be replaced");
     // the pads are the unit's grid, named as printed; the files sit on DRUM pads 1-3
     const pads = [...root.querySelectorAll(".padsonly .bankpad")];
@@ -172,7 +172,7 @@ describe("step 4 with the Demo unit", () => {
     expect(text()).not.toContain("the new sample (");
     button("Demo: power-cycle the unit").click();
     await until(() => (text().match(/the new sample \(/g) ?? []).length === 3);
-    expect(text()).toContain("44100 Hz 2 ch");
+    expect(text()).toContain("44100 Hz mono, 4000 frames");
     expect(text()).toMatch(/user Drum Set 07: PUTJ, 3 pads playing/);
     const sim = demoConnection("demo-v207").sim!;
     expect(sim.violations).toEqual([]);
@@ -258,6 +258,14 @@ describe("step 4 with the Demo unit", () => {
 });
 
 describe("step 4 refusals", () => {
+  it("a stereo WAV is not written as it is: the pad says why and offers converting (a unit played one at half pitch)", async () => {
+    const stores = await backedUp();
+    await toBanks(stores, [wav("a_kick.wav", 3000), wav("s_pad.wav", 900, 22050, 2)]);
+    await until(() => text().includes("stereo: the SR-18 plays a sample as mono"));
+    expect(text()).toContain("convert to 22 kHz mono");
+    expect(text()).not.toContain("2 samples,");
+  });
+
   it("no ROM backup: nothing is planned", async () => {
     await toBanks(new MemoryStores());
     await until(() => text().includes("No ROM backup in this browser"));
