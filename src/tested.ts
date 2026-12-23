@@ -496,6 +496,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "restore.user-memory",
     what: "Restoring patterns, songs and Drum Sets (user memory) from a captured backup, with its checks before the write",
+    tested: {
+      date: "2026-12-23",
+      how: "a SEND OUT MIDI capture (730 packets) written from the page and read back; after a power-cycle the unit sent its user memory again, byte for byte the file that was written",
+    },
   },
   {
     id: "stub.v2",

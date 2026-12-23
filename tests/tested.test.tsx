@@ -97,6 +97,7 @@ describe("the claims", () => {
     expect(others.sort()).toEqual(
       [
         "stub.gap-place",
+        "restore.user-memory",
         "cable.thru-test",
         "page-keys.mapping",
         "lcd.field1-line",
