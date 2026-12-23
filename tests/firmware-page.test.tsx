@@ -337,6 +337,32 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     await until(sendable);
   }, 30000);
 
+  it("a tick made the moment the check appears is kept: the unit's reset runs before anything can be pressed", async () => {
+    resetDemos();
+    mount();
+    await choose("demo-v207");
+    await openTab(root, "Firmware");
+    await until(() => root.textContent!.includes("Your stock update file"));
+    button("Demo: use the Demo unit's made-up stock file").click();
+    const box = () => main().querySelector(".stock-check label.check input") as HTMLInputElement | null;
+    // the observer runs right after the render that adds the box, before the effects Preact leaves for after the paint
+    const ticked = new Promise<void>((done) => {
+      const seen = new MutationObserver(() => {
+        if (!box()) return;
+        seen.disconnect();
+        box()!.click();
+        done();
+      });
+      seen.observe(root, { childList: true, subtree: true });
+    });
+    await revert();
+    await ticked;
+    await settle();
+    expect(box()!.checked).toBe(true);
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("isn't the SOUNDROM V1.06d set this page knows"), 20000);
+  }, 30000);
+
   it("an unknown sound ROM with no backup: sent only after STOCK is typed", async () => {
     await stockStep();
     const v106d = () => main().querySelector("label.check input") as HTMLInputElement; // Demo: compare with SOUNDROM V1.06d

@@ -15,7 +15,7 @@
  * The Demo unit is checked against its own made-up factory set, so every outcome can be tried: a Demo button
  * changes a byte of one sector, and another compares it with SOUNDROM V1.06d instead (which it isn't).
  */
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { DumpReader, type Stores } from "../rom/dumpstore";
 import { OpfsStore } from "../rom/opfs";
 import { SOUNDROM_V106D, tableFromDump, tableFromImage, type FactorySet } from "../rom/factory";
@@ -93,8 +93,9 @@ export function StockCheck(props: {
   }, [busy]);
   useEffect(() => () => props.onRunning?.(false), []);
 
-  // A different unit starts over.
-  useEffect(() => {
+  // A different unit starts over. A layout effect: it runs with the render that shows the check. Preact leaves a plain
+  // effect until after the paint (up to 35 ms or more on a busy machine), and a tick made in that gap was undone by it.
+  useLayoutEffect(() => {
     setRun({ r: "idle" });
     setTyped("");
     setTicked(false);
