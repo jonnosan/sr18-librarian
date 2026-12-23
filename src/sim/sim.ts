@@ -286,6 +286,9 @@ export class SimSR18 implements Port {
   downloadState: "ready" | "csum" | "overflow" = "ready";
   /** The loader's kB counter, in bytes. */
   downloadBytes = 0;
+  /** One past the last byte the latest block wrote: the unit's counter shows (this - 1) / 1024, the address reached,
+   * not a byte count (a unit, 24 Dec 2026: "download 4735k" after sector 0x480000). */
+  downloadEnd = 0;
   /** NOR offsets whose next peek reply is garbled (once each). */
   readonly garbles: number[] = [];
   /** Every key event the app took: [code, "down" | "up"]. */
@@ -363,6 +366,7 @@ export class SimSR18 implements Port {
     this.mode = hold === "REC" ? "download" : "app";
     this.downloadState = "ready";
     this.downloadBytes = 0;
+    this.downloadEnd = 0;
     if (this.osSetting === "auto") {
       const v = this.nor.read(VERSION_AT, 5);
       this.os = String.fromCharCode(...v) === "V2.07" ? "V2.07" : "1.02";
@@ -518,6 +522,7 @@ export class SimSR18 implements Port {
       this.nor.write(addr, cur);
     }
     this.downloadBytes += dataLen;
+    this.downloadEnd = addr + dataLen;
   }
 
   /** What the unit's screen shows (the page's Demo unit card). */
@@ -525,7 +530,7 @@ export class SimSR18 implements Port {
     if (this.mode === "download") {
       if (this.downloadState === "csum") return "download csum!";
       if (this.downloadState === "overflow") return "Download 0k";
-      return this.downloadBytes ? `Download ${Math.floor(this.downloadBytes / 1024)}k` : "Download Ready";
+      return this.downloadBytes ? `Download ${Math.floor((this.downloadEnd - 1) / 1024)}k` : "Download Ready";
     }
     return this.os === "V2.07" ? `${this.screenText} (V2.07)` : `${this.screenText} (V1.02)`;
   }

@@ -460,6 +460,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "recovery.browser",
     what: "A recovery from the browser: one sound-ROM sector rebuilt through Download Ready",
+    tested: {
+      date: "2026-12-24",
+      how: "sector 0x0480000 rebuilt from the ROM backup and sent through Download Ready (683 blocks, about 1.5 min); the unit's counter ended at 4735k with no checksum error; after a power-cycle V2.07 booted and all 252 sectors matched the backup",
+    },
   },
   {
     id: "loader.long-gaps",

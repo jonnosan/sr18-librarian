@@ -276,8 +276,9 @@ export function RecoveryView(props: {
         <>
           <p class="ok">✓ Sent sector {hx(built.base)}.</p>
           <p>
-            On the unit the counter should have climbed to 128k with no "download csum!". Power-cycle it normally. If it
-            showed "download csum!", enter Download Ready again and send again.
+            On the unit the counter shows the address reached: it should end at{" "}
+            {Math.floor((built.base + SECTOR - 1) / 1024)}k, with no "download csum!". Power-cycle it normally. If it showed
+            "download csum!", enter Download Ready again and send again.
           </p>
           {demo && (
             <div class="row">
