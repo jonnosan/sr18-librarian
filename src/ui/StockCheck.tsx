@@ -15,7 +15,7 @@
  * The Demo unit is checked against its own made-up factory set, so every outcome can be tried: a Demo button
  * changes a byte of one sector, and another compares it with SOUNDROM V1.06d instead (which it isn't).
  */
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { DumpReader, type Stores } from "../rom/dumpstore";
 import { OpfsStore } from "../rom/opfs";
 import { SOUNDROM_V106D, tableFromDump, tableFromImage, type FactorySet } from "../rom/factory";
@@ -75,7 +75,14 @@ export function StockCheck(props: {
   const [ticked, setTicked] = useState(false);
   const [backupOk, setBackupOk] = useState<boolean | null>(null);
   const [backupNote, setBackupNote] = useState<string | null>(null);
-  const [demoV106D, setDemoV106D] = useState(false);
+  const [demoV106D, setDemoV106DState] = useState(false);
+  // What the check compares with is read from here, not from this render's closure: a press right after the tick (before
+  // the next render) must still use the ticked choice.
+  const v106dNow = useRef(false);
+  const setDemoV106D = (on: boolean) => {
+    v106dNow.current = on;
+    setDemoV106DState(on);
+  };
   const [demoEdited, setDemoEdited] = useState(false);
   const [lastOwn, setLastOwn] = useState(false);
   const busy = run.r === "pinging" || run.r === "hashing";
@@ -150,7 +157,7 @@ export function StockCheck(props: {
         } finally {
           if (store instanceof OpfsStore) await store.release().catch(() => undefined);
         }
-      } else set = demo && !demoV106D ? demoFactorySet() : SOUNDROM_V106D;
+      } else set = demo && !v106dNow.current ? demoFactorySet() : SOUNDROM_V106D;
       let ping = await conn.unit.pingState();
       for (let i = 1; i < 3 && ping.state !== "ok"; i++) ping = await conn.unit.pingState();
       if (ping.state !== "ok") return { r: "silent", error: ping.state === "error" } as Run;
