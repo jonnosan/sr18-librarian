@@ -3,6 +3,7 @@
  * browser (so an install can be run again after a reload, and so a later install or a factory restore knows an
  * earlier build's sectors by hash: the CLI's `--was`), and the check of the unit before any write.
  */
+import { PLAYING } from "../write/panel";
 import { readWav, type WavInfo } from "../formats/wavread";
 import { tarParts, untar } from "../rom/tar";
 import type { DumpStore } from "../rom/dumpstore";
@@ -158,7 +159,7 @@ export async function checkUnit(
     };
   }
   if (await running(unit)) {
-    return { ok: false, monitor: true, running: true, toc: null, note: "The unit is playing: press STOP on it, then check again." };
+    return { ok: false, monitor: true, running: true, toc: null, note: `${PLAYING}, then check again.` };
   }
   await loadWriter(unit, stub);
   const h = await norHash(unit, TOC_SECTOR, SECTOR, stub);

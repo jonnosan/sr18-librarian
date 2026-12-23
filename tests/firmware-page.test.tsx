@@ -65,6 +65,13 @@ async function pickFile(name: string, bytes: Uint8Array) {
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+/** Step 2's "Go back to stock 1.02" choice. */
+async function revert() {
+  const r = [...main().querySelectorAll("input[name=fw-goal]")][1] as HTMLInputElement;
+  r.click();
+  await new Promise((res) => setTimeout(res, 20));
+}
+
 async function flash(what: string) {
   // wait for the button itself: the check's own text may already mention Download Ready
   await until(() => [...root.querySelectorAll("button")].some((b) => b.textContent!.includes("Demo: switch off, hold REC")));
@@ -101,9 +108,15 @@ describe("step 2 with the Demo unit", () => {
     expect(sim.downloadBytes).toBe(1706 * 192 + 80);
     expect(sim.downloadState).toBe("ready");
     button("Demo: power-cycle the unit").click();
-    button("Check unit", main()).click();
-    await until(() => root.textContent!.includes("The V2.07 monitor answers (1,77)"));
+    button("Check the update took", main()).click();
+    await until(() => root.textContent!.includes("The unit runs V2.07"));
     expect(sim.os).toBe("V2.07");
+    // the header shows what the check found, and step 3 is offered next
+    await until(() => root.querySelector("header .status")!.textContent === "SR-18 on V2.07 ✓");
+    button("step 3 ROM backup →");
+    // the revert part shows only once it is asked for
+    expect(root.textContent).not.toContain("Check the sound ROM is factory");
+    await revert();
 
     // back to stock: only after the sound ROM is checked factory
     expect(button("Send stock 1.02", main()).disabled).toBe(true);
@@ -268,6 +281,7 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     button("2 Firmware").click();
     await until(() => root.textContent!.includes("Your stock update file"));
     button("Demo: use the Demo unit's made-up stock file").click();
+    await revert();
     await until(() => root.textContent!.includes("Check the sound ROM is factory"));
     expect(root.textContent).toContain("SOUNDROM V1.06d, from one unit's dump. Other sound-ROM versions are untested");
     expect(button("Send stock 1.02", main()).disabled).toBe(true);
@@ -290,27 +304,44 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     button("Check the sound ROM").click();
     await until(() => root.textContent!.includes("All 252 sectors match"));
     await until(sendable);
-    button("Demo: change a byte in sector 0x0080000").click();
+    button("Demo: change one of the unit's sounds").click();
     await until(() => button("Send stock 1.02", main()).disabled);
     expect(root.textContent).not.toContain("All 252 sectors match");
     button("Check the sound ROM").click();
-    await until(() => root.textContent!.includes("1 sector differs"));
+    await until(() => root.textContent!.includes("1 of 252 sound-ROM sectors differ"));
     expect(button("Send stock 1.02", main()).disabled).toBe(true);
   }, 30000);
 
+  it("a changed sector with no backup: said plainly, and sent only after STOCK is typed", async () => {
+    await stockStep();
+    button("Demo: change one of the unit's sounds").click();
+    await settle();
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("Some of the unit's sounds are not the factory ones"));
+    expect(root.textContent).toContain("There is no way to put them back from here");
+    expect(root.textContent).toContain("No ROM backup in this browser yet.");
+    expect(button("Send stock 1.02", main()).disabled).toBe(true);
+    const typed = main().querySelector("input[aria-label='Type STOCK']") as HTMLInputElement;
+    typed.value = "STOCK";
+    typed.dispatchEvent(new Event("input", { bubbles: true }));
+    await until(sendable);
+  }, 30000);
+
   it("a changed sector is listed, Restore offered, and nothing can be sent until it is back", async () => {
-    const sim = await stockStep();
+    const stores = new MemoryStores();
+    await demoBackup(stores, DEMO_LABEL);
+    const sim = await stockStep(stores);
     const before = sim.nor.read(DEMO_EDIT_AT, 1)[0];
-    button("Demo: change a byte in sector 0x0080000").click();
+    button("Demo: change one of the unit's sounds").click();
     expect(sim.nor.read(DEMO_EDIT_AT, 1)[0]).not.toBe(before);
     button("Check the sound ROM").click();
-    await until(() => root.textContent!.includes("1 sector differs from the Demo unit's factory set"));
+    await until(() => root.textContent!.includes("1 of 252 sound-ROM sectors differ from the Demo unit's factory set"));
     expect(root.textContent).toContain("0x0080000");
     expect(root.textContent).toContain("can't be put back (stock has no monitor)");
     button("Restore → Factory sound ROM");
     expect(button("Send stock 1.02", main()).disabled).toBe(true);
     expect(root.querySelector("input[aria-label='Type STOCK']")).toBeNull(); // no override for edits
-    button("Demo: put that byte back").click();
+    button("Demo: put that sound back").click();
     await settle();
     button("Check the sound ROM").click(); // the change cleared the last check
     await until(() => root.textContent!.includes("All 252 sectors match"));
@@ -363,6 +394,7 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     await until(() => root.textContent!.includes("Your stock update file"));
     expect(main().textContent).toContain("Whether the XR20's own update file is the same is unconfirmed");
     button("Demo: use the Demo unit's made-up stock file").click();
+    await revert();
     await until(() => root.textContent!.includes("Check the sound ROM is factory"));
     expect(main().textContent).toContain(
       "the built-in factory table (SOUNDROM V1.06d, an SR-18's) won't match — the check uses this unit's own ROM backup",

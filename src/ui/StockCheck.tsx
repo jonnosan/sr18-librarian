@@ -18,7 +18,8 @@ import { OpfsStore } from "../rom/opfs";
 import { SOUNDROM_V106D, tableFromDump, tableFromImage, type FactorySet } from "../rom/factory";
 import { safetyCopy, safetyText } from "../rom/sums";
 import { checkFactory, type FactoryReport } from "../write/install";
-import { DEFAULT_STUB, NOR_END, SECTOR, SOUNDROM_LO } from "../write/stub";
+import { DEFAULT_STUB, NOR_END, SECTOR, SOUNDROM_LO, running } from "../write/stub";
+import { PLAYING } from "../write/panel";
 import { DEMO_BACKUP_REFUSED, isDemoBackup } from "./bankflow";
 import { demoRom, type Connection } from "./connection";
 import { withUnitLock, yieldToPage } from "./guards";
@@ -105,8 +106,12 @@ export function StockCheck(props: {
     };
   }, [props.stores, props.label, run.r]);
 
+  // Typed override: where the page can't vouch for the sound ROM and has no way to put it back from here (no
+  // complete backup of this unit in this browser), the owner decides.
   const overrideAllowed =
-    (run.r === "done" && run.rep.unknown && (run.own || backupOk !== true)) || run.r === "silent";
+    (run.r === "done" && run.rep.unknown && (run.own || backupOk !== true)) ||
+    (run.r === "done" && !run.rep.matches && !run.rep.unknown && backupOk === false) ||
+    run.r === "silent";
   const gate: StockGate =
     run.r === "done" && run.rep.matches
       ? { ok: true, how: "factory" }
@@ -139,6 +144,8 @@ export function StockCheck(props: {
       let ping = await conn.unit.pingState();
       for (let i = 1; i < 3 && ping.state !== "ok"; i++) ping = await conn.unit.pingState();
       if (ping.state !== "ok") return { r: "silent", error: ping.state === "error" } as Run;
+      // The hashes are of whatever bank is latched: a playing unit re-latches it under them (as for a backup).
+      if (await running(conn.unit)) return { r: "failed", message: `${PLAYING}, then check again.` } as Run;
       setRun({ r: "hashing", k: 0, n: SECTORS, against: set.name });
       const rep = await checkFactory(conn.unit, set, {
         stub: DEFAULT_STUB,
@@ -147,6 +154,7 @@ export function StockCheck(props: {
           await yieldToPage();
         },
       });
+      if (await running(conn.unit)) return { r: "failed", message: `${PLAYING}, then check again.` } as Run;
       return { r: "done", rep, set, own } as Run;
     }).catch((e) => ({ r: "failed", message: e instanceof Error ? e.message : String(e) }) as Run);
     setRun(out === "busy" ? { r: "failed", message: "Something else is using the unit (on this page or in another tab). Let it finish first." } : out);
@@ -166,9 +174,7 @@ export function StockCheck(props: {
 
   return (
     <div class="stock-check">
-      <h3>
-        Going back to stock 1.02 <Untested />
-      </h3>
+      <h3>Going back to stock 1.02</h3>
       <p>
         Stock 1.02 has no memory monitor, so once the unit runs it the page can no longer check or rewrite the sound
         ROM. Any samples a bank put there would stay until the unit runs V2.07 again. So first:
@@ -187,7 +193,7 @@ export function StockCheck(props: {
       {demo && (
         <div class="row">
           <button disabled={busy} onClick={demoEdit}>
-            {demoEdited ? "Demo: put that byte back" : `Demo: change a byte in sector ${hx7(DEMO_EDIT_AT - (DEMO_EDIT_AT % SECTOR))}`}
+            {demoEdited ? "Demo: put that sound back" : "Demo: change one of the unit's sounds"}
           </button>
           <label class="check">
             <input type="checkbox" checked={demoV106D} disabled={busy} onChange={(e) => setDemoV106D((e.target as HTMLInputElement).checked)} />
@@ -277,29 +283,47 @@ function Outcome(props: {
             </button>
           </div>
         ) : (
-          <p>
-            Without this unit's own complete ROM backup in this browser ({props.backupNote ?? "none"}) the page can't tell
-            whether a bank changed any samples. If one did, they stay in the sound ROM after going back to stock 1.02,
-            until the unit runs V2.07 again and they are put back.
-          </p>
+          <>
+            <p>
+              The page can't tell whether a bank changed any samples: that needs this unit's own complete ROM backup in
+              this browser. {props.backupNote ?? ""}
+            </p>
+            <p>
+              If a bank did change samples, they stay in the sound ROM after going back to stock 1.02, until the unit
+              runs V2.07 again and they are put back.
+            </p>
+          </>
         )}
       </>
     );
   }
   return (
     <>
-      <p class="bad">
-        ✗ {n} sector{n === 1 ? "" : "s"} differ{n === 1 ? "s" : ""} from {set.name}:
-      </p>
-      <p class="mono small">{rep.differ.map(hx7).join(" ")}</p>
+      <p class="bad">✗ Some of the unit's sounds are not the factory ones.</p>
+      <details class="more">
+        <summary>
+          Where: {n} of {SECTORS} sound-ROM sectors differ from {set.name}
+        </summary>
+        <span class="mono small">{rep.differ.map(hx7).join(" ")}</span>
+      </details>
       <p>
-        A bank or a song changed {n === 1 ? "it" : "them"}. After going back to stock 1.02 {n === 1 ? "it" : "they"} can't
-        be put back (stock has no monitor). Put {n === 1 ? "it" : "them"} back first, while the unit runs V2.07:{" "}
-        <button class="link" onClick={props.goRestore}>
-          Restore → Factory sound ROM
-        </button>{" "}
-        (it needs this unit's own ROM backup, step 3). Then check again.
+        A Drum Set write changed them. After going back to stock 1.02 they can't be put back (stock has no monitor),
+        so put them back first, while the unit runs V2.07.
       </p>
+      {props.backupOk === false ? (
+        <p>
+          <b>There is no way to put them back from here:</b> it needs this unit's own complete ROM backup, and this
+          browser has none. {props.backupNote ?? ""} Going back to stock now leaves the changed sounds in place until
+          the unit runs V2.07 again; type {OVERRIDE_WORD} below if you accept that.
+        </p>
+      ) : (
+        <p>
+          <button class="link" onClick={props.goRestore}>
+            Restore → Factory sound ROM
+          </button>{" "}
+          puts them back from this unit's ROM backup. Then check again.
+        </p>
+      )}
     </>
   );
 }

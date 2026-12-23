@@ -188,10 +188,8 @@ export function LoaderSend(props: {
             {phase === "stopping" ? "Stopping…" : "Cancel"}
           </button>
           <span class="muted small">
-            Cancel stops within about a second: this browser cannot take back messages already handed to MIDI (Chrome
-            has no MIDIOutput.clear()), so the page waits until they have gone out. A stream stopped part-way leaves
-            the unit unable to start until it gets a whole one; the boot loader itself is never written, so it can
-            always be done again: power-cycle, enter Download Ready and send again.
+            Cancel takes about a second. A stopped send can always be done again: power-cycle the unit, enter Download
+            Ready (hold REC) and send again.
           </span>
         </div>
       </div>

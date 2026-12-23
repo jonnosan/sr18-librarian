@@ -73,9 +73,15 @@ export function FirmwareView(props: {
   onRunning?: (on: boolean) => void;
   goCheck?: () => void;
   goRestore?: () => void;
+  /** Step 3, offered once V2.07 answers. */
+  goBackup?: () => void;
+  /** The check after a send: the header shows what it found. */
+  onChecked?: (result: PingState) => void;
 }) {
   const { conn } = props;
   const demo = conn?.kind === "demo";
+  /** What the user came to do: the screen shows only that path. */
+  const [goal, setGoal] = useState<"update" | "revert">("update");
   const [file, setFile] = useState<FirmwareFile | null>(null);
   const [fileNote, setFileNote] = useState<string | null>(null);
   const [built, setBuilt] = useState<{ bytes: Uint8Array; sha: string } | null>(null);
@@ -210,6 +216,7 @@ export function FirmwareView(props: {
         onTry: (_s, leftMs) => setCheck({ c: "running", leftMs, tries: ++tries }),
       });
       setCheck({ c: "done", result });
+      props.onChecked?.(result);
     } catch {
       setCheck({ c: "idle" });
     } finally {
@@ -222,12 +229,35 @@ export function FirmwareView(props: {
 
   return (
     <section class="card">
-      <h2>2. Firmware: V2.07</h2>
+      <h2>2. Firmware</h2>
       <p>
-        V2.07 is Alesis' 1.02 firmware with our SysEx memory monitor added. This page builds it from{" "}
-        <b>your own copy</b> of Alesis' 1.02 update file, here in the browser, and checks every byte by SHA-256. Nothing
-        is uploaded.
+        V2.07 is Alesis' 1.02 firmware with our SysEx memory monitor added: every other step of this page needs it.
+        This page builds it from <b>your own copy</b> of Alesis' 1.02 update file, here in the browser, and checks every
+        byte by SHA-256. Nothing is uploaded.
       </p>
+      <fieldset class="choice">
+        <legend>What do you want to do?</legend>
+        <label>
+          <input
+            type="radio"
+            name="fw-goal"
+            checked={goal === "update"}
+            disabled={holding}
+            onChange={() => setGoal("update")}
+          />{" "}
+          Update the unit to V2.07
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="fw-goal"
+            checked={goal === "revert"}
+            disabled={holding}
+            onChange={() => setGoal("revert")}
+          />{" "}
+          Go back to stock 1.02 <Untested />
+        </label>
+      </fieldset>
 
       <h3>1. Your stock update file</h3>
       <p class="muted">
@@ -260,7 +290,7 @@ export function FirmwareView(props: {
       )}
       {refusal && <p>{refusal}</p>}
 
-      {file && !refusal && (
+      {file && !refusal && goal === "update" && (
         <>
           <h3>2. Build V2.07 (in this browser; nothing is uploaded)</h3>
           {(file.kind === "v207" || file.kind === "demo-v207") && (
@@ -281,7 +311,7 @@ export function FirmwareView(props: {
         </>
       )}
 
-      {file && !refusal && v207 && stage.s === "choose" && conn && (
+      {file && !refusal && goal === "update" && v207 && stage.s === "choose" && conn && (
         <div class="row">
           <button class="primary" onClick={() => ready("V2.07")}>
             Send V2.07 to the unit
@@ -321,9 +351,13 @@ export function FirmwareView(props: {
 
       {conn && stage.s === "sent" && (
         <>
-          <h3>4. Sent</h3>
-          <p class="ok">✓ Sent {stage.target.what}.</p>
-          <p>Power-cycle the unit (switch it off and on, without holding anything).</p>
+          <h3>3. Put the unit in Download Ready</h3>
+          <p>
+            Sent {stage.target.what}. The unit only takes it if it was in Download Ready (its screen counted up while the
+            page sent): the check below tells.
+          </p>
+          <h3>4. Check the update took</h3>
+          <p>Power-cycle the unit (switch it off and on, without holding anything), then check.</p>
           {demo && (
             <div class="row">
               <button onClick={() => conn.sim?.powerCycle()}>Demo: power-cycle the unit</button>
@@ -332,13 +366,13 @@ export function FirmwareView(props: {
           )}
           <div class="row">
             <button class="primary" disabled={check.c === "running"} onClick={checkUnit}>
-              Check unit
+              Check the update took
             </button>
             <span class="muted">
               {stage.target.what === "V2.07" ? "(retries for 60 s)" : "(listens for the V2.07 monitor for 60 s: stock 1.02 answers nothing)"}
             </span>
           </div>
-          <CheckResult check={check} want={stage.target.what} />
+          <CheckResult check={check} want={stage.target.what} goBackup={props.goBackup} />
           {stage.target.what !== "V2.07" && (
             <p>
               Stock 1.02 answers nothing over MIDI, so silence is all this check can show. To see the version, hold
@@ -348,7 +382,10 @@ export function FirmwareView(props: {
         </>
       )}
 
-      {file && !refusal && stock && conn && stage.s !== "ready" && !sendingNow && !(stage.s === "sent" && stage.target.what === "stock 1.02") && (
+      {goal === "revert" && file && !refusal && !stock && (
+        <p>Going back needs Alesis' own stock 1.02 file (ld32-app-1.02.syx), not V2.07: choose that file above.</p>
+      )}
+      {goal === "revert" && file && !refusal && stock && conn && stage.s !== "ready" && !sendingNow && !(stage.s === "sent" && stage.target.what === "stock 1.02") && (
         <>
           <StockCheck
             conn={conn}
@@ -373,19 +410,22 @@ export function FirmwareView(props: {
           </div>
         </>
       )}
-      {file && !refusal && !stock && (
-        <p class="muted small">To go back to stock 1.02 later, choose Alesis' ld32-app-1.02.syx here and send it as it is.</p>
-      )}
+
     </section>
   );
 }
 
-function CheckResult({ check, want }: { check: Check; want: Target["what"] }) {
+function Untested() {
+  return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
+}
+
+function CheckResult({ check, want, goBackup }: { check: Check; want: Target["what"]; goBackup?: () => void }) {
   if (check.c === "idle") return null;
   if (check.c === "running") {
     return (
       <p class="busy">
-        Pinging the V2.07 monitor every 3 s… try {check.tries}, {Math.ceil(check.leftMs / 1000)} s left
+        Asking the unit every 3 s… {check.tries ? `${check.tries} ${check.tries === 1 ? "try" : "tries"} so far, ` : ""}
+        {Math.ceil(check.leftMs / 1000)} s left
       </p>
     );
   }
@@ -404,12 +444,20 @@ function CheckResult({ check, want }: { check: Check; want: Target["what"] }) {
   if (r.state === "ok") {
     return (
       <div>
-        <p class="ok">✓ The V2.07 monitor answers ({r.ver},{r.sig}).</p>
+        <p class="ok" title={`monitor ${r.ver},${r.sig}`}>✓ The unit runs V2.07.</p>
         <p>
-          Confirm on the unit: switch it off, then hold SYSTEM SETUP while switching it on. The screen should say
-          VERSION V2.07. If the unit's screen never showed "Download …k" while the page was sending, it was not in
-          Download Ready and already ran V2.07: the send did nothing, and nothing was changed.
+          To see it on the unit: switch it off, then hold SYSTEM SETUP while switching it on. The screen should say
+          VERSION V2.07. (If the unit's screen never counted up while the page was sending, it was not in Download
+          Ready and already ran V2.07: the send did nothing, and nothing was changed.)
         </p>
+        {goBackup && (
+          <p>
+            Next:{" "}
+            <button class="link" onClick={goBackup}>
+              step 3 ROM backup →
+            </button>
+          </p>
+        )}
       </div>
     );
   }

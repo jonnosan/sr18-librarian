@@ -60,7 +60,9 @@ describe("F1 page with the Demo units", () => {
     await choose("demo-v207");
     button("Check unit").click();
     await until(() => root.textContent!.includes("answers on"));
-    expect(root.textContent).toContain("V2.07 (monitor 1,77)");
+    expect(root.textContent).toContain("V2.07 ✓");
+    expect(root.querySelector('[title="monitor 1,77"]')).not.toBeNull();
+    expect(root.querySelector("header .status")!.textContent).toBe("SR-18 on V2.07 ✓");
   });
 
   it("V2.07 on an SR-18: the product is shown, no XR20 note", async () => {
@@ -69,7 +71,7 @@ describe("F1 page with the Demo units", () => {
     button("Check unit").click();
     await until(() => root.textContent!.includes("answers on"));
     expect(root.textContent).toContain("Alesis SR-18");
-    expect(root.textContent).toContain("product byte 0; the reply carried the SR-18 header");
+    expect(root.querySelector('[title="product byte 0; the reply carried the SR-18 header"]')).not.toBeNull();
     expect(root.textContent).not.toContain("Akai XR20: untested on a unit");
   });
 
@@ -79,12 +81,13 @@ describe("F1 page with the Demo units", () => {
     button("Check unit").click();
     await until(() => root.textContent!.includes("answers on"));
     expect(root.textContent).toContain("✓ The XR20 answers on");
-    expect(root.textContent).toContain("V2.07 (monitor 1,77)");
-    expect(root.textContent).toContain("product byte 1; the reply carried the XR20 header");
-    expect(root.querySelector("header .status")!.textContent).toContain("Akai XR20");
+    expect(root.querySelector('[title="monitor 1,77"]')).not.toBeNull();
+    expect(root.querySelector('[title="product byte 1; the reply carried the XR20 header"]')).not.toBeNull();
+    expect(root.querySelector("header .status")!.textContent).toBe("XR20 on V2.07 ✓");
+    expect(root.querySelector("header .status")!.getAttribute("title")).toContain("Akai XR20");
     expect(root.querySelector("main .note.xr20")!.textContent).toContain("Akai XR20: untested on a unit.");
     expect(root.textContent).not.toContain("Refused");
-    for (const step of ["2 Firmware", "3 Back up ROM", "4 Banks", "Library", "Restore", "Recovery"]) {
+    for (const step of ["2 Firmware", "3 ROM backup", "4 Banks", "Library", "Restore", "Recovery"]) {
       expect(button(step).disabled).toBe(false);
     }
     // another unit forgets it
@@ -99,6 +102,7 @@ describe("F1 page with the Demo units", () => {
     await until(() => root.textContent!.includes("came back"), 6000);
     expect(root.textContent).toContain("tried 3 times");
     expect(root.textContent).toContain("came back 1 time ✓");
+    expect(root.textContent).toContain("The cable is OK, so the unit runs stock firmware");
     expect(root.textContent).toContain("hold SYSTEM SETUP");
   });
 
@@ -106,8 +110,9 @@ describe("F1 page with the Demo units", () => {
     mount();
     await choose("demo-error");
     button("Check unit").click();
-    await until(() => root.textContent!.includes("with an error"));
-    expect(root.textContent).toContain("refused op 0");
+    await until(() => root.textContent!.includes("answered the check with an error"));
+    expect(root.querySelector('[title="refused op 0"]')).not.toBeNull();
+    expect(button("Check again").disabled).toBe(false);
   });
 
   it("captures a user-memory dump from the demo unit", async () => {

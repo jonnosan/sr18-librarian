@@ -25,11 +25,11 @@ export interface DemoKind {
  * on the made-up V2.07. The XR20 one is the same unit with the app's product byte set (and the XR20 reply header).
  */
 export const DEMOS: DemoKind[] = [
-  { id: "demo-v207", name: "Demo unit: V2.07", opts: { os: "auto" } },
-  { id: "demo-stock-thru", name: "Demo unit: stock 1.02, MIDI THRU on", opts: { os: "auto", thru: true }, stock: true },
-  { id: "demo-stock", name: "Demo unit: stock 1.02, THRU off", opts: { os: "auto" }, stock: true },
-  { id: "demo-xr20", name: "Demo unit: Akai XR20 on V2.07", opts: { os: "auto", product: "xr20" } },
-  { id: "demo-error", name: "Demo unit: refuses ping (error reply)", opts: { os: "V2.07", refuse: { 0: [0] } } },
+  { id: "demo-v207", name: "Demo unit A: starts on V2.07", opts: { os: "auto" } },
+  { id: "demo-stock-thru", name: "Demo unit B: starts on stock 1.02, MIDI THRU on", opts: { os: "auto", thru: true }, stock: true },
+  { id: "demo-stock", name: "Demo unit C: starts on stock 1.02, MIDI THRU off", opts: { os: "auto" }, stock: true },
+  { id: "demo-xr20", name: "Demo unit D: an Akai XR20, starts on V2.07", opts: { os: "auto", product: "xr20" } },
+  { id: "demo-error", name: "Demo unit E: always answers the check with an error", opts: { os: "V2.07", refuse: { 0: [0] } } },
 ];
 
 export interface Connection {

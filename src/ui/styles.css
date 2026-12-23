@@ -80,6 +80,7 @@ button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 @media (prefers-color-scheme: dark) { button.primary { color: #0b1020; } }
+button.primary:disabled { background: var(--line); border-color: var(--line); color: var(--muted); opacity: 1; }
 .steps { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin-top: 10px; font-size: 0.95rem; }
 .step.current { font-weight: 600; }
 .step.off { color: var(--muted); }

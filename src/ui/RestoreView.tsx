@@ -8,6 +8,7 @@
  *   them back, journalled; a stop is run again from the report. The foreign-dump guard refuses a backup that is not
  *   this unit's.
  */
+import { PLAYING } from "../write/panel";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { CapturedDump } from "../core/capture";
 import { dumpSyx } from "../core/capture";
@@ -158,7 +159,7 @@ export function RestoreView(props: {
     if (!conn) return "Choose a unit first.";
     const ping = await conn.unit.pingState();
     if (ping.state !== "ok") return "The unit does not answer with the V2.07 monitor: it needs V2.07 (step 2) and the cables both ways (step 1).";
-    if (await running(conn.unit)) return "The unit is playing: press STOP on it, then try again.";
+    if (await running(conn.unit)) return `${PLAYING}, then try again.`;
     return null;
   }
 

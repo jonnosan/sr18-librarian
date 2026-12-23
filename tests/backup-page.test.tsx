@@ -51,12 +51,12 @@ describe("step 3 and the Library with the Demo unit", () => {
     }
     mount(stores);
     await until(() => root.textContent!.includes("not checked"));
-    button("3 Back up ROM").click();
+    button("3 ROM backup").click();
     await until(() => root.textContent!.includes("31.0 / 32 MB"));
     expect(root.textContent).toContain("about 6 h over MIDI");
     expect(root.textContent).toContain("Demo unit: it runs 400 times faster than a real unit (about 588 KB/s)");
     button("Resume the backup").click();
-    await until(() => root.textContent!.includes("SHA256SUMS ✓ all 32 banks"));
+    await until(() => root.textContent!.includes("Backup complete and verified"));
     expect(root.textContent).toContain("All 32 banks are in.");
     expect(root.textContent).toContain("Download .tar");
     const s = await dumpStatus(store);
@@ -101,7 +101,7 @@ describe("step 3 and the Library with the Demo unit", () => {
     }
     mount(stores);
     await until(() => root.textContent!.includes("not checked"));
-    button("3 Back up ROM").click();
+    button("3 ROM backup").click();
     await until(() => root.textContent!.includes("Resume the backup"));
     button("Resume the backup").click();
     await until(() => root.textContent!.includes("Pause"));
@@ -122,11 +122,11 @@ describe("step 3 and the Library with the Demo unit", () => {
     const store = stores.open(DEMO_LABEL);
     for (let b = 0; b < 32; b++) await store.put(binName(b), new Uint8Array(BANK_BYTES).fill(b));
     mount(stores);
-    button("3 Back up ROM").click();
-    await until(() => root.textContent!.includes("there is no SHA256SUMS"));
+    button("3 ROM backup").click();
+    await until(() => root.textContent!.includes("no checksum file (SHA256SUMS)"));
     expect(root.textContent).not.toContain("Resume the backup");
     button("Write SHA256SUMS").click();
-    await until(() => root.textContent!.includes("SHA256SUMS ✓ all 32 banks"));
+    await until(() => root.textContent!.includes("Backup complete and verified"));
     expect((await safetyCopy(store)).ok).toBe(true);
   });
 
@@ -137,7 +137,7 @@ describe("step 3 and the Library with the Demo unit", () => {
     sel.value = "demo-stock";
     sel.dispatchEvent(new Event("change", { bubbles: true }));
     await until(() => root.textContent!.includes("not checked"));
-    button("3 Back up ROM").click();
+    button("3 ROM backup").click();
     await until(() => root.textContent!.includes("Start the backup"));
     button("Start the backup").click();
     await until(() => root.textContent!.includes("does not answer as V2.07"), 5000);

@@ -62,6 +62,9 @@ export function BackupView(props: {
   onRunning?: (on: boolean) => void;
   /** Go to the Remote panel (to press STOP when the unit is playing). */
   goRemote?: () => void;
+  /** The running backup's progress in words, for the banner on other pages (null when none runs). */
+  onProgress?: (text: string | null) => void;
+  goBanks?: () => void;
 }) {
   const { conn, stores, label } = props;
   const store = stores.open(label);
@@ -210,7 +213,12 @@ export function BackupView(props: {
         importDump(files, store, (k, n) => setBusy(`Checking and copying… ${Math.round((100 * k) / n)}%`)),
       );
       if (res === "busy") setNote("✗ Not imported: a backup is running in another tab of this page. Finish or pause it there first.");
-      else setNote(res.ok ? `✓ Imported: ${res.note}.` : `✗ Not imported: ${res.why}`);
+      else
+        setNote(
+          res.ok
+            ? `✓ Imported: ${res.note}.`
+            : `✗ Not imported: ${res.why.replace(/ Carry on in step 3: it resumes where it stopped\./, " Choose a folder with all 32 banks, or make the backup here.")}`,
+        );
       await persistStorage();
     } catch (e) {
       setNote(`✗ Not imported: ${e instanceof Error ? e.message : String(e)}`);
@@ -290,15 +298,21 @@ export function BackupView(props: {
   const rate = run.phase === "running" && run.ms > 2000 ? (run.got * 1000) / run.ms : null;
   const left = (TOTAL - stored) / (rate ?? (demo ? UNIT_RATE * DEMO_SPEEDUP : UNIT_RATE));
   const complete = s?.done === NUM_BANKS;
+  const progressText = running ? `${s?.done ?? 0} of ${NUM_BANKS} banks in, about ${duration(left)} left` : null;
+  useEffect(() => {
+    props.onProgress?.(progressText);
+  }, [progressText]);
+  useEffect(() => () => props.onProgress?.(null), []);
   const canFolder = typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === "function";
 
   return (
     <section class="card">
-      <h2>3. Back up the factory sound ROM</h2>
+      <h2>3. ROM backup</h2>
       <p>
-        Back up the factory sound ROM: 32 MB in 32 banks, about 6 h over MIDI (about 11.5 min a bank). It is kept in
-        this browser and can be downloaded. Every write to the unit needs it. Keep this tab in front; the screen stays
-        awake. A stop resumes where it left off.
+        A copy of the unit's sound ROM (its built-in sounds): 32 MB in 32 banks, about 6 h over MIDI (about 11.5 min
+        a bank). It is kept in this browser and can be downloaded. Every write to the unit needs it, as the way back.
+        Make it before any write, while the sounds are still the factory ones. Keep this tab in front; the screen
+        stays awake. A stop resumes where it left off.
       </p>
       {demo && (
         <p class="note">
@@ -364,7 +378,7 @@ export function BackupView(props: {
         )}
         {!running && (
           <button disabled={!!busy} onClick={pickImport}>
-            Import a jtx-remote dump folder
+            Import a backup folder
           </button>
         )}
         <input
@@ -379,14 +393,14 @@ export function BackupView(props: {
           }}
         />
         {!running && (
-          <span class="muted">(bank_00.bin … bank_31.bin + SHA256SUMS; it replaces this browser's backup of “{label}”)</span>
+          <span class="muted">(one downloaded from this page, or made by jtx-remote; it replaces this browser's backup of “{label}”)</span>
         )}
       </div>
       {!conn && !complete && <p class="muted">Choose a unit at the top (or a Demo unit) to back it up.</p>}
 
       {run.phase === "paused" && <p class="warn">{run.message}</p>}
       {run.phase === "stopped" && !run.playing && <p class="bad">{run.message}</p>}
-      {run.phase === "stopped" && run.playing && <PlayingNote what={run.message} goRemote={props.goRemote} />}
+      {run.phase === "stopped" && run.playing && <PlayingNote what={run.message} goRemote={props.goRemote} retry={conn && !busy ? start : undefined} />}
       {run.phase === "done" && <p class="ok">✓ {run.message}</p>}
       {busy && <p class="busy">{busy}</p>}
       {note && <p class={note.startsWith("✓") ? "ok" : "bad"}>{note}</p>}
@@ -394,7 +408,11 @@ export function BackupView(props: {
       {complete && (
         <div class="done-box">
           <p class={safety?.ok ? "ok" : "bad"}>
-            {safety?.ok ? "Done: SHA256SUMS ✓ all 32 banks" : safety ? safetyText(safety) : "All 32 banks are in, but there is no SHA256SUMS."}
+            {safety?.ok
+              ? "✓ Backup complete and verified: all 32 banks match their checksums."
+              : safety
+                ? safetyText(safety)
+                : "All 32 banks are in, but there is no checksum file (SHA256SUMS) yet."}
             {!s?.sums && (
               <>
                 {" "}
@@ -414,7 +432,15 @@ export function BackupView(props: {
               Download .tar
             </button>
           </div>
-          <p class="muted">The folder (and the .tar's one folder) is what jtx-remote reads: its install, factory-rom and build-recovery take it as --dump.</p>
+          {safety?.ok && props.goBanks && (
+            <p>
+              Next:{" "}
+              <button class="link" onClick={props.goBanks}>
+                step 4 Banks →
+              </button>
+            </p>
+          )}
+          <p class="muted">The downloaded folder can be imported here again (in another browser, say), and jtx-remote reads it too.</p>
         </div>
       )}
       {!running && (stored > 0 || s?.sums) && (

@@ -95,7 +95,7 @@ export async function readPanel(d: StubHost): Promise<{ screen: string; running:
   return { screen: screenText(raw), running: run[0] !== 0 };
 }
 
-export const PLAYING = "the SR-18 is playing: press STOP (here on Remote panel, or on the unit)";
+export const PLAYING = "The unit is playing. Press STOP (on the unit or in Remote panel)";
 
 /** A sound-ROM read refused because the unit is playing. */
 export class UnitPlaying extends Error {

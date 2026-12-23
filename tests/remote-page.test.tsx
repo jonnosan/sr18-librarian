@@ -345,11 +345,11 @@ describe("sound-ROM reads refuse a playing unit", () => {
     await until(() => text().includes("not checked"));
     const s = sim();
     s.setRunning(true);
-    button("3 Back up ROM").click();
+    button("3 ROM backup").click();
     await until(() => text().includes("Start the backup") || text().includes("Resume the backup"));
     button("the backup").click();
     await until(() => !!root.querySelector(".playing"));
-    expect(root.querySelector(".playing")!.textContent).toContain(`Not started: ${PLAYING}`);
+    expect(root.querySelector(".playing")!.textContent).toContain(`Not started. ${PLAYING}`);
     expect((await dumpStatus(store)).done).toBe(30);
     // stopped: the backup starts; the unit starts playing during bank 0, and it stops at that sector's check
     s.setRunning(false);
@@ -357,7 +357,7 @@ describe("sound-ROM reads refuse a playing unit", () => {
     await until(() => [...root.querySelectorAll(".bank.part, .bank.current")].length > 0, 20000);
     s.setRunning(true);
     await until(() => !!root.querySelector(".playing"), 30000);
-    expect(root.querySelector(".playing")!.textContent).toContain(`Stopped (Resume carries on from there): ${PLAYING}`);
+    expect(root.querySelector(".playing")!.textContent).toContain(`Stopped (Resume carries on from there). ${PLAYING}`);
     let st = await dumpStatus(store);
     expect(st.done).toBe(30); // bank 0 not finished, bank 1 not begun
     expect(st.banks[1]!.bytes).toBe(0);
@@ -391,7 +391,7 @@ describe("sound-ROM reads refuse a playing unit", () => {
       pokeOp(pl);
       if (s.running()) s.relatch(5);
     };
-    button("3 Back up ROM").click();
+    button("3 ROM backup").click();
     await until(() => text().includes("Start the backup") || text().includes("Resume the backup"));
     button("the backup").click();
     await until(() => [...root.querySelectorAll(".bank.part, .bank.current")].length > 0, 20000);

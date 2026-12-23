@@ -40,6 +40,16 @@ function monitorText(s: PingState): string {
   return s.state === "ok" ? `V2.07 monitor (${s.ver},${s.sig})` : s.state === "error" ? "error reply" : "no answer";
 }
 
+/** What the header says of the unit, in owners' words; `monitorText` goes in its tooltip. */
+export function headerText(s: PingState | null, found: Found | null, conn: boolean): string {
+  if (!s) return conn ? "not checked" : "no unit chosen";
+  if (s.state === "ok") {
+    const name = found?.ok && found.id.key === "xr20" ? "XR20" : found?.ok && found.id.key === null ? "unit" : "SR-18";
+    return `${name} on V2.07 ✓`;
+  }
+  return s.state === "error" ? "answers with an error" : "no answer (stock firmware, or the cable)";
+}
+
 type View = "check" | "firmware" | "backup" | "banks" | "library" | "restore" | "recovery" | "remote";
 
 /** The Demo unit takes a firmware update or a recovery this many times faster than the MIDI line. */
@@ -57,6 +67,21 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const [writing, setWriting] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const busy = dumping || flashing || recovering || writing || restoring;
+  /** What is using the unit, for disabled buttons' tooltips. */
+  const busyWhat = dumping
+    ? "a ROM backup is running (step 3)"
+    : flashing
+      ? "a firmware update is running (step 2)"
+      : recovering
+        ? "a recovery is running"
+        : writing
+          ? "a Drum Set write is running (step 4)"
+          : restoring
+            ? "a restore is running"
+            : "";
+  const busyTitle = busy ? `Not now: ${busyWhat}. It waits until that is done.` : undefined;
+  /** The running backup's progress, for the banner on other pages. */
+  const [backupProgress, setBackupProgress] = useState<string | null>(null);
   /** The user-memory backup captured in this session (step 1, or step 4's gate). */
   const [captured, setCaptured] = useState<CapturedDump | null>(null);
   const demoSpeed = props.demoSpeed ?? DEMO_LOADER_SPEED;
@@ -116,7 +141,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     } catch (e) {
       setMidiError(
         e instanceof DOMException && (e.name === "SecurityError" || e.name === "NotAllowedError")
-          ? "The browser refused MIDI with SysEx. Allow it for this site (the icon in the address bar), then try again."
+          ? "The browser refused MIDI with SysEx. Allow it for this site (the icon in the address bar), then try again, or choose a Demo unit from the Unit menu to try the page without hardware."
           : `MIDI could not be opened: ${e instanceof Error ? e.message : String(e)}`,
       );
     }
@@ -188,7 +213,24 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     }
   }
 
+  /** Step 2's check after an update: the header shows what it found, as if Check unit had run. */
+  async function adopt(result: PingState) {
+    if (!conn) return;
+    const done: Check = { phase: "done", result, tries: 1, port: conn.port.label };
+    if (result.state !== "ok") {
+      setFound(null);
+      return setCheck(done);
+    }
+    const f: Found = await conn.unit.identify().then(
+      (id) => ({ ok: true as const, id }),
+      (e) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }),
+    );
+    setFound(f);
+    setCheck({ ...done, found: f });
+  }
+
   const status = check.phase === "done" ? check.result : null;
+  const header = headerText(status, found, !!conn);
 
   return (
     <div class="page">
@@ -196,9 +238,8 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
         <div class="brand">
           <h1>SR-18 Librarian</h1>
           <span class={`dot ${status?.state ?? "none"}`} aria-hidden="true" />
-          <span class="status">
-            {status ? monitorText(status) : conn ? "not checked" : "no unit chosen"}
-            {status?.state === "ok" && found?.ok ? ` · ${found.id.product}` : ""}
+          <span class="status" title={status ? monitorText(status) + (found?.ok ? ` · ${found.id.product}` : "") : undefined}>
+            {header}
           </span>
         </div>
         <div class="row">
@@ -244,7 +285,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               </label>
             </>
           )}
-          <button class="primary" disabled={!conn || check.phase === "running" || busy} onClick={runCheck}>
+          <button class="primary" disabled={!conn || check.phase === "running" || busy} title={busyTitle} onClick={runCheck}>
             Check unit
           </button>
         </div>
@@ -258,7 +299,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
           </StepLink>
           <span class="sep">›</span>
           <StepLink view="backup" current={view} go={setView}>
-            3 Back up ROM
+            3 ROM backup
           </StepLink>
           <span class="sep">›</span>
           <StepLink view="banks" current={view} go={setView}>
@@ -294,12 +335,28 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
             MIDI port.
           </p>
         )}
+        {dumping && view !== "backup" && (
+          <p class="note" role="status">
+            <b>A ROM backup is running</b>
+            {backupProgress ? `: ${backupProgress}` : ""}. Steps that use the unit wait until it is done.{" "}
+            <button class="link" onClick={() => setView("backup")}>
+              Go to the backup
+            </button>
+          </p>
+        )}
 
         {view === "check" && (
           <>
             <section class="card">
               <h2>1. Check unit</h2>
+              <p class="muted">
+                This page backs up, updates and loads new sounds into an Alesis SR-18 drum machine over MIDI. Start by
+                checking what the unit answers.
+                {source === REAL && " No SR-18 here? Choose a Demo unit from the Unit menu to try the page."}
+              </p>
               <CheckView
+                demo={source !== REAL}
+                busyWhat={busy ? busyWhat : ""}
                 check={check}
                 backup={backup}
                 goBackup={() => setView("backup")}
@@ -323,6 +380,8 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               setLabel={setRealLabel}
               onChanged={() => setDumpsChanged((n) => n + 1)}
               onRunning={setDumping}
+              onProgress={setBackupProgress}
+              goBanks={() => setView("banks")}
             />
           </div>
         )}
@@ -335,7 +394,9 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               label={label}
               found={found}
               onRunning={setFlashing}
+              onChecked={adopt}
               goRestore={() => setView("restore")}
+              goBackup={() => setView("backup")}
             />
           </div>
         )}
@@ -394,10 +455,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
           <RemotePanelView
             conn={conn}
             busy={busy}
-            status={
-              (status ? monitorText(status) : conn ? "not checked" : "no unit chosen") +
-              (status?.state === "ok" && found?.ok ? ` · ${found.id.product}` : "")
-            }
+            status={header}
           />
         )}
       </main>
@@ -446,6 +504,8 @@ function backupText(b: DumpStatus | null): string {
 }
 
 function CheckView({
+  demo,
+  busyWhat,
   check,
   backup,
   goBackup,
@@ -453,6 +513,8 @@ function CheckView({
   recheck,
   busy,
 }: {
+  demo: boolean;
+  busyWhat: string;
   check: Check;
   backup: DumpStatus | null;
   goBackup: () => void;
@@ -461,6 +523,8 @@ function CheckView({
   busy: boolean;
 }) {
   if (check.phase === "idle") {
+    if (busyWhat) return <p class="muted">Check unit waits: {busyWhat}.</p>;
+    if (demo) return <p>A Demo unit is chosen: press Check unit at the top to see what it answers.</p>;
     return <p>Connect the SR-18's MIDI IN and OUT to your interface, choose the ports above, then Check unit.</p>;
   }
   if (check.phase === "running") return <p class="busy">Asking the unit… (try {check.attempt} of {TRIES})</p>;
@@ -470,7 +534,8 @@ function CheckView({
     return (
       <div>
         <p class="ok">
-          ✓ The {check.found?.ok && check.found.id.key === "xr20" ? "XR20" : "SR-18"} answers on {check.port}.
+          ✓ The {check.found?.ok && check.found.id.key === "xr20" ? "XR20" : "SR-18"} answers on {check.port}: it runs
+          V2.07.
         </p>
         <dl class="facts">
           <dt>Product</dt>
@@ -478,15 +543,13 @@ function CheckView({
             <ProductFacts found={check.found} />
           </dd>
           <dt>Firmware</dt>
-          <dd>
-            V2.07 (monitor {r.ver},{r.sig})
-          </dd>
+          <dd title={`monitor ${r.ver},${r.sig}`}>V2.07 ✓</dd>
           <dt>ROM backup</dt>
           <dd>
             {backupText(backup)}{" "}
             {!(backup?.done === 32 && backup.sums) && (
               <button class="link" onClick={goBackup}>
-                → step 3
+                make one in step 3 →
               </button>
             )}
           </dd>
@@ -497,25 +560,41 @@ function CheckView({
   if (r.state === "error") {
     return (
       <div>
-        <p class="warn">
-          ! Something on {check.port} speaks the V2.07 monitor, but it answered the ping with an error
-          {r.op === null ? "" : ` (refused op ${r.op})`}.
+        <p class="warn" title={r.op === null ? undefined : `refused op ${r.op}`}>
+          ! Something on {check.port} runs V2.07, but it answered the check with an error.
         </p>
         <p>
           It is most likely an SR-18 on V2.07 in a state it can't answer from. Switch it off and on, then check again.
           If it stays this way, the reply may be coming from another device on the same port.
         </p>
+        <div class="row">
+          <button disabled={busy} onClick={recheck}>
+            Check again
+          </button>
+        </div>
       </div>
     );
   }
+  const cableOk = typeof check.cable === "object" && check.cable.verdict === "one";
   return (
     <div>
-      <p class="bad">
-        ✗ No answer within 0.5 s (tried {check.tries} time{check.tries === 1 ? "" : "s"}).
+      <p class="plain-text">
+        <b>No answer within 0.5 s</b> (tried {check.tries} time{check.tries === 1 ? "" : "s"}).
       </p>
-      <p>
-        Either the unit runs stock firmware (V1.01 or V1.02, which answer nothing over MIDI), or the cable is wrong.
-      </p>
+      {cableOk ? (
+        <p>
+          <b>The cable is OK, so the unit runs stock firmware</b> (V1.01 or V1.02 answer nothing over MIDI). That is
+          normal for an SR-18 that hasn't been updated:{" "}
+          <button class="link" onClick={goFirmware}>
+            update it in step 2 →
+          </button>
+        </p>
+      ) : (
+        <p>
+          That is normal for an SR-18 on stock firmware (V1.01 or V1.02 answer nothing over MIDI). If it already runs
+          V2.07, the cable or the ports are wrong.
+        </p>
+      )}
       <CableView cable={check.cable} />
       <p>
         To see the version: switch the SR-18 off, then hold SYSTEM SETUP while switching it on. The screen shows
@@ -544,8 +623,8 @@ function ProductFacts({ found }: { found?: Found }) {
           <Untested />
         </>
       )}{" "}
-      <span class="muted small">
-        (product byte {id.byte}; the reply carried the {id.header ? HEADER_NAMES[id.header] : "?"} header)
+      <span class="muted small" title={`product byte ${id.byte}; the reply carried the ${id.header ? HEADER_NAMES[id.header] : "?"} header`}>
+        ⓘ
       </span>
       {id.key === null && (
         <span class="warn small">
@@ -564,14 +643,13 @@ function CableView({ cable }: { cable?: CableResult | "running" }) {
   const n = cable.echoes;
   const verdict =
     cable.verdict === "one"
-      ? "✓ (cable OK, no loop). The SR-18's MIDI THRU is on and the cables reach it both ways."
+      ? `It came back ${n} time ✓: the SR-18's MIDI THRU is on and the cables reach it both ways, with no loop.`
       : cable.verdict === "loop"
-        ? `✗ a MIDI loop: one message came back ${n} times. Check for THRU on the SR-18 and a software or interface THRU routing the same port back.`
-        : "no echo. With MIDI THRU off on the SR-18 that is expected and tells nothing; with it on, a cable is missing or in the wrong socket (SR-18 OUT to interface IN, interface OUT to SR-18 IN).";
+        ? `✗ It came back ${n} times: a MIDI loop. Check for THRU on the SR-18 and a software or interface THRU routing the same port back.`
+        : "No echo. With MIDI THRU off on the SR-18 that is expected and tells nothing; with it on, a cable is missing or in the wrong socket (SR-18 OUT to interface IN, interface OUT to SR-18 IN).";
   return (
     <p>
-      Cable test <Untested />: the page sent 1 SysEx; with MIDI THRU on it came back {n} time{n === 1 ? "" : "s"}{" "}
-      {verdict}
+      Cable test <Untested />: the page sent one message that the SR-18 echoes back when its MIDI THRU is on. {verdict}
     </p>
   );
 }
