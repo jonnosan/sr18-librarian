@@ -97,10 +97,10 @@ export function Lcd(props: { display: DisplayState | null; screen: string; stale
           <span class="lcd-mrow">
             <S s={seg(d, "SETUP")}>SETUP</S>
             <S s={seg(d, "SYSTEM")}>SYSTEM</S>
-            <S s={seg(d, "EQ_COMP")} title="COMP/EQ: which bit lights it is inferred">
+            <S s={seg(d, "EQ_COMP")}>
               COMP/EQ
             </S>
-            <S s={seg(d, "REVERB")} title="REVERB: which bit lights it is inferred">
+            <S s={seg(d, "REVERB")}>
               REVERB
             </S>
           </span>

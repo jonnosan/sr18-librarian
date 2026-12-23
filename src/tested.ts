@@ -590,7 +590,15 @@ const OTHER_CLAIMS: readonly Claim[] = [
   },
   {
     id: "display.glass-words",
-    what: "Which word each indicator is on the glass (inferred from the pages that light it; REVERB and COMP/EQ are guesses)",
+    what: "Which word each indicator is on the glass (inferred from the pages that light it; REVERB and COMP/EQ were guesses)",
+    tested: {
+      date: "2026-12-24",
+      how: "photos of the unit's glass beside the page's drawing: EFFECTS lights COMP/EQ, REVERB and DRUM SET together; BASS with the transposition lights OCTAVE and +1 or -1; each the same word the page lights",
+    },
+  },
+  {
+    id: "display.drumset-edited",
+    what: "DRUMSET EDITED: which of its two indicator bits lights it, and which edit does (a reverb change and a layer-volume change on a preset pattern did not)",
   },
   {
     id: "lcd.field1-line",

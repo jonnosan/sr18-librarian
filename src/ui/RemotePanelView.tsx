@@ -292,7 +292,7 @@ export function RemotePanelView(props: {
           <span class="muted">The screen's indicators and the lights show after the first read. </span>
         )}
         <Untested claim="display.indicators" />
-        <Untested claim="display.glass-words" />
+        <Untested claim="display.drumset-edited" />
       </p>
       <p class="muted small panel-legend">
         {anyKeyUntested && (
