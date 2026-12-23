@@ -276,9 +276,12 @@ describe("the Remote panel is drawn as the unit's own panel", () => {
     expect(top(KEYS.PAD7!)).toBeLessThan(top(KEYS.PAD1!));
     expect(left(KEYS.PAD1!)).toBeLessThan(left(KEYS.PAD2!));
     expect(Math.abs(left(KEYS.PAD7!) - left(KEYS.PAD1!))).toBeLessThan(0.01);
-    // the number keys: 1-5 over 6-0; the dial is drawn but is not a button
+    // the number keys: 1-5 over 6-0; the dial is drawn turnable (INC and DEC), marked untested
     expect(top(KEYS.NUM1!)).toBeLessThan(top(KEYS.NUM6!));
-    expect(root.querySelector(".sr18 .knob")!.getAttribute("aria-label")).toContain("can't be turned from here");
+    const knob = root.querySelector(".sr18 .knob")!;
+    expect(knob.getAttribute("aria-label")).toContain("Each step is one press of INC or DEC (untested on a unit)");
+    expect(knob.getAttribute("role")).toBe("spinbutton");
+    expect(root.querySelector(".sr18 .diall")!.textContent).toBe("VALUE / TEMPO untested");
     // the stacked blocks keep their internal layout: each block's keys are placed inside it
     expect([...root.querySelectorAll(".sr18 .pgroup")].map((g) => g.getAttribute("aria-label"))).toEqual([
       "Screen and dial",

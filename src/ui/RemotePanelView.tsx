@@ -1,54 +1,27 @@
 /**
- * Remote panel: the unit's screen and run flag, read about three times a second, and its panel keys, pressed from
- * here (jtx-remote's `Panel`: src/write/panel.ts). Needs V2.07.
+ * Remote panel: the unit's screen and run flag, read about three times a second, and its panel keys and dial, worked
+ * from here. Needs V2.07. This view only joins the parts and says what they do:
  *
- * - Each read is one 24-byte peek (the screen) and one 1-byte peek (the run flag), under the unit's Web Lock taken
- *   only if free: while another step of the page (a backup, a write, a flash, a live Library read) or another tab
- *   holds the unit, the reads pause and the page says so, and keys are refused.
- * - The reads are timed on the timer worker (src/core/timer.ts) but stop while the tab is hidden: nobody is
- *   looking at the screen then, and the MIDI line is left free. They start again when the tab is shown.
- * - A key press loads the writer into the unit's RAM once per connection (checked with one 16-byte peek before
- *   each later press, so a unit switched off and on gets it again), then sends key-down and key-up.
- * - PLAY (code 20) is untested: after PLAY or STOP the page reads the run flag and says whether the unit followed.
- * - The keys are drawn where they sit on the unit (PanelFace.tsx), with their printed labels. They are offered only
- *   once a screen read has answered on this connection: a unit that can't answer (stock firmware) can't take keys.
+ * - the drawing: PanelFace.tsx (no MIDI; key down, key up, dial turned by n);
+ * - the panel's description: panelLayout.ts (where everything sits, what may be sent, what may be held);
+ * - the reads: panelPoll.ts (screen and run flag, under the unit's Web Lock taken only if free; paused while the
+ *   tab is hidden, unless a key is held);
+ * - the keys: panelKeys.ts (one queue per connection, down and up, the latch, the dial's steps, letting go).
+ *
+ * Keys are offered once a screen read has answered on this connection: a unit that can't answer (stock firmware)
+ * can't take keys.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
-import { later } from "../core/timer";
-import { KEYS, TESTED_KEYS } from "../write/stub";
-import { PanelFace, type KeyState } from "./PanelFace";
-import { Panel, SCREEN_BYTES, readPanel } from "../write/panel";
+import { TESTED_KEYS } from "../write/stub";
+import { SCREEN_BYTES } from "../write/panel";
+import { PanelFace, pendingText, type KeyState } from "./PanelFace";
 import type { Connection } from "./connection";
-import { withUnitLock } from "./guards";
+import { PanelPoller, type PanelRead } from "./panelPoll";
+import { keysFor, type KeysState } from "./panelKeys";
+import { DIAL_KEYS, LATCH_ONLY_NOTE, LATCH_UNTESTED, keyName } from "./panelLayout";
 
-/** Milliseconds from the start of one read to the start of the next (about 3 a second). */
-export const POLL_MS = 333;
-/** The least gap between two reads, however slow the last one was: the line is never kept busy by the panel alone. */
-export const POLL_GAP_MS = 150;
-/** How long after PLAY or STOP the page reads the run flag to see whether the unit followed. */
-export const FOLLOW_MS = 400;
-const LOG_MAX = 8;
-
-const panels = new WeakMap<Connection, Panel>();
-
-/** One Panel per connection, so the writer is loaded once (jtx-remote's Panel loads it when made). */
-export function panelFor(conn: Connection): Panel {
-  let p = panels.get(conn);
-  if (!p) {
-    p = new Panel(conn.unit);
-    panels.set(conn, p);
-  }
-  return p;
-}
-
-interface LogLine {
-  label: string;
-  at: Date;
-  note?: string;
-  bad?: boolean;
-}
-
-type Read = { screen: string; running: boolean };
+export { POLL_MS, POLL_GAP_MS } from "./panelPoll";
+export { FOLLOW_MS, panelFor } from "./panelKeys";
 
 function hhmmss(d: Date): string {
   return d.toTimeString().slice(0, 8);
@@ -58,9 +31,7 @@ function hidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
 
-function wait(ms: number): Promise<void> {
-  return new Promise((r) => later(r, ms));
-}
+const NO_KEYS: KeysState = { held: new Set(), latched: new Set(), pending: 0, sending: null, note: null, log: [], latchMode: false };
 
 export function RemotePanelView(props: {
   conn: Connection | null;
@@ -71,18 +42,18 @@ export function RemotePanelView(props: {
 }) {
   const { conn, busy } = props;
   const [live, setLive] = useState(true);
-  const [read, setRead] = useState<Read | null>(null);
+  const [read, setRead] = useState<PanelRead | null>(null);
   const [held, setHeld] = useState(false); // the last read found the unit's lock held elsewhere
   /** A real unit that hasn't answered as V2.07 on this connection yet: nothing is read until it has. */
   const [waiting, setWaiting] = useState(false);
   const [isHidden, setHidden] = useState(hidden());
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [sending, setSending] = useState<string | null>(null);
-  const [log, setLog] = useState<LogLine[]>([]);
   /** A screen read has answered on this connection: keys are offered from then on. */
   const [reached, setReached] = useState(false);
-  const sendingRef = useRef(false);
+  const [keys, setKeys] = useState<KeysState>(NO_KEYS);
+  const ctl = conn ? keysFor(conn) : null;
+  const ctlRef = useRef(ctl);
+  ctlRef.current = ctl;
 
   useEffect(() => {
     const on = () => setHidden(hidden());
@@ -90,106 +61,85 @@ export function RemotePanelView(props: {
     return () => document.removeEventListener("visibilitychange", on);
   }, []);
 
-  // A new unit: start over.
+  // A new unit: start over. The key sender of the one before lets go of what it holds.
   useEffect(() => {
     setRead(null);
     setError(null);
-    setNote(null);
     setHeld(false);
-    setLog([]);
     setLive(true);
     setReached(false);
-  }, [conn]);
+    if (!ctl) return setKeys(NO_KEYS);
+    setKeys(ctl.state());
+    const off = ctl.subscribe(() => {
+      setKeys(ctl.state());
+      if (ctl.lastRead) {
+        setRead(ctl.lastRead);
+        ctl.lastRead = null;
+      }
+    });
+    return () => {
+      off();
+      ctl.dispose();
+    };
+  }, [ctl]);
 
-  const polling = !!conn && live && !busy && !isHidden;
+  // Escape lets go of everything; so do closing the tab and leaving the page.
+  useEffect(() => {
+    if (!ctl) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && ctl.active()) ctl.releaseAll("Escape: the page let go of every held key and dropped the dial's steps.");
+    };
+    const onLeave = (e: BeforeUnloadEvent) => {
+      if (!ctl.active()) return;
+      ctl.releaseAll("The tab is closing: the page let go of every held key.");
+      e.preventDefault(); // the browser asks first, which gives the key-ups time to go out
+    };
+    const onHide = () => ctl.active() && ctl.releaseAll("The page was left: held keys were let go.");
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("beforeunload", onLeave);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("beforeunload", onLeave);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }, [ctl]);
+
+  // Another step of this page took the unit: held keys go first.
+  useEffect(() => {
+    ctl?.setBusy(busy);
+  }, [ctl, busy]);
+  useEffect(() => {
+    if (held) ctl?.lockLost("Another step or tab took the unit");
+  }, [ctl, held]);
+
+  const holding = keys.held.size > 0 || keys.pending !== 0 || keys.latched.size > 0;
+  // A held key keeps the reads going (a hidden tab, Live off) so that a silent unit is noticed within 2 s.
+  const polling = !!conn && !busy && !error && ((live && !isHidden) || holding);
 
   useEffect(() => {
     if (!polling || !conn) return;
-    let stopped = false;
-    let cancel: (() => void) | null = null;
-    const tick = async () => {
-      if (stopped) return;
-      const t0 = performance.now();
-      // Until the unit has answered a ping as V2.07, the page sends it nothing but pings (Check unit sends them).
-      const unanswered = conn.unit.requireAnswer && !conn.unit.answered;
-      setWaiting(unanswered);
-      if (!sendingRef.current && !unanswered) {
-        try {
-          const r = await withUnitLock(() => readPanel(conn.unit), 0);
-          if (stopped) return;
-          if (r === "busy") setHeld(true);
-          else {
-            setHeld(false);
-            setRead(r);
-            setError(null);
-            setReached(true);
-          }
-        } catch (e) {
-          if (stopped) return;
-          setLive(false);
-          setReached(false);
-          setError(e instanceof Error ? e.message : String(e));
-          return;
-        }
-      }
-      if (!stopped) cancel = later(() => void tick(), Math.max(POLL_GAP_MS, POLL_MS - (performance.now() - t0)));
-    };
-    void tick();
-    return () => {
-      stopped = true;
-      cancel?.();
-    };
+    const poller = new PanelPoller(conn, {
+      onRead: (r) => {
+        setRead(r);
+        setError(null);
+        setReached(true);
+        ctlRef.current?.heard();
+      },
+      onHeld: setHeld,
+      onWaiting: setWaiting,
+      onError: (msg) => {
+        setLive(false);
+        setReached(false);
+        setError(msg);
+      },
+      skip: () => !!ctlRef.current?.state().sending,
+    });
+    poller.start();
+    return () => poller.stop();
   }, [polling, conn]);
 
-  function addLog(line: LogLine) {
-    setLog((l) => [line, ...l].slice(0, LOG_MAX));
-  }
-
-  function annotate(at: Date, note: string, bad: boolean) {
-    setLog((l) => l.map((x) => (x.at === at ? { ...x, note, bad } : x)));
-  }
-
-  async function press(key: { code: number }, label: string) {
-    if (!conn || sendingRef.current) return;
-    setNote(null);
-    if (busy) {
-      setNote(`Not sent: another step of this page is using the unit. ${label} can be pressed when it is done.`);
-      return;
-    }
-    sendingRef.current = true;
-    setSending(label);
-    const at = new Date();
-    try {
-      const p = panelFor(conn);
-      const r = await withUnitLock(async () => {
-        await p.ensure(p.loaded); // the writer once per connection; later, one peek to see it is still there
-        await p.press(key.code);
-      });
-      if (r === "busy") {
-        setNote(`Not sent: the unit is busy with another step or another tab of this page (a backup, a write or a flash).`);
-        return;
-      }
-      addLog({ label, at });
-      if (key.code === KEYS.PLAY || key.code === KEYS.STOP) {
-        const want = key.code === KEYS.PLAY;
-        await wait(FOLLOW_MS);
-        const run = await withUnitLock(() => readPanel(conn.unit));
-        if (run !== "busy") {
-          setRead(run);
-          const untested = TESTED_KEYS.has(key.code) ? "" : " (an untested key: it may not be PLAY on a unit)";
-          if (run.running === want) annotate(at, want ? "the unit is playing" : "the unit stopped", false);
-          else annotate(at, want ? `the unit is not playing${untested}` : `the unit is still playing${untested}`, true);
-        }
-      }
-    } catch (e) {
-      setNote(`${label} was not sent: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      sendingRef.current = false;
-      setSending(null);
-    }
-  }
-
-  if (!conn) {
+  if (!conn || !ctl) {
     return (
       <section class="card">
         <h2>Remote panel</h2>
@@ -203,17 +153,25 @@ export function RemotePanelView(props: {
     : held
       ? "paused: another step or tab holds the unit"
       : !live
-        ? "Live is off"
+        ? holding
+          ? "Live is off, read while a key is held"
+          : "Live is off"
         : isHidden
-          ? "paused while this tab is hidden"
+          ? holding
+            ? "read while a key is held, though this tab is hidden"
+            : "paused while this tab is hidden"
           : "read from the unit 3× a second";
   const screen = read?.screen ?? " ".repeat(SCREEN_BYTES);
   const notYet = !reached ? (error ? "the unit can't take keys from this page (see above)" : "waiting for the first screen read") : null;
+  const why = busy ? "another step of this page is using the unit" : (notYet ?? undefined);
   const keyState = (k: { code: number }): KeyState => ({
     untested: !TESTED_KEYS.has(k.code),
-    disabled: busy ? "another step of this page is using the unit" : sending ? "sending the last key" : (notYet ?? undefined),
+    disabled: why,
+    held: keys.held.has(k.code),
+    latched: keys.latched.has(k.code),
   });
   const heading = reached && !error ? "connected · screen live" : props.status;
+  const latchedNames = [...keys.latched].map(keyName);
   return (
     <section class="card remote">
       <div class="row remote-head">
@@ -224,11 +182,20 @@ export function RemotePanelView(props: {
           {read ? (read.running ? "playing" : "stopped") : "not read yet"}
         </span>
         <label>
-          <input type="checkbox" checked={live} onChange={(e) => setLive((e.target as HTMLInputElement).checked)} /> Live
+          <input
+            type="checkbox"
+            checked={live}
+            onChange={(e) => {
+              const on = (e.target as HTMLInputElement).checked;
+              if (on) setError(null);
+              setLive(on);
+            }}
+          />{" "}
+          Live
         </label>
       </div>
       <p class="muted small">
-        The unit's own screen and keys, from here. Screen: {state}.
+        The unit's own screen, keys and dial, from here. Screen: {state}.
         {conn.kind === "demo" && " The Demo unit's screen only changes on PLAY and STOP: other keys are sent and listed under Last keys, but its screen stays as it is."}
       </p>
       {error && (
@@ -253,33 +220,62 @@ export function RemotePanelView(props: {
       {busy && <p class="warn">The unit is busy with another step of this page: the screen is not read and keys are not sent until it is done.</p>}
       {!busy && held && <p class="warn">Another step or another tab of this page holds the unit: the screen is not read until it lets go.</p>}
 
+      <div class="row hold-bar" role="group" aria-label="Holding keys">
+        <label title={LATCH_ONLY_NOTE}>
+          <input type="checkbox" checked={keys.latchMode} onChange={(e) => ctl.setLatchMode((e.target as HTMLInputElement).checked)} /> Latch
+        </label>
+        <button type="button" class={holding ? "primary" : ""} disabled={!holding} onClick={() => ctl.releaseAll(null)}>
+          Release all
+        </button>
+        <span class="muted small">
+          {latchedNames.length ? (
+            <>
+              <b>Held:</b> {latchedNames.join(", ")}. Click it again, Release all or Escape lets go.
+            </>
+          ) : (
+            <>Shift-click (or Latch on, then click) holds MUTE down until you click it again. Only MUTE, for now.</>
+          )}{" "}
+          <span class="tag" title={LATCH_UNTESTED}>untested</span> {LATCH_UNTESTED}.
+        </span>
+      </div>
+
       <PanelFace
         screen={
-          <pre class={`lcd${live && !busy && !held ? "" : " stale"}`} aria-label="The unit's screen" aria-live="off">
+          <pre class={`lcd${(live || holding) && !busy && !held ? "" : " stale"}`} aria-label="The unit's screen" aria-live="off">
             {screen}
           </pre>
         }
         keyState={keyState}
-        onPress={(k, name) => void press(k, name)}
-        dialNote="can't be turned from here: INC and DEC do its job"
+        dial={{ pending: keys.pending, disabled: why, untested: !TESTED_KEYS.has(DIAL_KEYS.inc) || !TESTED_KEYS.has(DIAL_KEYS.dec) }}
+        onKeyDown={(code, o) => ctl.keyDown(code, o)}
+        onKeyUp={(code) => ctl.keyUp(code)}
+        onTurn={(n) => ctl.turn(n)}
       />
       <p class="muted small panel-legend">
         <span>
           <span class="legend-key" aria-hidden="true" /> dashed edge and dot: <span class="tag">untested</span> on a unit
           so far
         </span>
+        <span>
+          <span class="legend-key latched" aria-hidden="true" /> lit: held down
+        </span>
         <span>RECORD SETUP is drawn but never sent.</span>
         {notYet && <span>Keys wait for the first screen read.</span>}
       </p>
-      {sending && <p class="busy">Sending {sending}…</p>}
-      {note && <p class="bad">{note}</p>}
+      {keys.pending !== 0 && (
+        <p class="busy" role="status">
+          Dial: {pendingText(keys.pending)}, sent one at a time as the unit answers.
+        </p>
+      )}
+      {keys.sending && <p class="busy">Sending {keys.sending}…</p>}
+      {keys.note && <p class={keys.note.bad ? "bad" : "muted"}>{keys.note.text}</p>}
 
       <p>
         <b>Last keys:</b>{" "}
-        {log.length === 0 ? (
+        {keys.log.length === 0 ? (
           <span class="muted">none yet</span>
         ) : (
-          log.map((l, i) => (
+          keys.log.map((l, i) => (
             <span key={`${l.at.getTime()}-${i}`} class="logkey">
               {i > 0 && " · "}
               {l.label} ({hhmmss(l.at)}){l.note && <span class={l.bad ? "bad" : "muted"}> {l.note}</span>}
@@ -288,9 +284,11 @@ export function RemotePanelView(props: {
         )}
       </p>
       <p class="note">
-        Keys change the unit exactly as its own panel does, including erasing and saving. A key is a quick press and
-        release (no holding), a pad plays at one fixed level, and the dial can't be turned from here: INC and DEC do
-        its job.
+        Keys change the unit exactly as its own panel does, including erasing and saving. A key goes down when you
+        press it and up when you let go; a pad plays at one fixed level. The dial sends one INC or DEC press a step{" "}
+        <span class="tag">untested</span>: drag round it, use the mouse wheel or trackpad over it, or focus it and use
+        the arrow keys. Steps wait their turn (shown on the dial) and are dropped on STOP, Release all, or when the unit
+        goes.
       </p>
       <details class="more">
         <summary>Details</summary>
@@ -307,6 +305,12 @@ export function RemotePanelView(props: {
             Every key's code comes from the firmware's own key table. STOP, PATTERN/SONG, DRUM SET, EFFECTS, ERASE,
             SAVE/COPY, SYSTEM SETUP and REC have been tried on a unit; the rest are <span class="tag">untested</span>.
             Which PAGE key is up and which is down is inferred from the manual.
+          </li>
+          <li>
+            Held keys are let go by the page on Release all, Escape, STOP (before STOP is sent), when another step or
+            tab takes the unit, when you leave this view or close the tab, and when the unit hasn't answered for 2 s.
+            If the MIDI port goes there is nothing to send to: the page says so, and the key may still be held on the
+            unit.
           </li>
           <li>The REC and TEMPO lights are drawn but not read from the unit.</li>
         </ul>

@@ -19,6 +19,8 @@
   --lcd-edge: #b4c39c;
   --lcd-text: #1f2a14;
   --lcd-stale: #6f7a62;
+  --lit: #e0642b;
+  --lit-bg: #ffe3d4;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -38,6 +40,8 @@
     --well: #1c1c20;
     --keycap: #34343b;
     --keyedge: #5d5d66;
+    --lit: #ff8a4c;
+    --lit-bg: #4a2616;
     --printed: #8a8a93;
     --lcd: #1f2a1a;
     --lcd-edge: #2e3d27;
@@ -264,11 +268,30 @@ svg.hat { vertical-align: -1px; stroke: currentColor; stroke-width: 1.6; }
 .lamp { width: 9px; height: 9px; border-radius: 50%; background: var(--well); border: 1px solid var(--keyedge); }
 .dial { display: flex; flex-direction: column; align-items: center; gap: 4px; justify-content: flex-start; }
 .knob {
-  position: relative; display: block; width: 100%; aspect-ratio: 1; border-radius: 50%;
-  border: 2px solid var(--keyedge); background: radial-gradient(circle at 50% 45%, var(--keycap), var(--well)); cursor: not-allowed;
+  position: relative; display: block; width: 100%; aspect-ratio: 1; border-radius: 50%; touch-action: none; user-select: none;
+  border: 2px solid var(--keyedge); background: radial-gradient(circle at 50% 45%, var(--keycap), var(--well)); cursor: grab;
 }
-.dimple { position: absolute; left: 39%; top: 8%; width: 22%; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--keyedge); background: var(--well); }
-.diall { font-size: clamp(9px, 1cqi, 11px); font-weight: 600; color: var(--muted); white-space: nowrap; }
+.knob:active { cursor: grabbing; }
+.knob.off { cursor: not-allowed; opacity: 0.6; }
+.knob:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.knob.busy { border-color: var(--lit); }
+.dimple {
+  position: absolute; inset: 0; border-radius: 50%; transition: transform 0.12s ease-out; pointer-events: none;
+}
+.dimple::before {
+  content: ""; position: absolute; left: 39%; top: 8%; width: 22%; aspect-ratio: 1; border-radius: 50%;
+  border: 1.5px solid var(--keyedge); background: var(--well);
+}
+.dial-pending {
+  position: absolute; right: -6%; top: -6%; min-width: 1.9em; padding: 1px 5px; border-radius: 999px; text-align: center;
+  font-size: clamp(10px, 1.1cqi, 13px); font-weight: 700; background: var(--lit); color: #fff; font-variant-numeric: tabular-nums;
+}
+.sr18 .key.down { transform: translateY(1px); box-shadow: none; background: var(--well); }
+.sr18 .key.latched { background: var(--lit-bg); border-color: var(--lit); border-style: solid; box-shadow: 0 0 0 2px var(--lit); color: var(--text); }
+.sr18 .key.latched::before {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--lit);
+}
+.diall { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: clamp(9px, 1cqi, 11px); font-weight: 600; color: var(--muted); white-space: nowrap; }
 
 @container (max-width: 639px) {
   .sr18-frame { aspect-ratio: auto; display: flex; flex-direction: column; gap: 14px; padding: 10px; }
@@ -294,6 +317,39 @@ svg.hat { vertical-align: -1px; stroke: currentColor; stroke-width: 1.6; }
 .panel-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 .legend-key { display: inline-block; width: 22px; height: 14px; border: 1.5px dashed var(--keyedge); border-radius: 3px; position: relative; vertical-align: -2px; background: var(--keycap); }
 .legend-key::after { content: ""; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--tag-text); }
+.legend-key.latched { border: 1.5px solid var(--lit); background: var(--lit-bg); box-shadow: 0 0 0 1.5px var(--lit); }
+.legend-key.latched::after { left: 2px; right: auto; background: var(--lit); }
+.hold-bar { gap: 6px 12px; align-items: center; margin: 6px 0; }
+.hold-bar .small { flex: 1 1 18em; min-width: 0; }
+
+/* The MIDI log (MidiLogView.tsx). */
+.mlog-bar { gap: 8px; }
+.mlog-list { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; max-height: 70vh; overflow: auto; }
+.mlog-line {
+  display: grid; grid-template-columns: 7.6em 1.2em minmax(0, 1fr) minmax(0, 22em); gap: 2px 8px; padding: 3px 8px;
+  border-bottom: 1px solid var(--line); font-size: 0.85rem; align-items: baseline;
+}
+.mlog-line:last-child { border-bottom: 0; }
+.mlog-line.folded { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.mlog-t { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mlog-dir { font-weight: 700; }
+.mlog-line.out .mlog-dir { color: var(--accent); }
+.mlog-line.in .mlog-dir { color: var(--ok); }
+.mlog-text { min-width: 0; overflow-wrap: anywhere; }
+.mlog-hex { color: var(--muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+.mlog-copy { width: 100%; box-sizing: border-box; font-size: 0.78rem; }
+@media (max-width: 640px) {
+  .mlog-line { grid-template-columns: 7.2em 1.2em minmax(0, 1fr); }
+  .mlog-hex { grid-column: 3; }
+}
+
+/* Help (HelpView.tsx). */
+.help-toc { margin: 4px 0 12px; line-height: 1.8; }
+.help-sec { margin: 18px 0; }
+.help-sec h3 { margin: 0 0 6px; }
+table.help-table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+table.help-table th, table.help-table td { border-bottom: 1px solid var(--line); padding: 4px 8px 4px 0; text-align: left; vertical-align: top; }
+table.help-table td:first-child { color: var(--muted); white-space: nowrap; }
 details.more { margin: 8px 0; }
 details.more summary { cursor: pointer; color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

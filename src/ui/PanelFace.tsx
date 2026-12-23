@@ -8,10 +8,17 @@
  * scrolls sideways.
  *
  * `PadGrid` is the pads block on its own, with whatever each pad should show (the Banks step puts files on it).
+ *
+ * Drawing only: no MIDI here. State comes in (the screen, each key's state, the dial's waiting steps) and only three
+ * things go out: a key went down (with Shift or not), a key came up, the dial turned by n steps. What is sent is
+ * decided in panelKeys.ts; where everything sits and what it is called, in panelLayout.ts.
  */
 import type { ComponentChildren } from "preact";
+import { useRef, useState } from "preact/hooks";
 import {
   DIAL,
+  DIAL_STEP_DEG,
+  DIAL_STEP_PX,
   FRAME,
   GROUPS,
   HAT_WORDS,
@@ -38,6 +45,28 @@ export interface KeyState {
   /** Not sent and why (the tooltip). */
   disabled?: string | true;
   untested?: boolean;
+  /** Its key-down went out and its key-up hasn't (drawn pressed). */
+  held?: boolean;
+  /** Held by a latch (drawn lit, aria-pressed). */
+  latched?: boolean;
+}
+
+/** The dial as the page shows it: steps waiting to be sent, and whether it can be turned. */
+export interface DialState {
+  /** + INC steps, - DEC steps, waiting. */
+  pending: number;
+  /** Why it can't be turned now, if it can't. */
+  disabled?: string;
+  untested?: boolean;
+}
+
+/** What the drawing says happened. Nothing else comes out of it: no MIDI is sent from here. */
+export interface PanelEvents {
+  /** A key went down; `latch` when Shift was held. */
+  onKeyDown(code: number, opts: { latch: boolean }): void;
+  onKeyUp(code: number): void;
+  /** The dial turned `n` steps: + clockwise, - anticlockwise. */
+  onTurn(n: number): void;
 }
 
 function group(id: string): PanelGroup {
@@ -147,18 +176,130 @@ function KeyLabel({ k }: { k: PanelKey }) {
   );
 }
 
+/** One step of the dial in words: "3 steps up waiting". */
+export function pendingText(n: number): string {
+  if (!n) return "";
+  const k = Math.abs(n);
+  return `${k} step${k === 1 ? "" : "s"} ${n > 0 ? "up (INC)" : "down (DEC)"} waiting`;
+}
+
+/**
+ * The VALUE / TEMPO dial: turned by dragging round it, by the mouse wheel or trackpad over it, or by the arrow keys
+ * when it has the focus. Each step is reported (`onTurn`); the steps still waiting are shown on it.
+ */
+export function Dial(props: { dial: DialState; onTurn: (n: number) => void }) {
+  const { dial } = props;
+  const [rot, setRot] = useState(0);
+  const drag = useRef<{ id: number; cx: number; cy: number; last: number; acc: number } | null>(null);
+  const wheel = useRef(0);
+  const off = !!dial.disabled;
+  const turn = (n: number) => {
+    if (!n || off) return;
+    setRot((r) => r + n * DIAL_STEP_DEG);
+    props.onTurn(n);
+  };
+  const angle = (x: number, y: number, cx: number, cy: number) => (Math.atan2(y - cy, x - cx) * 180) / Math.PI;
+  const label = `VALUE / TEMPO dial: drag round it, use the mouse wheel over it, or the arrow keys. Each step is one press of INC or DEC${dial.untested ? " (untested on a unit)" : ""}${dial.disabled ? `. Not now: ${dial.disabled}` : ""}`;
+  const waiting = pendingText(dial.pending);
+  return (
+    <span
+      class={`knob${off ? " off" : ""}${dial.pending ? " busy" : ""}`}
+      role="spinbutton"
+      tabIndex={off ? -1 : 0}
+      aria-label={label}
+      aria-valuetext={waiting || "nothing waiting"}
+      aria-disabled={off || undefined}
+      title={label}
+      onKeyDown={(e) => {
+        const n = e.key === "ArrowUp" || e.key === "ArrowRight" ? 1 : e.key === "ArrowDown" || e.key === "ArrowLeft" ? -1 : 0;
+        if (!n) return;
+        e.preventDefault();
+        turn(n);
+      }}
+      onWheel={(e) => {
+        if (off) return;
+        e.preventDefault();
+        const px = e.deltaMode === 1 ? e.deltaY * 20 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+        // a mouse wheel's notch (100 px or more at once) is one step; a trackpad's small deltas add up
+        if (Math.abs(px) >= 100) {
+          wheel.current = 0;
+          return turn(px < 0 ? 1 : -1);
+        }
+        wheel.current -= px;
+        const n = Math.trunc(wheel.current / DIAL_STEP_PX);
+        wheel.current -= n * DIAL_STEP_PX;
+        turn(n);
+      }}
+      onPointerDown={(e) => {
+        if (off || e.button !== 0) return;
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+        drag.current = { id: e.pointerId, cx, cy, last: angle(e.clientX, e.clientY, cx, cy), acc: 0 };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || d.id !== e.pointerId) return;
+        const a = angle(e.clientX, e.clientY, d.cx, d.cy);
+        let diff = a - d.last;
+        if (diff > 180) diff -= 360;
+        if (diff < -180) diff += 360;
+        d.last = a;
+        d.acc += diff; // clockwise on screen is a positive angle (y grows downwards)
+        const n = Math.trunc(d.acc / DIAL_STEP_DEG);
+        d.acc -= n * DIAL_STEP_DEG;
+        turn(n);
+      }}
+      onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}
+    >
+      <span class="dimple" style={{ transform: `rotate(${rot}deg)` }} />
+      {waiting && (
+        <span class="dial-pending" aria-hidden="true">
+          {dial.pending > 0 ? `+${dial.pending}` : `−${-dial.pending}`}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function PanelFace(props: {
   /** The screen's content (the page's 24 characters). */
   screen: ComponentChildren;
-  /** Each key's state: disabled (with the reason), untested. */
+  /** Each key's state: disabled (with the reason), untested, held, latched. */
   keyState: (k: { code: number }) => KeyState;
-  onPress: (k: PanelKey | PanelPad, name: string) => void;
-  /** Under the dial, in place of the printed label's tooltip. */
-  dialNote: string;
-}) {
+  dial: DialState;
+} & PanelEvents) {
   const top = group("top");
   const left = group("left");
   const right = group("right");
+  /** Keys pressed by a pointer: their click (which follows the pointer's up) is not a second press. */
+  const byPointer = useRef(new Set<number>());
+  const handlers = (code: number, off: boolean) => ({
+    onPointerDown: (e: PointerEvent) => {
+      if (off || e.button !== 0) return;
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      byPointer.current.add(code);
+      props.onKeyDown(code, { latch: e.shiftKey });
+    },
+    onPointerUp: () => {
+      if (!byPointer.current.has(code)) return;
+      props.onKeyUp(code);
+      setTimeout(() => byPointer.current.delete(code), 0); // the click that follows is this press's own
+    },
+    onPointerCancel: () => {
+      if (byPointer.current.delete(code)) props.onKeyUp(code);
+    },
+    onClick: (e: MouseEvent) => {
+      if (off) return;
+      if (byPointer.current.has(code)) return; // the pointer's down and up were sent already
+      // the keyboard (Enter, Space) or a click with no pointer events: a whole press
+      props.onKeyDown(code, { latch: e.shiftKey });
+      props.onKeyUp(code);
+    },
+  });
+  const stateClass = (s: KeyState) => `${s.untested ? " untested" : ""}${s.latched ? " latched" : s.held ? " down" : ""}`;
   const button = (k: PanelKey, g: PanelGroup) => {
     const s = props.keyState(k);
     const refused = k.refused;
@@ -166,18 +307,21 @@ export function PanelFace(props: {
     const why = refused ?? (typeof s.disabled === "string" ? s.disabled : undefined);
     const title = refused
       ? refused
-      : [k.name + (k.sub ? ` ${k.sub}` : ""), s.untested ? "untested on a unit" : "tried on a unit", k.hint, why].filter(Boolean).join(" · ");
+      : [k.name + (k.sub ? ` ${k.sub}` : ""), s.untested ? "untested on a unit" : "tried on a unit", s.latched ? "held: press again to let go" : "", k.hint, why]
+          .filter(Boolean)
+          .join(" · ");
     return (
       <button
         key={k.code}
         type="button"
-        class={`key${s.untested ? " untested" : ""}${refused ? " refused" : ""}${k.code === 42 ? " big" : ""}`}
+        class={`key${stateClass(s)}${refused ? " refused" : ""}${k.code === 42 ? " big" : ""}`}
         data-code={k.code}
         style={at(g, boxOf(k.cx, k.cy, k.w, k.h))}
         disabled={disabled}
         title={title}
         aria-label={refused ? `${k.name} (${refused})` : k.name}
-        onClick={() => !refused && props.onPress(k, k.name)}
+        aria-pressed={s.latched ? "true" : undefined}
+        {...handlers(k.code, disabled)}
       >
         <KeyLabel k={k} />
       </button>
@@ -204,10 +348,10 @@ export function PanelFace(props: {
               </span>
             ))}
           <div class="dial" style={{ ...at(top, [DIAL.cx - DIAL.d / 2, 5.6, DIAL.cx + DIAL.d / 2, 37.5]), ...dialSize }}>
-            <span class="knob" role="img" aria-label={`VALUE / TEMPO dial: ${props.dialNote}`} title={props.dialNote}>
-              <span class="dimple" />
+            <Dial dial={props.dial} onTurn={props.onTurn} />
+            <span class="diall">
+              VALUE / TEMPO{props.dial.untested && " "}{props.dial.untested && <span class="tag" title="INC and DEC have not been tried on a unit">untested</span>}
             </span>
-            <span class="diall">VALUE / TEMPO</span>
           </div>
         </Group>
         <Group g={left}>
@@ -225,7 +369,7 @@ export function PanelFace(props: {
               <button
                 key={p.code}
                 type="button"
-                class={`key padkey${s.untested ? " untested" : ""}`}
+                class={`key padkey${stateClass(s)}`}
                 data-code={p.code}
                 style={style}
                 disabled={!!s.disabled}
@@ -233,7 +377,7 @@ export function PanelFace(props: {
                 title={[label, s.untested ? "untested on a unit" : "tried on a unit", typeof s.disabled === "string" ? s.disabled : ""]
                   .filter(Boolean)
                   .join(" · ")}
-                onClick={() => props.onPress(p, `Pad ${p.pad} ${p.name}`)}
+                {...handlers(p.code, !!s.disabled)}
               >
                 <PadFace p={p} />
               </button>

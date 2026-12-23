@@ -8,8 +8,11 @@
  * - Codes are the firmware's key numbers (KEYS in src/write/stub.ts): all 48 are on the panel, one control each.
  * - The PAGE pair: the upper key (△ PAGE) is taken as code 26 (PAGE_RIGHT, "next") and the lower (▽ PAGE) as 34,
  *   from the manual's "page up / page right" wording and the firmware's names. Inferred, not tried on a unit.
- * - Not keys: the VALUE / TEMPO dial (an encoder: INC and DEC do its job here), the REC and TEMPO lights, the screen.
- *   The volume knob and the power switch are on the back.
+ * - Not keys: the VALUE / TEMPO dial (an encoder: here each step of it is one press of INC or DEC, `DIAL_KEYS`), the
+ *   REC and TEMPO lights, the screen. The volume knob and the power switch are on the back.
+ * - What may be sent is here too: `refused` keys are drawn and never sent (down or up), and only `LATCHABLE` keys can
+ *   be held down from the page. This file is the panel's whole description: the drawing (PanelFace.tsx) and the key
+ *   sending (panelKeys.ts) read it, and neither adds to it.
  */
 import { KEYS } from "../write/stub";
 
@@ -189,4 +192,34 @@ export function aspectOf(b: Box, stretch = 1): number {
 /** Which group a point of the grid is in. */
 export function groupAt(x: number, y: number): PanelGroup {
   return GROUPS.find((g) => x >= g.box[0] && x <= g.box[2] && y >= g.box[1] && y <= g.box[3]) ?? (GROUPS[0] as PanelGroup);
+}
+
+/**
+ * Keys that may be held down from the page (latched: key-down sent, key-up only when let go). Only MUTE to start:
+ * any other key is added here only after it has been held on a unit and let go again without harm.
+ */
+export const LATCHABLE: ReadonlySet<number> = new Set([KEYS.MUTE as number]);
+/** Why the others can't be held yet, for the page. */
+export const LATCH_ONLY_NOTE = "Only MUTE can be held from the page for now: every other key needs a test on a unit first.";
+/** The one untested use of a held key, for its label. */
+export const LATCH_UNTESTED = "a held key as a modifier: untested; try MUTE+BASS";
+
+/** The VALUE / TEMPO dial's steps: each one press of INC (a step clockwise) or DEC (anticlockwise). */
+export const DIAL_KEYS = { inc: KEYS.INC as number, dec: KEYS.DEC as number } as const;
+/** Degrees of drag round the dial for one step. */
+export const DIAL_STEP_DEG = 30;
+/** Wheel or trackpad travel (pixels) for one step. */
+export const DIAL_STEP_PX = 60;
+/** Steps waiting to be sent, at most (more are dropped, so a fast spin never piles up). */
+export const DIAL_MAX_PENDING = 12;
+
+/** Every code drawn as refused (never sent, down or up). */
+export const REFUSED_ON_PANEL: ReadonlySet<number> = new Set(KEYS_ON_PANEL.filter((k) => k.refused).map((k) => k.code));
+
+/** A key's printed name by code ("MUTE", "Pad 1 Kick"). */
+export function keyName(code: number): string {
+  const k = KEYS_ON_PANEL.find((x) => x.code === code);
+  if (k) return k.name;
+  const p = PADS.find((x) => x.code === code);
+  return p ? `Pad ${p.pad} ${p.name}` : `key ${code}`;
 }
