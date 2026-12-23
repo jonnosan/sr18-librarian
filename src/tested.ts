@@ -479,6 +479,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "loader.long-gaps",
     what: "Whether the boot loader minds long gaps between messages, when the browser slows a tab in the background",
+    tested: {
+      date: "2026-12-24",
+      how: "a recovery of one sector sent with a 1.2 s pause after every 20 blocks and one 15 s pause halfway (a background tab's timers slow to about 1 s): the counter ended at 4735k, no checksum error, and after a power-cycle all 252 sectors matched the backup",
+    },
   },
   {
     id: "backup.sector-hash",

@@ -103,6 +103,7 @@ describe("the claims", () => {
         "firmware.revert",
         "firmware.install-browser",
         "display.glass-words",
+        "loader.long-gaps",
         "bank.plays-after-power-cycle",
         "bank.empty-pad-level",
         "cable.thru-test",
