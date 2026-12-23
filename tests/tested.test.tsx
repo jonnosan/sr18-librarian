@@ -8,10 +8,25 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "preact";
-import { CLAIMS, KEY_CLAIM_NAMES, LATCH_TESTED, TESTED_KEYS, claim, isTested, overrideTestedForTest } from "../src/tested";
+import {
+  CLAIMS,
+  KEY_CLAIM_NAMES,
+  LATCH_TESTED,
+  TESTED_KEYS,
+  claim,
+  isTested,
+  overrideTestedForTest,
+} from "../src/tested";
 import { IfUntested, Untested } from "../src/ui/Untested";
-import { KEYS, REFUSED_KEYS, TESTED_KEYS as STUB_TESTED_KEYS } from "../src/write/stub";
-import { LATCHABLE, LATCH_TESTED as LAYOUT_LATCH_TESTED } from "../src/ui/panelLayout";
+import {
+  KEYS,
+  REFUSED_KEYS,
+  TESTED_KEYS as STUB_TESTED_KEYS,
+} from "../src/write/stub";
+import {
+  LATCHABLE,
+  LATCH_TESTED as LAYOUT_LATCH_TESTED,
+} from "../src/ui/panelLayout";
 import { TriedList } from "../src/ui/HelpView";
 
 const SRC = join(process.cwd(), "src");
@@ -19,7 +34,11 @@ const SRC = join(process.cwd(), "src");
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
     const p = join(dir, n);
-    return statSync(p).isDirectory() ? sources(p) : /\.tsx?$/.test(n) ? [p] : [];
+    return statSync(p).isDirectory()
+      ? sources(p)
+      : /\.tsx?$/.test(n)
+        ? [p]
+        : [];
   });
 }
 
@@ -53,22 +72,38 @@ describe("the claims", () => {
   });
 
   it("one claim per key code, RECORD SETUP aside, and one per key that can be held", () => {
-    const keyIds = CLAIMS.filter((c) => c.id.startsWith("key:")).map((c) => Number(c.id.slice(4)));
+    const keyIds = CLAIMS.filter((c) => c.id.startsWith("key:")).map((c) =>
+      Number(c.id.slice(4)),
+    );
     const codes = Object.values(KEYS).filter((c) => !REFUSED_KEYS.has(c));
     expect(keyIds.sort((a, b) => a - b)).toEqual(codes.sort((a, b) => a - b));
     expect(keyIds).not.toContain(9);
-    const latchIds = CLAIMS.filter((c) => c.id.startsWith("latch:")).map((c) => Number(c.id.slice(6)));
+    const latchIds = CLAIMS.filter((c) => c.id.startsWith("latch:")).map((c) =>
+      Number(c.id.slice(6)),
+    );
     expect(new Set(latchIds)).toEqual(new Set(LATCHABLE));
   });
 
   it("what has been tried on a unit (23 Dec 2026): every key but 9, every held key, and these; the sets are the same where they always lived", () => {
-    expect([...TESTED_KEYS].sort((a, b) => a - b)).toEqual([...KEY_CLAIM_NAMES.keys()].sort((a, b) => a - b));
+    expect([...TESTED_KEYS].sort((a, b) => a - b)).toEqual(
+      [...KEY_CLAIM_NAMES.keys()].sort((a, b) => a - b),
+    );
     expect(new Set(LATCH_TESTED)).toEqual(new Set(LATCHABLE));
     expect(STUB_TESTED_KEYS).toBe(TESTED_KEYS);
     expect(LAYOUT_LATCH_TESTED).toBe(LATCH_TESTED);
-    const others = CLAIMS.filter((c) => c.tested && !/^(key|latch):/.test(c.id)).map((c) => c.id);
+    const others = CLAIMS.filter(
+      (c) => c.tested && !/^(key|latch):/.test(c.id),
+    ).map((c) => c.id);
     expect(others.sort()).toEqual(
-      ["stub.gap-place", "dial.inc-dec", "hihat.meanings", "keys.idle-bytes", "display.chars-past-16", "display.indicators"].sort(),
+      [
+        "stub.gap-place",
+        "backup.sector-hash",
+        "dial.inc-dec",
+        "hihat.meanings",
+        "keys.idle-bytes",
+        "display.chars-past-16",
+        "display.indicators",
+      ].sort(),
     );
   });
 });
@@ -81,7 +116,9 @@ describe("the page's tags", () => {
     for (const f of files) {
       if (f.endsWith("tested.ts")) continue; // its own doc comment shows the form
       const text = readFileSync(f, "utf8");
-      for (const m of text.matchAll(/<(?:If)?Untested\s+claim=(?:"([^"]+)"|\{`([^`]+)`\})/g)) {
+      for (const m of text.matchAll(
+        /<(?:If)?Untested\s+claim=(?:"([^"]+)"|\{`([^`]+)`\})/g,
+      )) {
         n++;
         const id = m[1] ?? m[2]!;
         if (id.includes("${")) {
@@ -91,7 +128,8 @@ describe("the page's tags", () => {
           expect(claim(id), `${f}: ${id}`).toBeDefined();
         }
       }
-      for (const m of text.matchAll(/isTested\("([^"]+)"\)/g)) expect(claim(m[1]!), `${f}: ${m[1]}`).toBeDefined();
+      for (const m of text.matchAll(/isTested\("([^"]+)"\)/g))
+        expect(claim(m[1]!), `${f}: ${m[1]}`).toBeDefined();
     }
     expect(n).toBeGreaterThan(30);
   });
@@ -115,7 +153,9 @@ describe("the page's tags", () => {
       </p>,
     );
     expect(el.querySelector(".tag")!.textContent).toBe("untested");
-    expect(el.querySelector(".tag")!.getAttribute("title")).toContain(claim(id)!.what);
+    expect(el.querySelector(".tag")!.getAttribute("title")).toContain(
+      claim(id)!.what,
+    );
     expect(el.textContent).toBe("Go back untested Not yet run on a unit.");
     overrideTestedForTest(id, true);
     render(
@@ -136,6 +176,11 @@ describe("the page's tags", () => {
     expect(mute.closest("ul")!.classList.contains("tried")).toBe(true);
     expect(mute.textContent).toContain("2026-12-23");
     expect(mute.textContent).toContain("the drum mute toggled");
-    expect(el.querySelector('[id="claim-stub.v2"]')!.closest("ul")!.classList.contains("not-tried")).toBe(true);
+    expect(
+      el
+        .querySelector('[id="claim-stub.v2"]')!
+        .closest("ul")!
+        .classList.contains("not-tried"),
+    ).toBe(true);
   });
 });

@@ -464,6 +464,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "backup.sector-hash",
     what: "The factory-sound backup's check of each sector against the unit's own hash",
+    tested: {
+      date: "2026-12-23",
+      how: "bank 00 backed up through the page (1 MB, about 17 min over a USB MIDI interface): all 8 sectors matched the unit's own hash, and each equals the same sector read another way (the boot loader dump, the V2.07 app image, the CLI dump, or the sectors an earlier install wrote)",
+    },
   },
   {
     id: "backup.rate-hours",
