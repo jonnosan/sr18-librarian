@@ -528,6 +528,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "bank.plays-after-power-cycle",
     what: "A sample written from the browser playing after a power-cycle",
+    tested: {
+      date: "2026-12-24",
+      how: "3 tone WAVs (440 Hz / 1 kHz / 2.5 kHz, 400/300/200 ms) built into a Drum Set and written from the page (4 sectors, writer v1); after a power-cycle DRUM pads 1-3 played them over line-in: 440/1000/2500 Hz, 409/309/209 ms",
+    },
   },
   {
     id: "bank.minimal-image",
@@ -536,6 +540,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "bank.empty-pad-level",
     what: "A written Drum Set's empty pads at level 0",
+    tested: {
+      date: "2026-12-24",
+      how: "the same Drum Set's 9 empty DRUM pads played over line-in: all at the noise floor",
+    },
   },
   {
     id: "soundrom.other-versions",

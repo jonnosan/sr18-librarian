@@ -99,6 +99,8 @@ describe("the claims", () => {
         "stub.gap-place",
         "restore.user-memory",
         "restore.factory-rom",
+        "bank.plays-after-power-cycle",
+        "bank.empty-pad-level",
         "cable.thru-test",
         "page-keys.mapping",
         "lcd.field1-line",
