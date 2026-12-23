@@ -30,19 +30,64 @@ export interface Claim {
  * here: it is refused (it froze a unit twice), so it is never sent and makes no claim.
  */
 export const KEY_CLAIM_NAMES: ReadonlyMap<number, string> = new Map([
-  [1, "PRESET/USER"], [2, "PATTERN/SONG"], [3, "Number 1"], [4, "Number 2"], [5, "Number 3"], [6, "Number 4"],
-  [7, "Number 5"], [8, "DEC"], [10, "DRUM SET"], [11, "Number 6"], [12, "Number 7"], [13, "Number 8"],
-  [14, "Number 9"], [15, "Number 0"], [16, "INC"], [17, "EFFECTS"], [18, "ERASE"], [19, "PLAY (PAUSE)"],
-  [20, "STOP"], [21, "A"], [22, "B"], [23, "FILL"], [24, "SAVE/COPY"], [25, "SYSTEM SETUP"], [26, "PAGE up"],
-  [27, "Pad 7 Tom 1"], [28, "Pad 8 Tom 2"], [29, "Pad 9 Tom 3"], [30, "Pad 10 Crash"], [31, "Pad 11 Ride"],
-  [32, "Pad 12 Bell"], [33, "STEP EDIT"], [34, "PAGE down"], [35, "Pad 1 Kick"], [36, "Pad 2 Snare 1"],
-  [37, "Pad 3 Snare 2"], [38, "Pad 4 HiHat"], [39, "Pad 5 HiHat"], [40, "Pad 6 HiHat"], [41, "REC (ENTER)"],
-  [42, "TAP TEMPO"], [43, "DRUM"], [44, "PERC"], [45, "BASS"], [46, "PATTERN PLAY"], [47, "ROLL"], [48, "MUTE"],
+  [1, "PRESET/USER"],
+  [2, "PATTERN/SONG"],
+  [3, "Number 1"],
+  [4, "Number 2"],
+  [5, "Number 3"],
+  [6, "Number 4"],
+  [7, "Number 5"],
+  [8, "DEC"],
+  [10, "DRUM SET"],
+  [11, "Number 6"],
+  [12, "Number 7"],
+  [13, "Number 8"],
+  [14, "Number 9"],
+  [15, "Number 0"],
+  [16, "INC"],
+  [17, "EFFECTS"],
+  [18, "ERASE"],
+  [19, "PLAY (PAUSE)"],
+  [20, "STOP"],
+  [21, "A"],
+  [22, "B"],
+  [23, "FILL"],
+  [24, "SAVE/COPY"],
+  [25, "SYSTEM SETUP"],
+  [26, "PAGE up"],
+  [27, "Pad 7 Tom 1"],
+  [28, "Pad 8 Tom 2"],
+  [29, "Pad 9 Tom 3"],
+  [30, "Pad 10 Crash"],
+  [31, "Pad 11 Ride"],
+  [32, "Pad 12 Bell"],
+  [33, "STEP EDIT"],
+  [34, "PAGE down"],
+  [35, "Pad 1 Kick"],
+  [36, "Pad 2 Snare 1"],
+  [37, "Pad 3 Snare 2"],
+  [38, "Pad 4 HiHat"],
+  [39, "Pad 5 HiHat"],
+  [40, "Pad 6 HiHat"],
+  [41, "REC (ENTER)"],
+  [42, "TAP TEMPO"],
+  [43, "DRUM"],
+  [44, "PERC"],
+  [45, "BASS"],
+  [46, "PATTERN PLAY"],
+  [47, "ROLL"],
+  [48, "MUTE"],
 ]);
 
 /** The keys that may be held from the page (src/ui/panelLayout.ts LATCHABLE), by code. */
 export const LATCH_CLAIM_NAMES: ReadonlyMap<number, string> = new Map([
-  [48, "MUTE"], [42, "TAP TEMPO"], [47, "ROLL"], [18, "ERASE"], [41, "REC"], [2, "PATTERN/SONG"], [23, "FILL"],
+  [48, "MUTE"],
+  [42, "TAP TEMPO"],
+  [47, "ROLL"],
+  [18, "ERASE"],
+  [41, "REC"],
+  [2, "PATTERN/SONG"],
+  [23, "FILL"],
 ]);
 
 const PRESSED = "tried on a unit";
@@ -62,7 +107,13 @@ const KEYS_TRIED: ReadonlyMap<number, Tried> = new Map([
   [24, { date: "2026-12-23", how: PRESSED }],
   [25, { date: "2026-12-23", how: PRESSED }],
   [41, { date: "2026-12-23", how: PRESSED }],
-  [43, { date: "2026-12-23", how: "pressed while MUTE was held from the page: the drum mute toggled" }],
+  [
+    43,
+    {
+      date: "2026-12-23",
+      how: "pressed while MUTE was held from the page: the drum mute toggled",
+    },
+  ],
   [
     48,
     {
@@ -70,30 +121,358 @@ const KEYS_TRIED: ReadonlyMap<number, Tried> = new Map([
       how: "held from the page (its held bit set), and held while DRUM was pressed: the drum mute toggled; every key byte put back",
     },
   ],
+  [
+    1,
+    {
+      date: "2026-12-23",
+      how: "pressed twice from the page: the pattern went to PRESET 00 (Rock 1) and back to USER 00; the PRESET / USER indicators followed",
+    },
+  ],
+  [
+    3,
+    {
+      date: "2026-12-23",
+      how: "with each number key, two presses chose patterns 12, 34, 56, 78, 90 and 00 (the screen's pattern number read back each time)",
+    },
+  ],
+  [
+    4,
+    {
+      date: "2026-12-23",
+      how: "with each number key, two presses chose patterns 12, 34, 56, 78, 90 and 00 (the screen's pattern number read back each time)",
+    },
+  ],
+  [
+    5,
+    {
+      date: "2026-12-23",
+      how: "with each number key, two presses chose patterns 12, 34, 56, 78, 90 and 00 (the screen's pattern number read back each time)",
+    },
+  ],
+  [
+    6,
+    {
+      date: "2026-12-23",
+      how: "with each number key, two presses chose patterns 12, 34, 56, 78, 90 and 00 (the screen's pattern number read back each time)",
+    },
+  ],
+  [
+    7,
+    {
+      date: "2026-12-23",
+      how: "with each number key, two presses chose patterns 12, 34, 56, 78, 90 and 00 (the screen's pattern number read back each time)",
+    },
+  ],
+  [
+    8,
+    {
+      date: "2026-12-23",
+      how: "pressed after INC twice: the pattern number went 02 to 01",
+    },
+  ],
+  [
+    11,
+    {
+      date: "2026-12-23",
+      how: "with each number key, two presses chose patterns 12, 34, 56, 78, 90 and 00 (the screen's pattern number read back each time)",
+    },
+  ],
+  [
+    12,
+    {
+      date: "2026-12-23",
+      how: "with each number key, two presses chose patterns 12, 34, 56, 78, 90 and 00 (the screen's pattern number read back each time)",
+    },
+  ],
+  [
+    13,
+    {
+      date: "2026-12-23",
+      how: "with each number key, two presses chose patterns 12, 34, 56, 78, 90 and 00 (the screen's pattern number read back each time)",
+    },
+  ],
+  [
+    14,
+    {
+      date: "2026-12-23",
+      how: "with each number key, two presses chose patterns 12, 34, 56, 78, 90 and 00 (the screen's pattern number read back each time)",
+    },
+  ],
+  [
+    15,
+    {
+      date: "2026-12-23",
+      how: "with each number key, two presses chose patterns 12, 34, 56, 78, 90 and 00 (the screen's pattern number read back each time)",
+    },
+  ],
+  [
+    16,
+    {
+      date: "2026-12-23",
+      how: "pressed twice: the pattern number went 00, 01, 02 (and turned the dial while TAP was held: the tempo went 125 to 127)",
+    },
+  ],
+  [
+    20,
+    {
+      date: "2026-12-23",
+      how: "pressed while playing: the unit stopped (its run flag and the PLAY light off)",
+    },
+  ],
+  [
+    21,
+    {
+      date: "2026-12-23",
+      how: "pressed after B: the A light and indicator back on, the pattern's A side shown",
+    },
+  ],
+  [
+    22,
+    {
+      date: "2026-12-23",
+      how: "pressed: the B indicator lit and the pattern's B side (EMPTY) shown",
+    },
+  ],
+  [
+    23,
+    {
+      date: "2026-12-23",
+      how: "pressed while playing: the fill played, then A switched to B, as the manual says",
+    },
+  ],
+  [
+    26,
+    {
+      date: "2026-12-23",
+      how: "pressed in SYSTEM SETUP: the page number went 1, 2, 3 (MIDI CH, DRUM IN, DRUM OUT)",
+    },
+  ],
+  [
+    27,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    28,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    29,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    30,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    31,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    32,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    33,
+    {
+      date: "2026-12-23",
+      how: "pressed: STEP EDIT lit and the step screen showed; pressed again: back to the pattern",
+    },
+  ],
+  [
+    34,
+    {
+      date: "2026-12-23",
+      how: "pressed in SYSTEM SETUP on page 3: back to page 2",
+    },
+  ],
+  [
+    35,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    36,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    37,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    38,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    39,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    40,
+    {
+      date: "2026-12-23",
+      how: "pressed from the page: each of the 12 pads sounded once, recorded through the line-in (on a user kit and on Rock 1's)",
+    },
+  ],
+  [
+    42,
+    {
+      date: "2026-12-23",
+      how: "held from the page with the dial turned: the tempo went 125 to 127 and back (Jonno also tapped the tempo from the page)",
+    },
+  ],
+  [
+    44,
+    {
+      date: "2026-12-23",
+      how: "pressed: the PERC indicator lit in place of DRUMS; while MUTE was held, it toggled the percussion mute (PERC flashed)",
+    },
+  ],
+  [
+    45,
+    {
+      date: "2026-12-23",
+      how: "pressed: the BASS and OCTAVE -1 indicators lit; while MUTE was held, it toggled the bass mute (BASS flashed)",
+    },
+  ],
+  [
+    46,
+    {
+      date: "2026-12-23",
+      how: "pressed: PATTERN PLAY lit and the screen showed PATTERN PLAY",
+    },
+  ],
+  [
+    47,
+    {
+      date: "2026-12-23",
+      how: "held from the page while pad 1 was held: pad 1 repeated every 120 ms (1/16 at 125 BPM), recorded through the line-in",
+    },
+  ],
 ]);
 
 const LATCH_TRIED: ReadonlyMap<number, Tried> = new Map([
-  [48, { date: "2026-12-23", how: "MUTE held from the page, then DRUM pressed: the drum mute toggled" }],
+  [
+    48,
+    {
+      date: "2026-12-23",
+      how: "MUTE held from the page, then DRUM pressed: the drum mute toggled",
+    },
+  ],
+  [
+    42,
+    {
+      date: "2026-12-23",
+      how: "held, then the dial turned: the tempo went 125 to 127 and back to 125",
+    },
+  ],
+  [
+    47,
+    {
+      date: "2026-12-23",
+      how: "held while pad 1 was held: the pad repeated at the quantize value (1/16)",
+    },
+  ],
+  [
+    18,
+    {
+      date: "2026-12-23",
+      how: "held while recording, with pad 1 held: pad 1's recorded hit was erased (gone from the next three loops)",
+    },
+  ],
+  [
+    41,
+    {
+      date: "2026-12-23",
+      how: "held, then PLAY pressed: recording started (REC light on, the metronome clicking); a pad hit was recorded and looped",
+    },
+  ],
+  [
+    2,
+    {
+      date: "2026-12-23",
+      how: "held, then PLAY pressed: the built-in demo played (PLAYING DEMO), as the manual says",
+    },
+  ],
+  [
+    23,
+    {
+      date: "2026-12-23",
+      how: "held past the downbeat while playing: the fill played and A came back (a short press switches to B), as the manual says",
+    },
+  ],
 ]);
 
 /** Everything that is not one key. */
 const OTHER_CLAIMS: readonly Claim[] = [
-  { id: "midi.permission", what: "Firefox's Web MIDI, which it keeps behind a site permission" },
-  { id: "cable.thru-test", what: "The cable test: one harmless SysEx that the SR-18 echoes back while its MIDI THRU is on" },
-  { id: "xr20", what: "An Akai XR20: recognised by its product byte, and every step of this page on it" },
+  {
+    id: "midi.permission",
+    what: "Firefox's Web MIDI, which it keeps behind a site permission",
+  },
+  {
+    id: "cable.thru-test",
+    what: "The cable test: one harmless SysEx that the SR-18 echoes back while its MIDI THRU is on",
+  },
+  {
+    id: "xr20",
+    what: "An Akai XR20: recognised by its product byte, and every step of this page on it",
+  },
   {
     id: "firmware.install-browser",
     what: "Putting V2.07 on a stock unit from the browser: built from Alesis' 1.02 update file and sent through Download Ready",
   },
   { id: "firmware.revert", what: "Going back to stock 1.02 from the browser" },
-  { id: "recovery.browser", what: "A recovery from the browser: one sound-ROM sector rebuilt through Download Ready" },
+  {
+    id: "recovery.browser",
+    what: "A recovery from the browser: one sound-ROM sector rebuilt through Download Ready",
+  },
   {
     id: "loader.long-gaps",
     what: "Whether the boot loader minds long gaps between messages, when the browser slows a tab in the background",
   },
-  { id: "backup.sector-hash", what: "The factory-sound backup's check of each sector against the unit's own hash" },
-  { id: "backup.rate-hours", what: "The factory-sound backup's rate over hours in a browser tab" },
-  { id: "capture.send-out", what: "Capturing a user-memory backup (the unit's SEND OUT MIDI) in the browser" },
+  {
+    id: "backup.sector-hash",
+    what: "The factory-sound backup's check of each sector against the unit's own hash",
+  },
+  {
+    id: "backup.rate-hours",
+    what: "The factory-sound backup's rate over hours in a browser tab",
+  },
+  {
+    id: "capture.send-out",
+    what: "Capturing a user-memory backup (the unit's SEND OUT MIDI) in the browser",
+  },
   {
     id: "capture.header-version",
     what: "What a V2.07 unit names in a SEND OUT MIDI dump's header (seen only from V1.02: its firmware and boot versions)",
@@ -102,7 +481,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
     id: "restore.user-memory",
     what: "Restoring patterns, songs and Drum Sets (user memory) from a captured backup, with its checks before the write",
   },
-  { id: "stub.v2", what: "Flash writer v2: absolute offsets, the bank selected by the writer itself with interrupts off" },
+  {
+    id: "stub.v2",
+    what: "Flash writer v2: absolute offsets, the bank selected by the writer itself with interrupts off",
+  },
   {
     id: "stub.gap-place",
     what: "The flash writers at their current place in RAM (moved out of the app's data block on 23 Dec 2026)",
@@ -111,34 +493,89 @@ const OTHER_CLAIMS: readonly Claim[] = [
       how: "v1 at 0x1FD000 and v2 at 0x1FC000 loaded and run on a unit: 256 KB staged through v1 and 32 KB through v2, each checked by the unit's hash; all 252 sound-ROM sectors hashed by both, equal sector for sector; one sector read through each, equal byte for byte (no erase or program run)",
     },
   },
-  { id: "bank.stereo-or-rate", what: "Stereo WAVs, or rates other than 22050 Hz, written to a pad as they are" },
-  { id: "bank.plays-after-power-cycle", what: "A sample written from the browser playing after a power-cycle" },
-  { id: "bank.minimal-image", what: "A Drum Set written without its user pattern and song (the minimal image)" },
-  { id: "bank.empty-pad-level", what: "A written Drum Set's empty pads at level 0" },
+  {
+    id: "bank.stereo-or-rate",
+    what: "Stereo WAVs, or rates other than 22050 Hz, written to a pad as they are",
+  },
+  {
+    id: "bank.plays-after-power-cycle",
+    what: "A sample written from the browser playing after a power-cycle",
+  },
+  {
+    id: "bank.minimal-image",
+    what: "A Drum Set written without its user pattern and song (the minimal image)",
+  },
+  {
+    id: "bank.empty-pad-level",
+    what: "A written Drum Set's empty pads at level 0",
+  },
   {
     id: "soundrom.other-versions",
     what: "Sound-ROM versions other than SOUNDROM V1.06d (the one the built-in factory table is from)",
   },
   {
     id: "display.indicators",
-    what:
-      "The screen's indicators and the lights, read from where the firmware keeps them (found off line in its code). " +
-      "Which word each indicator is on the glass is inferred (REVERB? and EQ/COMP? are guesses), and so is their layout here",
+    what: "The screen's indicators and the lights, read from where the firmware keeps them (found off line in its code)",
+    tested: {
+      date: "2026-12-23",
+      how: "each indicator and light read through the page followed the key that sets it: DRUMS / PERC / BASS (flashing when muted), A / B / FILL, PRESET / USER, PATTERN PLAY, STEP EDIT, SETUP + SYSTEM + PAGE, the PLAY and REC lights",
+    },
   },
-  { id: "display.chars-past-16", what: "How the unit lays out the screen's characters past the 16th" },
+  {
+    id: "display.chars-past-16",
+    what: "How the unit lays out the screen's characters past the 16th",
+    tested: {
+      date: "2026-12-23",
+      how: "the pattern number and tempo (or page number) after the 16th character read back as each key changed them: PATTERN 00-90, tempo 125-127, SYSTEM SETUP pages 1-3",
+    },
+  },
   {
     id: "display.tempo-light",
     what: "The TEMPO light, drawn pulsing once a beat at the tempo the screen shows (its own pulses are too short to read)",
   },
-  { id: "lcd.field1-line", what: "The screen's field 1 drawn on a second line under field 0 (not checked against the glass)" },
-  { id: "pads.light", what: "Whether, and when, the pads light up on an SR-18" },
-  { id: "hihat.meanings", what: "Which hi-hat sound each cymbal picture on pads 4-6 means (the manual doesn't say)" },
-  { id: "page-keys.mapping", what: "Which PAGE key is up and which is down (inferred from the manual)" },
-  { id: "dial.inc-dec", what: "The VALUE / TEMPO dial from the page: each step one press of INC or DEC" },
-  { id: "play.song-from-top", what: "PLAY (PAUSE) from the page starting a song from its top" },
+  {
+    id: "display.glass-words",
+    what: "Which word each indicator is on the glass (inferred from the pages that light it; REVERB and COMP/EQ are guesses)",
+  },
+  {
+    id: "lcd.field1-line",
+    what: "The screen's field 1 drawn on a second line under field 0 (not checked against the glass)",
+  },
+  {
+    id: "pads.light",
+    what: "Whether, and when, the pads light up on an SR-18",
+  },
+  {
+    id: "hihat.meanings",
+    what: "Which hi-hat sound each cymbal picture on pads 4-6 means (the manual doesn't say)",
+    tested: {
+      date: "2026-12-23",
+      how: "pads 4, 5, 6 played on Rock 1's kit and recorded: 125 ms, 342 ms, 729 ms long, so closed, half open, open, as the pictures show",
+    },
+  },
+  {
+    id: "page-keys.mapping",
+    what: "Which PAGE key is up and which is down (inferred from the manual)",
+  },
+  {
+    id: "dial.inc-dec",
+    what: "The VALUE / TEMPO dial from the page: each step one press of INC or DEC",
+    tested: {
+      date: "2026-12-23",
+      how: "turned from the page with TAP held: each step one INC or DEC, the tempo 125, 126, 127, then back",
+    },
+  },
+  {
+    id: "play.song-from-top",
+    what: "PLAY (PAUSE) from the page starting a song from its top",
+  },
   {
     id: "keys.idle-bytes",
     what: "Keys other than MUTE and DRUM pressed the way this page presses them (through the unit's idle key bytes)",
+    tested: {
+      date: "2026-12-23",
+      how: "every key but RECORD SETUP pressed this way from the page (23 Dec 2026), each checked by the screen read or the line-in",
+    },
   },
 ];
 
@@ -146,22 +583,37 @@ const OTHER_CLAIMS: readonly Claim[] = [
 export const CLAIMS: readonly Claim[] = [
   ...[...KEY_CLAIM_NAMES].map(([code, name]): Claim => {
     const tested = KEYS_TRIED.get(code);
-    return { id: `key:${code}`, what: `The ${name} key (code ${code}) pressed from the page`, ...(tested ? { tested } : {}) };
+    return {
+      id: `key:${code}`,
+      what: `The ${name} key (code ${code}) pressed from the page`,
+      ...(tested ? { tested } : {}),
+    };
   }),
   ...[...LATCH_CLAIM_NAMES].map(([code, name]): Claim => {
     const tested = LATCH_TRIED.get(code);
-    return { id: `latch:${code}`, what: `${name} held down from the page`, ...(tested ? { tested } : {}) };
+    return {
+      id: `latch:${code}`,
+      what: `${name} held down from the page`,
+      ...(tested ? { tested } : {}),
+    };
   }),
   ...OTHER_CLAIMS,
 ];
 
-export type ClaimId = `key:${number}` | `latch:${number}` | (typeof OTHER_CLAIMS)[number]["id"] | (string & {});
+export type ClaimId =
+  | `key:${number}`
+  | `latch:${number}`
+  | (typeof OTHER_CLAIMS)[number]["id"]
+  | (string & {});
 
 const BY_ID: ReadonlyMap<string, Claim> = new Map(CLAIMS.map((c) => [c.id, c]));
 
 /** For tests only: a claim's state as if it had (true) or had not (false) been tried; null puts it back. */
 const overrides = new Map<string, boolean>();
-export function overrideTestedForTest(id: string, tested: boolean | null): void {
+export function overrideTestedForTest(
+  id: string,
+  tested: boolean | null,
+): void {
   if (tested === null) overrides.delete(id);
   else overrides.set(id, tested);
 }
@@ -178,10 +630,14 @@ export function isTested(id: ClaimId): boolean {
 
 /** Key codes whose `key:N` claim is tested (fixed at load; the page's key marks read it). */
 export const TESTED_KEYS: ReadonlySet<number> = new Set(
-  [...KEY_CLAIM_NAMES.keys()].filter((code) => BY_ID.get(`key:${code}`)?.tested),
+  [...KEY_CLAIM_NAMES.keys()].filter(
+    (code) => BY_ID.get(`key:${code}`)?.tested,
+  ),
 );
 
 /** Key codes whose `latch:N` claim is tested: held from the page on a unit. */
 export const LATCH_TESTED: ReadonlySet<number> = new Set(
-  [...LATCH_CLAIM_NAMES.keys()].filter((code) => BY_ID.get(`latch:${code}`)?.tested),
+  [...LATCH_CLAIM_NAMES.keys()].filter(
+    (code) => BY_ID.get(`latch:${code}`)?.tested,
+  ),
 );

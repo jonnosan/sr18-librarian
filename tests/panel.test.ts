@@ -20,7 +20,8 @@ describe("the remote panel matches jtx-remote (vectors/panel.json)", () => {
   it("the key table, the tested and refused codes, the sim's playing screen, the key layer's constants", () => {
     expect({ ...W.KEYS }).toEqual(v.keys);
     // the page's tested keys (src/tested.ts) are jtx-remote's, plus the two tried through the idle key bytes
-    expect([...W.TESTED_KEYS].sort((a, b) => a - b)).toEqual([...v.tested, ...v.virtual_tested].sort((a: number, b: number) => a - b));
+    // every key jtx-remote has seen work is tried here too (the page has since tried every key but 9 on a unit)
+    for (const c of [...v.tested, ...v.virtual_tested]) expect(W.TESTED_KEYS.has(c)).toBe(true);
     expect([...W.REFUSED_KEYS]).toEqual(v.refused);
     expect([...K.VIRTUAL_TESTED].sort((a, b) => a - b)).toEqual(v.virtual_tested);
     expect([...K.AUTO_REPEAT].sort((a, b) => a - b)).toEqual(v.auto_repeat);

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "preact";
-import { CLAIMS, LATCH_TESTED, TESTED_KEYS, claim, isTested, overrideTestedForTest } from "../src/tested";
+import { CLAIMS, KEY_CLAIM_NAMES, LATCH_TESTED, TESTED_KEYS, claim, isTested, overrideTestedForTest } from "../src/tested";
 import { IfUntested, Untested } from "../src/ui/Untested";
 import { KEYS, REFUSED_KEYS, TESTED_KEYS as STUB_TESTED_KEYS } from "../src/write/stub";
 import { LATCHABLE, LATCH_TESTED as LAYOUT_LATCH_TESTED } from "../src/ui/panelLayout";
@@ -61,13 +61,15 @@ describe("the claims", () => {
     expect(new Set(latchIds)).toEqual(new Set(LATCHABLE));
   });
 
-  it("today's tried ones: ten keys, MUTE held and the writers' RAM place; the sets are the same where they always lived", () => {
-    expect([...TESTED_KEYS].sort((a, b) => a - b)).toEqual([2, 10, 17, 18, 19, 24, 25, 41, 43, 48]);
-    expect([...LATCH_TESTED]).toEqual([48]);
+  it("what has been tried on a unit (23 Dec 2026): every key but 9, every held key, and these; the sets are the same where they always lived", () => {
+    expect([...TESTED_KEYS].sort((a, b) => a - b)).toEqual([...KEY_CLAIM_NAMES.keys()].sort((a, b) => a - b));
+    expect(new Set(LATCH_TESTED)).toEqual(new Set(LATCHABLE));
     expect(STUB_TESTED_KEYS).toBe(TESTED_KEYS);
     expect(LAYOUT_LATCH_TESTED).toBe(LATCH_TESTED);
-    const tried = CLAIMS.filter((c) => c.tested).map((c) => c.id);
-    expect(tried.sort()).toEqual([...[...TESTED_KEYS].map((c) => `key:${c}`), "latch:48", "stub.gap-place"].sort());
+    const others = CLAIMS.filter((c) => c.tested && !/^(key|latch):/.test(c.id)).map((c) => c.id);
+    expect(others.sort()).toEqual(
+      ["stub.gap-place", "dial.inc-dec", "hihat.meanings", "keys.idle-bytes", "display.chars-past-16", "display.indicators"].sort(),
+    );
   });
 });
 

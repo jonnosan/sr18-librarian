@@ -129,7 +129,8 @@ describe("the Remote panel with the Demo unit", () => {
     expect(KEYS.PLAY).toBe(19);
     expect(KEYS.STOP).toBe(20);
     expect(keyBtn(KEYS.PLAY!).classList.contains("untested")).toBe(false);
-    expect(keyBtn(KEYS.STOP!).classList.contains("untested")).toBe(true);
+    // every key but RECORD SETUP has been tried on a unit (23 Dec 2026): none is drawn untested
+    expect(root.querySelectorAll(".sr18 .untested").length).toBe(0);
     // RECORD SETUP is drawn where it is on the unit, but disabled: it is never sent
     const recset = keyBtn(KEYS.RECSET!);
     expect(recset.disabled).toBe(true);
@@ -155,7 +156,7 @@ describe("the Remote panel with the Demo unit", () => {
     expect(root.textContent).toMatch(/Last keys: ERASE \(\d\d:\d\d:\d\d\) · STOP \(\d\d:\d\d:\d\d\) the unit stopped · PLAY/);
   });
 
-  it("PLAY that does not start a stopped unit is reported as untested; STOP that does not stop it too", async () => {
+  it("PLAY that does not start a stopped unit is reported; STOP that does not stop it too", async () => {
     await openRemote();
     const s = sim();
     const orig = s.setRunning.bind(s);
@@ -169,7 +170,7 @@ describe("the Remote panel with the Demo unit", () => {
     };
     s.setRunning(true);
     keyBtn(KEYS.STOP!).click();
-    await until(() => text().includes("the unit is still playing (code 20, untested)"));
+    await until(() => text().includes("the unit is still playing"));
   });
 
   it("PLAY (PAUSE) on a playing unit pauses it, and the log says so", async () => {
@@ -299,12 +300,13 @@ describe("the Remote panel is drawn as the unit's own panel", () => {
     expect(top(KEYS.PAD7!)).toBeLessThan(top(KEYS.PAD1!));
     expect(left(KEYS.PAD1!)).toBeLessThan(left(KEYS.PAD2!));
     expect(Math.abs(left(KEYS.PAD7!) - left(KEYS.PAD1!))).toBeLessThan(0.01);
-    // the number keys: 1-5 over 6-0; the dial is drawn turnable (INC and DEC), marked untested
+    // the number keys: 1-5 over 6-0; the dial is drawn turnable (INC and DEC), tried on a unit
     expect(top(KEYS.NUM1!)).toBeLessThan(top(KEYS.NUM6!));
     const knob = root.querySelector(".sr18 .knob")!;
-    expect(knob.getAttribute("aria-label")).toContain("Each step is one press of INC or DEC (untested on a unit)");
+    expect(knob.getAttribute("aria-label")).toContain("Each step is one press of INC or DEC");
+    expect(knob.getAttribute("aria-label")).not.toContain("untested");
     expect(knob.getAttribute("role")).toBe("spinbutton");
-    expect(root.querySelector(".sr18 .diall")!.textContent).toBe("VALUE / TEMPO untested");
+    expect(root.querySelector(".sr18 .diall")!.textContent).toBe("VALUE / TEMPO");
     // the stacked blocks keep their internal layout: each block's keys are placed inside it
     expect([...root.querySelectorAll(".sr18 .pgroup")].map((g) => g.getAttribute("aria-label"))).toEqual([
       "Screen and dial",
@@ -499,7 +501,7 @@ describe("the Panel's screen indicators and lights, from the Demo unit's model",
     expect(keyBtn(KEYS.A!).querySelector(".keyled")!.className).toContain("lit");
     expect(keyBtn(KEYS.PLAY!).querySelector(".keyled")!.className).not.toContain("lit");
     expect(keyBtn(KEYS.PAD1!).className).toContain("light-on"); // stopped: every pad lit (the firmware's rule)
-    expect(root.querySelector(".screen-words .tag")!.getAttribute("title")).toContain("read from where the firmware keeps them");
+    expect(root.querySelector(".screen-words .tag")!.getAttribute("title")).toContain("Which word each indicator is on the glass");
   });
 
   it("MUTE held + DRUM: DRUMS flashes and the MUTE light flashes; PLAY: its light, the TEMPO light pulses at the tempo", async () => {

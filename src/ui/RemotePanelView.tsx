@@ -187,7 +187,8 @@ export function RemotePanelView(props: {
   const notYet = !reached ? (error ? "the unit can't take keys from this page (see above)" : "waiting for the first screen read") : null;
   const why = busy ? "another step of this page is using the unit" : (notYet ?? undefined);
   const keyState = (k: { code: number }): KeyState => ({
-    untested: !TESTED_KEYS.has(k.code),
+    // a refused key (RECORD SETUP) makes no claim: it is never sent, so it is not "untested"
+    untested: KEY_CLAIM_NAMES.has(k.code) && !TESTED_KEYS.has(k.code),
     disabled: why,
     held: keys.held.has(k.code),
     latched: keys.latched.has(k.code),
@@ -307,6 +308,7 @@ export function RemotePanelView(props: {
           <span class="muted">The screen's indicators and the lights show after the first read. </span>
         )}
         <Untested claim="display.indicators" />
+        <Untested claim="display.glass-words" />
       </p>
       <p class="muted small panel-legend">
         {anyKeyUntested && (
@@ -387,11 +389,10 @@ export function RemotePanelView(props: {
           <li>
             A key is pressed the way a finger presses it: the page clears its bit in the unit's idle key bytes (read
             first, put back from that read), and the unit's own key scan sees it held. No writer is loaded for keys.
-            Through this path MUTE held, and MUTE held while DRUM was pressed, were tried on a unit
             <IfUntested claim="keys.idle-bytes">
-              ; every other key is <Untested claim="keys.idle-bytes" /> this way
-            </IfUntested>
-            . INC, DEC and the PAGE keys repeat when held, so the page
+              Through this path MUTE held, and MUTE held while DRUM was pressed, were tried on a unit; every other key is{" "}
+              <Untested claim="keys.idle-bytes" /> this way.
+            </IfUntested> INC, DEC and the PAGE keys repeat when held, so the page
             always sends them as one short press.
           </li>
           <li>

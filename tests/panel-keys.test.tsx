@@ -127,8 +127,10 @@ describe("the latch", () => {
     const s = sim();
     expect([...LATCHABLE]).toEqual(["MUTE", "TAP", "ROLL", "ERASE", "REC", "SONG", "FILL"].map((k) => KEYS[k]));
     expect(text()).toContain(LATCH_HINT);
-    expect(root.querySelector(`.hold-bar .tag[title="Not yet tried on a unit: ${claim("latch:42")!.what}"]`)).not.toBeNull();
-    expect(text()).toContain("holds MUTE, TAP TEMPO untested, ROLL untested");
+    // every holdable key has been held on a unit (23 Dec 2026), so the hold bar carries no untested tag
+    expect(claim("latch:42")!.tested).toBeTruthy();
+    expect(root.querySelector(".hold-bar .tag")).toBeNull();
+    expect(text()).toContain("holds MUTE, TAP TEMPO, ROLL");
     shiftClick(keyBtn(KEYS.MUTE!));
     await until(() => broadcasts(s).length === 1);
     await sleep(150);
