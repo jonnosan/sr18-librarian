@@ -1569,7 +1569,8 @@ def stub_ops() -> dict:
 def panel() -> dict:
     """jtx-remote's `Panel` frame by frame against the sim: the writer loaded once, the screen and running reads,
     keys by name and by code (PLAY and STOP move the sim's running flag and screen), the refused RECORD SETUP (no
-    frames), and the key table with the codes seen to work on a unit."""
+    frames), a key held with key_down and let go with key_up (both refusing what press refuses), and the key table
+    with the codes seen to work on a unit."""
     sim = WriteSim(record=True, screen="PUMP00")
     d = S.SR18(sim)
     steps = []
@@ -1601,6 +1602,14 @@ def panel() -> dict:
     step("press", ["NUM0"], lambda: p.press("NUM0"))
     step("press", ["RECSET"], lambda: p.press("RECSET"))
     step("press", [9], lambda: p.press(9))
+    # a held key: key-down alone, another key pressed meanwhile, then key-up; the refusals hold for both halves
+    step("key_down", ["MUTE"], lambda: p.key_down("MUTE"))
+    step("press", ["BASS"], lambda: p.press("BASS"))
+    step("key_up", [W.KEYS["MUTE"]], lambda: p.key_up(W.KEYS["MUTE"]))
+    step("key_down", ["RECSET"], lambda: p.key_down("RECSET"))
+    step("key_up", [9], lambda: p.key_up(9))
+    step("key_down", [49], lambda: p.key_down(49))
+    step("key_up", ["nokey"], lambda: p.key_up("nokey"))
     step("peek", [W.SCREEN, 24], lambda: hx(d.peek(W.SCREEN, 24)))
     return {"steps": steps, "fn_calls": [list(x) for x in sim.fn_calls], "violations": len(sim.violations),
             "keys": dict(W.KEYS), "tested": sorted(W.TESTED_KEYS), "refused": sorted(W.REFUSED_KEYS),

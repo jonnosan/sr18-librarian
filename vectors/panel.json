@@ -39,6 +39,26 @@
    4288715404,
    2097153,
    15
+  ],
+  [
+   4288715404,
+   2097152,
+   48
+  ],
+  [
+   4288715404,
+   2097152,
+   45
+  ],
+  [
+   4288715404,
+   2097153,
+   45
+  ],
+  [
+   4288715404,
+   2097153,
+   48
   ]
  ],
  "keys": {
@@ -482,6 +502,140 @@
    "frames": [],
    "message": "key code 9 has frozen the unit; refused",
    "op": "press",
+   "running": false
+  },
+  {
+   "args": [
+    "MUTE"
+   ],
+   "frames": [
+    [
+     "in",
+     "f000000e2d080200287f000010000008000000000000080c090a0a000f0f00000000020000000300000000000000f7"
+    ],
+    [
+     "out",
+     "f000000e2d084200287f00001df7"
+    ],
+    [
+     "in",
+     "f000000e2d080300207f0000f7"
+    ],
+    [
+     "out",
+     "f000000e2d08430000000000f7"
+    ]
+   ],
+   "op": "key_down",
+   "result": null,
+   "running": false
+  },
+  {
+   "args": [
+    "BASS"
+   ],
+   "frames": [
+    [
+     "in",
+     "f000000e2d080200287f000010000008000000000000080c090a0a000f0f0000000002000000020d000000000000f7"
+    ],
+    [
+     "out",
+     "f000000e2d084200287f00001af7"
+    ],
+    [
+     "in",
+     "f000000e2d080300207f0000f7"
+    ],
+    [
+     "out",
+     "f000000e2d08430000000000f7"
+    ],
+    [
+     "in",
+     "f000000e2d080200287f000010000008000000000000080c090a0a000f0f0001000002000000020d000000000000f7"
+    ],
+    [
+     "out",
+     "f000000e2d084200287f00001bf7"
+    ],
+    [
+     "in",
+     "f000000e2d080300207f0000f7"
+    ],
+    [
+     "out",
+     "f000000e2d08430000000000f7"
+    ]
+   ],
+   "op": "press",
+   "result": null,
+   "running": false
+  },
+  {
+   "args": [
+    48
+   ],
+   "frames": [
+    [
+     "in",
+     "f000000e2d080200287f000010000008000000000000080c090a0a000f0f00010000020000000300000000000000f7"
+    ],
+    [
+     "out",
+     "f000000e2d084200287f00001ef7"
+    ],
+    [
+     "in",
+     "f000000e2d080300207f0000f7"
+    ],
+    [
+     "out",
+     "f000000e2d08430000000000f7"
+    ]
+   ],
+   "op": "key_up",
+   "result": null,
+   "running": false
+  },
+  {
+   "args": [
+    "RECSET"
+   ],
+   "error": "WriteError",
+   "frames": [],
+   "message": "key code 9 has frozen the unit; refused",
+   "op": "key_down",
+   "running": false
+  },
+  {
+   "args": [
+    9
+   ],
+   "error": "WriteError",
+   "frames": [],
+   "message": "key code 9 has frozen the unit; refused",
+   "op": "key_up",
+   "running": false
+  },
+  {
+   "args": [
+    49
+   ],
+   "error": "WriteError",
+   "frames": [],
+   "message": "key code 49 is not one of the panel's keys (1..48 in KEYS); refused",
+   "op": "key_down",
+   "running": false
+  },
+  {
+   "args": [
+    "nokey"
+   ],
+   "error": "WriteError",
+   "frames": [],
+   "message": "no key 'nokey' (the names are in KEYS)",
+   "op": "key_up",
    "running": false
   },
   {

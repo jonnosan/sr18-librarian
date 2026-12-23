@@ -46,6 +46,12 @@ describe("the remote panel matches jtx-remote (vectors/panel.json)", () => {
           case "press":
             await p.press(a[0]);
             break;
+          case "key_down":
+            await p.keyDown(a[0]);
+            break;
+          case "key_up":
+            await p.keyUp(a[0]);
+            break;
           case "peek":
             result = toHex(await d.peek(a[0], a[1]));
             break;
@@ -78,7 +84,7 @@ describe("the page's panel helpers", () => {
     expect(screenText([0x41, 0x00, 0x7f, 0x42, 0xe9, 0x20])).toBe("A  B  ");
     expect(keyCode("pad1")).toBe(35);
     expect(keyCode(20)).toBe(20);
-    expect(() => keyCode("COUNT")).toThrow("no key COUNT");
+    expect(() => keyCode("COUNT")).toThrow("no key 'COUNT'");
   });
 
   it("RECORD SETUP and any code that is not a panel key are refused before anything is sent", async () => {
@@ -94,6 +100,10 @@ describe("the page's panel helpers", () => {
       await expect(p.press(bad as string | number), String(bad)).rejects.toThrow(W.WriteError);
     }
     await expect(p.press(9)).rejects.toThrow("frozen");
+    for (const bad of [9, "RECSET", 49, 0, "nokey"]) {
+      await expect(p.keyDown(bad), `down ${bad}`).rejects.toThrow(W.WriteError);
+      await expect(p.keyUp(bad), `up ${bad}`).rejects.toThrow(W.WriteError);
+    }
     expect(sim.transcript.filter(([w]) => w === "in").length).toBe(0); // not even the writer was loaded
     expect(sim.fnCalls).toEqual([]);
   });

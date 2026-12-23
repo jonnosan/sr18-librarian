@@ -6,7 +6,8 @@
  *   Only its first 16 characters have been read on a unit: the layout past them is untested.
  * - Running is one 1-byte peek of the run flag.
  * - A key is the stub's op 8 calling the firmware's key broadcast twice: key-down, then key-up, with the key's code.
- *   The stub is loaded first (Python's Panel loads it when made; here `load`, or the first `press`).
+ *   `keyDown` and `keyUp` send one half each (a held key). The stub is loaded first (Python's Panel loads it when
+ *   made; here `load`, or the first key).
  *
  * Also here, for the page: `UnitPlaying`, the refusal of a read of the sound ROM while the unit plays (a playing
  * unit re-latches the flash bank, so a read would come back as whatever bank the music is using).
@@ -32,12 +33,12 @@ export function screenText(raw: ArrayLike<number>): string {
  */
 export function keyCode(key: string | number): number {
   if (typeof key === "number") {
-    if (!KEY_NAMES.has(key)) throw new WriteError(`key code ${key} is not one of the panel's keys (1..48); refused`);
+    if (!KEY_NAMES.has(key)) throw new WriteError(`key code ${key} is not one of the panel's keys (1..48 in KEYS); refused`);
     return key;
   }
   const name = String(key).toUpperCase();
   const code = Object.prototype.hasOwnProperty.call(KEYS, name) ? KEYS[name] : undefined;
-  if (code === undefined) throw new WriteError(`no key ${key}`);
+  if (code === undefined) throw new WriteError(`no key '${key}' (the names are in KEYS)`);
   return code;
 }
 
@@ -77,13 +78,39 @@ export class Panel {
     return running(this.d);
   }
 
-  /** Key-down then key-up; a refused key (RECORD SETUP) sends nothing. Loads the stub first if need be. */
-  async press(key: string | number): Promise<void> {
+  /**
+   * A key's code, checked as every send of it is: a name in KEYS or one of the panel's codes, RECORD SETUP refused
+   * (jtx-remote `Panel.code_of`). Throws before anything is sent.
+   */
+  static codeOf(key: string | number): number {
     if (typeof key === "number" && REFUSED_KEYS.has(key)) throw new WriteError(`key code ${key} has frozen the unit; refused`);
     const code = keyCode(key);
     if (REFUSED_KEYS.has(code)) throw new WriteError(`key code ${code} has frozen the unit; refused`);
+    return code;
+  }
+
+  /** Key-down then key-up; a refused key (RECORD SETUP) sends nothing. Loads the stub first if need be. */
+  async press(key: string | number): Promise<void> {
+    const code = Panel.codeOf(key);
     await this.ensure();
     await this.call(BROADCAST, KEY_DOWN, code);
+    await this.call(BROADCAST, KEY_UP, code);
+  }
+
+  /**
+   * The key's key-down alone: it stays held until `keyUp` (jtx-remote `Panel.key_down`). The same refusals as
+   * `press`. A held key as a modifier is untested on a unit.
+   */
+  async keyDown(key: string | number): Promise<void> {
+    const code = Panel.codeOf(key);
+    await this.ensure();
+    await this.call(BROADCAST, KEY_DOWN, code);
+  }
+
+  /** The key's key-up alone (jtx-remote `Panel.key_up`). The same refusals as `press`. */
+  async keyUp(key: string | number): Promise<void> {
+    const code = Panel.codeOf(key);
+    await this.ensure();
     await this.call(BROADCAST, KEY_UP, code);
   }
 }
