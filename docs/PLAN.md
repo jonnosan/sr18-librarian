@@ -232,3 +232,48 @@ Each on-unit check is run with a restore image in hand: firmware and ROM writes 
    - a `restore.syx`;
    - a one-bank dump's SHA-256.
 4. The on-unit rows V1–V12, each run as its own session at the unit, in milestone order.
+
+## The web-editor checklist (23 Dec 2026)
+
+The rows every public web editor for a device with our firmware must have, with where this page stands. "Demo"
+means done and tried on the Demo unit only; nothing here has been run on a unit through the browser yet.
+
+| ID | Part | State |
+|---|---|---|
+| W1 | Start screen: one line, then your unit / demo unit / *my unit still has its original firmware* | **gap**: the page opens on step 1 with one line and the Unit menu (real or Demo); the stock-unit way in is only reached after Check unit ("It says V1.0x → go to step 2") |
+| W2 | Demo unit | done: five variants (V2.07, stock with and without THRU, XR20, error), offered alone where there is no Web MIDI; plays samples in the Library; its files are refused by a real unit |
+| W3 | Getting the firmware on | Demo (step 2); see B |
+| W4 | Going back, and recovery | Demo (step 2's stock send after the sound-ROM check, Recovery); reached from Help too |
+| W5 | Every feature of the firmware | partial: backup, Library, banks, restore, Remote panel; **gap**: the per-layer MIDI channel set that jtx-remote has |
+| W6 | The front panel, live | partial: drawn as the unit's, screen and run flag live, keys, dial and held keys work; **gaps**: only on the Remote panel view (not at the top of every view), the REC and TEMPO lights not read |
+| W7 | Your data as files | done: the user memory as `.syx` (capture, restore), the ROM backup as a folder or `.tar` |
+| W8 | Help, with credits | done (H) |
+| W9 | MIDI log | done (L) |
+| W10 | Connection | partial: always in the header, the causes of silence, an unplugged port taken up again by itself; **gap**: a unit that stops answering while connected is not retried by itself (the Remote panel turns Live off and says so) |
+| W11 | "Untested" labels | partial: on every untested part, but written where each part is, **not from one table** |
+| W12 | Offers only what the unit has | **gap**: V2.07 answers a version and the product byte; no table of what each build has |
+| B1 | Is this for me? | partial: models (SR-18, XR20 untested) and the 1.02 file named, how to read the version; **gap**: what is needed and how long, in one place |
+| B2 | Risks, plainly | **gap**: no risks section in step 2 |
+| B3 | Back up first | partial: SEND OUT MIDI capture (step 1) and the ROM backup (step 3, after V2.07); not asked for before step 2 |
+| B4 | Get the image legally | partial: your own 1.02 file, checked by SHA-256 before and after, nothing uploaded; **gap**: Alesis' page no longer lists the download, so there is no link and no Mac/Windows steps to the file |
+| B5 | Install | Demo: Download Ready walkthrough, progress, time left, cancel, the unit held; untested on a unit |
+| B6 | Check it took | Demo: 60 s of pings, and what the unit shows with SYSTEM SETUP held at power-on |
+| B7 | Nothing happens (step 2's own table) | **gap**: Help has the general causes; step 2 has no table of its own |
+| B8 | First use | **gap** |
+| H1 | Start | done |
+| H2 | Controls | done |
+| H3 | What V2.07 adds | done |
+| H4 | Firmware (and this page's version) | done |
+| H5 | Limits | done |
+| H6 | Nothing happens? | done (general causes; B7's step-2 table is a gap) |
+| H7 | More | done; the manuals are linked through Alesis' current page and an archived copy of its old one |
+| H8 | Credits | done |
+| H9 | Privacy | done |
+| L1 | Both ways, time, hex, meaning, "unknown" | done |
+| L2 | Polling and bulk folded, a switch for every message | done |
+| L3 | Size limit, clear, copy with page version, firmware build and browser | done; no download (Jonno) |
+| L4 | Taken at the port, installs included | done for Web MIDI and the Demo unit (no USB HID here) |
+| L5 | Blocks by size and progress, no contents; no serial numbers | done |
+
+Gaps, in short: W1's third way in, W5's MIDI channel set, W6 on every view and the lights, W10's retry while
+connected, W11's one table, W12, B1-B4's text in step 2, B7, B8.
