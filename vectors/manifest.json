@@ -113,7 +113,7 @@
  },
  "generator": 6,
  "jtx_remote": {
-  "commit": "c0770c904abee3d0cf26475e1ac4f39c64ac644b",
+  "commit": "e4109b6cc33d779f06bdb2821191d12ccaf41557",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }
