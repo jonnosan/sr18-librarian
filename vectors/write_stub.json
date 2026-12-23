@@ -50,7 +50,7 @@
    "PAGE_RIGHT": 26,
    "PATPLAY": 46,
    "PERC": 44,
-   "PLAY": 20,
+   "PLAY": 19,
    "PRESET": 1,
    "REC": 41,
    "RECSET": 9,
@@ -58,7 +58,7 @@
    "SAVE": 24,
    "SONG": 2,
    "STEPEDIT": 33,
-   "STOP": 19,
+   "STOP": 20,
    "SYSSET": 25,
    "TAP": 42
   },

@@ -17,7 +17,7 @@
  *   answered, so a fast spin never piles up. INC and DEC are untested on a unit.
  */
 import { later } from "../core/timer";
-import { KEYS, TESTED_KEYS } from "../write/stub";
+import { KEYS, TESTED_KEYS, running } from "../write/stub";
 import { Panel, readPanel } from "../write/panel";
 import type { Connection } from "./connection";
 import { withUnitLock } from "./guards";
@@ -436,6 +436,8 @@ export class PanelKeys {
       const r = await this.locked(async () => {
         if (op.kind === "down") {
           await p.ensure(p.loaded); // the writer once per connection; later, one peek to see it is still there
+          // PLAY (PAUSE) plays a stopped unit and pauses a playing one: the run flag first, to know which to expect
+          if (op.code === KEYS.PLAY) this.playFrom = await running(this.conn.unit);
           await p.keyDown(op.code);
         } else await p.keyUp(op.code);
       });
@@ -460,7 +462,7 @@ export class PanelKeys {
       this.held.delete(op.code);
       const line: KeyLogLine = { label: op.latch ? `${name} let go` : name, at };
       this.addLog(line);
-      if (op.code === KEYS.PLAY || op.code === KEYS.STOP) await this.follow(op.code, line);
+      if (op.code === KEYS.PLAY || op.code === KEYS.STOP) await this.follow(op.code, line, op.code === KEYS.PLAY && this.playFrom === true);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (op.kind === "down") {
@@ -482,17 +484,27 @@ export class PanelKeys {
     }
   }
 
-  /** After PLAY or STOP: read the run flag and say whether the unit followed (PLAY's code is untested). */
-  private async follow(code: number, line: KeyLogLine): Promise<void> {
-    const want = code === KEYS.PLAY;
+  /** The run flag read just before PLAY (PAUSE) went down: playing then means this PLAY pauses. */
+  private playFrom: boolean | null = null;
+
+  /**
+   * After PLAY or STOP: read the run flag and say whether the unit followed. PLAY (19) on a playing unit pauses it
+   * (seen on a unit); PLAY on a stopped unit starting it, and STOP (20), are untested, and their notes say so.
+   */
+  private async follow(code: number, line: KeyLogLine, pausing: boolean): Promise<void> {
+    const want = code === KEYS.PLAY && !pausing;
     await new Promise<void>((r) => later(r, this.opts.followMs ?? FOLLOW_MS));
     const run = await this.locked(() => readPanel(this.conn.unit)).catch(() => "busy" as const);
     if (run === "busy") return;
     this.heard();
     this.lastRead = run;
-    const untested = TESTED_KEYS.has(code) ? "" : " (an untested key: it may not be PLAY on a unit)";
+    const untested = pausing
+      ? ""
+      : code === KEYS.PLAY
+        ? ` (code ${code} starting a stopped unit: untested)`
+        : TESTED_KEYS.has(code) ? "" : ` (code ${code}, untested)`;
     if (run.running === want) {
-      line.note = want ? "the unit is playing" : "the unit stopped";
+      line.note = want ? "the unit is playing" : pausing ? "the unit paused" : "the unit stopped";
       line.bad = false;
     } else {
       line.note = want ? `the unit is not playing${untested}` : `the unit is still playing${untested}`;

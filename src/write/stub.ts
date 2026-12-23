@@ -143,13 +143,13 @@ export const STOP = 0x0001530e;
 export const CONTINUE = 0x0001534e;
 /**
  * The panel's keys (jtx-remote `KEYS`): the firmware's own key numbers, one name per code. 49 and 50 (START, COUNT)
- * are footswitch inputs, not keys, so they are not here. The boot loader's key table names 19 PLAY and 20 STOP; 19
- * stopped a playing unit, so 19 is STOP here and 20 PLAY (20 untested). Only TESTED_KEYS have been seen to work on a
- * unit; RECSET (9, RECORD SETUP) is refused.
+ * are footswitch inputs, not keys, so they are not here. 19 is PLAY (the PLAY (PAUSE) key) and 20 STOP, as the boot
+ * loader's key table names them: on a unit 19 pressed while playing pauses it (whether it starts a stopped unit is
+ * untested); 20 is untested. Only TESTED_KEYS have been seen to work on a unit; RECSET (9, RECORD SETUP) is refused.
  */
 export const KEYS: Readonly<Record<string, number>> = {
   PRESET: 1, SONG: 2, NUM1: 3, NUM2: 4, NUM3: 5, NUM4: 6, NUM5: 7, DEC: 8, RECSET: 9, DRUMSET: 10,
-  NUM6: 11, NUM7: 12, NUM8: 13, NUM9: 14, NUM0: 15, INC: 16, EFFECTS: 17, ERASE: 18, STOP: 19, PLAY: 20,
+  NUM6: 11, NUM7: 12, NUM8: 13, NUM9: 14, NUM0: 15, INC: 16, EFFECTS: 17, ERASE: 18, PLAY: 19, STOP: 20,
   A: 21, B: 22, FILL: 23, SAVE: 24, SYSSET: 25, PAGE_RIGHT: 26,
   PAD7: 27, PAD8: 28, PAD9: 29, PAD10: 30, PAD11: 31, PAD12: 32, STEPEDIT: 33, PAGE_LEFT: 34,
   PAD1: 35, PAD2: 36, PAD3: 37, PAD4: 38, PAD5: 39, PAD6: 40,

@@ -295,8 +295,9 @@ export function RemotePanelView(props: {
             panel keys, so they are not drawn.
           </li>
           <li>
-            Every key's code comes from the firmware's own key table. STOP, PATTERN/SONG, DRUM SET, EFFECTS, ERASE,
-            SAVE/COPY, SYSTEM SETUP and REC have been tried on a unit; the rest are <span class="tag">untested</span>.
+            Every key's code comes from the firmware's own key table. PATTERN/SONG, DRUM SET, EFFECTS, ERASE, SAVE/COPY,
+            SYSTEM SETUP and REC have been tried on a unit, and PLAY (PAUSE) pauses a playing unit (whether it starts a
+            stopped one is untested); the rest, STOP among them, are <span class="tag">untested</span>.
             Which PAGE key is up and which is down is inferred from the manual.
           </li>
           <li>

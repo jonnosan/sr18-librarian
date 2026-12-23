@@ -487,8 +487,8 @@ export class SimSR18 implements Port {
   }
 
   /**
-   * The running flag, and the screen buffer with it (jtx-remote `SimSR18._run`): the PLAY and STOP keys and the
-   * transport routines come here, as does the page's Demo PLAY/STOP button.
+   * The running flag, and the screen buffer with it (jtx-remote `SimSR18._run`): the PLAY (PAUSE) key (a toggle),
+   * the STOP key and the transport routines come here, as does the page's Demo PLAY/STOP button.
    */
   setRunning(on: boolean): void {
     this.ram[RUNNING] = on ? 1 : 0;

@@ -124,8 +124,10 @@ describe("the Remote panel with the Demo unit", () => {
   it("keys: PLAY then STOP, the writer loaded once, the log, untested keys marked", async () => {
     await openRemote();
     const s = sim();
-    expect(keyBtn(KEYS.PLAY!).classList.contains("untested")).toBe(true);
-    expect(keyBtn(KEYS.STOP!).classList.contains("untested")).toBe(false);
+    expect(KEYS.PLAY).toBe(19);
+    expect(KEYS.STOP).toBe(20);
+    expect(keyBtn(KEYS.PLAY!).classList.contains("untested")).toBe(false);
+    expect(keyBtn(KEYS.STOP!).classList.contains("untested")).toBe(true);
     // RECORD SETUP is drawn where it is on the unit, but disabled: it is never sent
     const recset = keyBtn(KEYS.RECSET!);
     expect(recset.disabled).toBe(true);
@@ -148,15 +150,31 @@ describe("the Remote panel with the Demo unit", () => {
     expect(root.textContent).toMatch(/Last keys: ERASE \(\d\d:\d\d:\d\d\) · STOP \(\d\d:\d\d:\d\d\) the unit stopped · PLAY/);
   });
 
-  it("PLAY that does not start the unit is reported against its untested code", async () => {
+  it("PLAY that does not start a stopped unit is reported as untested; STOP that does not stop it too", async () => {
     await openRemote();
     const s = sim();
     const orig = s.setRunning.bind(s);
     s.setRunning = (on: boolean) => {
-      if (!on) orig(on); // the sim's PLAY is ignored, as if code 20 were not PLAY
+      if (!on) orig(on); // the sim's PLAY is ignored, as if code 19 did not start a stopped unit
     };
     keyBtn(KEYS.PLAY!).click();
-    await until(() => text().includes("the unit is not playing (an untested key"));
+    await until(() => text().includes("the unit is not playing (code 19 starting a stopped unit: untested)"));
+    s.setRunning = (on: boolean) => {
+      if (on) orig(on); // the sim's STOP is ignored, as if code 20 were not STOP
+    };
+    s.setRunning(true);
+    keyBtn(KEYS.STOP!).click();
+    await until(() => text().includes("the unit is still playing (code 20, untested)"));
+  });
+
+  it("PLAY (PAUSE) on a playing unit pauses it, and the log says so", async () => {
+    await openRemote();
+    const s = sim();
+    keyBtn(KEYS.PLAY!).click();
+    await until(() => text().includes("the unit is playing"));
+    keyBtn(KEYS.PLAY!).click();
+    await until(() => text().includes("the unit paused"));
+    expect(s.running()).toBe(false);
   });
 
   it("pauses while another holder has the unit's lock, and refuses keys then", async () => {

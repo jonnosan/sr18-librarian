@@ -106,7 +106,7 @@ function firmwareCall(sim: SimSR18, fn: number, a: number, b: number): number | 
       return null;
     }
     if (b === KEYS.SONG) sim.writeRam(CUR_PLAYER, sim.read(SONG_MGR, 4));
-    else if (b === KEYS.PLAY) sim.setRunning(true);
+    else if (b === KEYS.PLAY) sim.setRunning(!sim.running()); // PLAY (PAUSE): play, pause
     else if (b === KEYS.STOP) sim.setRunning(false);
   } else if (fn === START || fn === CONTINUE) {
     sim.setRunning(true);

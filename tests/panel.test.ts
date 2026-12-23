@@ -19,7 +19,8 @@ describe("the remote panel matches jtx-remote (vectors/panel.json)", () => {
     expect([...W.TESTED_KEYS].sort((a, b) => a - b)).toEqual(v.tested);
     expect([...W.REFUSED_KEYS]).toEqual(v.refused);
     expect(PLAYING_TEXT).toBe(v.playing_text);
-    expect(W.KEY_NAMES.get(19)).toBe("STOP");
+    expect(W.KEY_NAMES.get(19)).toBe("PLAY");
+    expect(W.KEY_NAMES.get(20)).toBe("STOP");
     expect(Object.keys(W.KEYS).length).toBe(48);
   });
 
