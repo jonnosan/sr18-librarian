@@ -164,7 +164,7 @@ describe("the Remote panel with the Demo unit", () => {
       if (!on) orig(on); // the sim's PLAY is ignored, as if code 19 did not start a stopped unit
     };
     keyBtn(KEYS.PLAY!).click();
-    await until(() => text().includes("the unit is not playing (code 19 has started a stopped unit; a song from its top is untested)"));
+    await until(() => text().includes("the unit is not playing"));
     s.setRunning = (on: boolean) => {
       if (on) orig(on); // the sim's STOP is ignored, as if code 20 were not STOP
     };

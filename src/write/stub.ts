@@ -144,8 +144,9 @@ export const CONTINUE = 0x0001534e;
 /**
  * The panel's keys (jtx-remote `KEYS`): the firmware's own key numbers, one name per code. 49 and 50 (START, COUNT)
  * are footswitch inputs, not keys, so they are not here. 19 is PLAY (the PLAY (PAUSE) key) and 20 STOP, as the boot
- * loader's key table names them: on a unit 19 pressed while playing pauses it, and it has started a stopped unit (a
- * pattern after a fresh boot, and a stopped song, which it continued; a song from its top is untested: claim `play.song-from-top`); 20 is untested. Only TESTED_KEYS have been seen to work on a
+ * loader's key table names them: on a unit (24 Dec 2026) 19 pressed while playing pauses it and pressed again resumes
+ * where it paused; on a stopped unit it starts a pattern, or a song from its top (step 000); 20 stops it, and the next
+ * PLAY starts the song from its top again (claim `play.song-from-top`). Only TESTED_KEYS have been seen to work on a
  * unit (each key's claim is in src/tested.ts); RECSET (9, RECORD SETUP) is refused.
  */
 export const KEYS: Readonly<Record<string, number>> = {

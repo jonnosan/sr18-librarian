@@ -104,6 +104,7 @@ describe("the claims", () => {
         "firmware.install-browser",
         "display.glass-words",
         "loader.long-gaps",
+        "play.song-from-top",
         "bank.plays-after-power-cycle",
         "bank.empty-pad-level",
         "cable.thru-test",

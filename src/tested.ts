@@ -647,6 +647,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "play.song-from-top",
     what: "PLAY (PAUSE) from the page starting a song from its top",
+    tested: {
+      date: "2026-12-24",
+      how: "user song 00 stopped, PLAY (code 19) through the idle key bytes: the screen read step 000, PATT00, one beat in at 0.6 s; PLAY while playing paused it and PLAY again resumed where it paused; after STOP (20) PLAY started from step 000 again",
+    },
   },
   {
     id: "keys.idle-bytes",
