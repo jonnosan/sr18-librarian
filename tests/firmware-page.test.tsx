@@ -390,19 +390,9 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     const v106d = () => main().querySelector("label.check input") as HTMLInputElement;
     if (!v106d().checked) v106d().click(); // set it, not toggle it: the page may already have it on
     await until(() => v106d().checked);
-    // wait for the page's own state (not only the box) to say V1.06d, and for it to stay so (CI raced here twice)
     const checkBtn = () => button("Check the sound ROM");
-    const why = () =>
-      `box checked ${v106d().checked}, disabled ${v106d().disabled}; button against ${checkBtn().dataset.against}, disabled ${checkBtn().disabled}`;
-    const log: string[] = [];
-    for (let i = 0; i < 3 && checkBtn().dataset.against !== "SOUNDROM V1.06d"; i++) {
-      log.push(why());
-      if (!v106d().checked) v106d().click();
-      await settle();
-      await settle();
-    }
-    log.push(why());
-    if (checkBtn().dataset.against !== "SOUNDROM V1.06d") throw new Error(`the V1.06d tick did not take: ${log.join(" | ")}`);
+    // the page's own state (not only the box) must say V1.06d before the press
+    await until(() => checkBtn().dataset.against === "SOUNDROM V1.06d");
     checkBtn().click();
     await until(
       () =>
