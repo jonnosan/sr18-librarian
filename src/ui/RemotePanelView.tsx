@@ -35,7 +35,7 @@ const KEY_LIGHTS = new Map<number, string>([
 ]);
 /** What the page draws from the firmware read alone (not yet read on a unit), for its label. */
 export const DISPLAY_UNTESTED =
-  "The indicators and lights are read from where the firmware keeps them (found off line in its code); not yet read on a unit through this page";
+  "The indicators and lights are read from where the firmware keeps them (found off line in its code); not yet read on a unit through this page. Which word each indicator is on the glass is inferred (REVERB? and EQ/COMP? are guesses), and so is their layout here";
 
 export { POLL_MS, POLL_GAP_MS } from "./panelPoll";
 export { FOLLOW_MS, panelFor } from "./panelKeys";
@@ -389,7 +389,8 @@ export function RemotePanelView(props: {
             The REC light is the unit's own state (lit recording, flashing when armed or asking). The TEMPO light
             pulses too briefly to catch at 3 reads a second, so the page pulses it once a beat at the tempo the screen
             shows while the unit plays (inferred). Whether the pads light up on an SR-18 is not checked: the firmware
-            keeps a light for each, lit while stopped.
+            keeps a light state for each pad, and when it lights them is not worked out (the Demo unit lights them all
+            while stopped, as a model).
           </li>
         </ul>
       </details>

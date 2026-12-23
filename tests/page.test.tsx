@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "preact";
-import { App } from "../src/ui/App";
+import { App, whereOf } from "../src/ui/App";
 import { isXr20 } from "../src/ui/product";
 import { productOf } from "../src/core/monitor";
 import { enterDemo, openTab, tab } from "./helpers";
@@ -107,6 +107,47 @@ describe("F1 page with the Demo units", () => {
     render(<App />, root);
     await tick();
     expect(tab(root, "Help").getAttribute("aria-current")).toBe("page");
+  });
+
+  it("a place inside a tab (Help's contents: #help-credits) stays on that tab, also on a reload", async () => {
+    expect(whereOf("#help-credits")).toBe("help");
+    expect(whereOf("#firmware")).toBe("firmware");
+    expect(whereOf("#helpless")).toBe("start");
+    mount();
+    await enterDemo(root);
+    await openTab(root, "Help");
+    const credits = [...root.querySelectorAll(".help-toc a")].find((a) => a.textContent === "Credits") as HTMLAnchorElement;
+    expect(credits.getAttribute("href")).toBe("#help-credits");
+    location.hash = "help-credits"; // what the link does
+    window.dispatchEvent(new Event("hashchange"));
+    await tick();
+    expect(root.querySelector(".start")).toBeNull();
+    expect(tab(root, "Help").getAttribute("aria-current")).toBe("page");
+    // Help's firmware lines go to their tab
+    button("Recovery, in the Firmware tab").click();
+    await until(() => tab(root, "Firmware").getAttribute("aria-current") === "page");
+    expect(root.querySelector("#recovery")).not.toBeNull();
+  });
+
+  it("the start screen with a unit chosen: what it is now, and the way back to the tab last shown", async () => {
+    mount();
+    await enterDemo(root);
+    await openTab(root, "Sounds");
+    button("Change unit").click();
+    await until(() => !!root.querySelector(".start"));
+    expect(root.querySelector(".note.now")!.textContent).toContain("Now: SR-18 on V2.07 ✓");
+    expect(root.querySelector(".note.now")!.textContent).toContain("Demo unit A");
+    button("Back to Sounds").click();
+    await until(() => !!root.querySelector("nav.tabs-bar"));
+    await until(() => tab(root, "Sounds").getAttribute("aria-current") === "page");
+    expect(location.hash).toBe("#sounds");
+  });
+
+  it("a Demo unit on stock firmware opens at the Firmware tab (it answers nothing, as a real one)", async () => {
+    mount();
+    await enterDemo(root, "demo-stock", false);
+    expect(location.hash).toBe("#firmware");
+    expect(root.querySelector("#fw-file")).not.toBeNull();
   });
 
   it("the firmware way in: the Firmware tab, at the stock file (a stock Demo unit without Web MIDI)", async () => {

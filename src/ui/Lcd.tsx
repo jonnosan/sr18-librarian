@@ -11,9 +11,6 @@
 import type { ComponentChildren } from "preact";
 import { shownTempo, type DisplayState, type Lamp } from "../write/display";
 
-/** Indicators whose glass text is not known: drawn with a question mark. */
-export const GUESSED = new Set(["EQ_COMP", "REVERB"]);
-
 const MODES: [string, string][] = [
   ["PATTERN", "PATTERN"],
   ["SONG", "SONG"],

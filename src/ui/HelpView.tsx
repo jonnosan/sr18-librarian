@@ -4,6 +4,7 @@
  * Written for a player, not for us: no addresses or op codes here.
  */
 import type { ComponentChildren } from "preact";
+import type { Tab } from "./App";
 
 export const HELP_LINKS = {
   me: "https://github.com/jonnosan",
@@ -53,7 +54,16 @@ function A(props: { href: string; children: ComponentChildren }) {
 
 const T = () => <span class="tag">untested</span>;
 
-export function HelpView(props: { goDemo?: () => void }) {
+export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: string) => void }) {
+  /** A tab (and a place in it) named in the text: a link when the page can go there. */
+  const To = (p: { t: Tab; at?: string; children: ComponentChildren }) =>
+    props.go ? (
+      <button class="link" onClick={() => props.go?.(p.t, p.at)}>
+        {p.children}
+      </button>
+    ) : (
+      <>{p.children}</>
+    );
   return (
     <section class="card help">
       <h2>Help</h2>
@@ -170,17 +180,18 @@ export function HelpView(props: { goDemo?: () => void }) {
             screen shows VERSION (V1.02 is stock, V2.07 is ours), then SOUNDROM.
           </li>
           <li>
-            <b>Update to V2.07:</b> the Firmware tab. You choose Alesis' 1.02 update file; the page builds V2.07 from it in the
+            <b>Update to V2.07:</b> the <To t="firmware" at="fw-file">Firmware tab</To>. You choose Alesis' 1.02 update file; the page builds V2.07 from it in the
             browser and checks it. Then: switch the unit off, hold REC, switch it on (the screen says Download Ready),
             and the page sends it, about 3 minutes. <T />
           </li>
           <li>
-            <b>Go back to stock 1.02:</b> the Firmware tab, "Go back to stock 1.02". The page first checks that the factory sounds
-            are as they came: stock 1.02 can't put them back, so anything you changed must be put back first (Backup &amp;
-            restore → Factory sound ROM). <T />
+            <b>Go back to stock 1.02:</b> the <To t="firmware" at="fw-goal">Firmware tab, "Go back to stock 1.02"</To>. The page first checks that the factory sounds
+            are as they came: stock 1.02 can't put them back, so anything you changed must be put back first (
+            <To t="backup" at="restore">Backup &amp; restore → Factory sound ROM</To>). <T />
           </li>
           <li>
-            <b>Recovery:</b> if the unit stops at start-up after a write that stopped part-way, Recovery, in the Firmware tab, rewrites
+            <b>Recovery:</b> if the unit stops at start-up after a write that stopped part-way,{" "}
+            <To t="firmware" at="recovery">Recovery, in the Firmware tab</To>, rewrites
             the part of the sounds that broke, through Download Ready, from your ROM backup. <T />
           </li>
           <li>

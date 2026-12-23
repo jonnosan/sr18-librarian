@@ -77,13 +77,24 @@ export const TABS = [
 export type Tab = (typeof TABS)[number]["id"];
 type Where = "start" | Tab;
 
-/** The tab a URL hash names, or the start screen. */
+/**
+ * The tab a URL hash names, or the start screen. A place inside a tab is `#<tab>-<place>` (Help's contents:
+ * `#help-credits`), and stays on that tab.
+ */
 export function whereOf(hash: string): Where {
   const h = hash.replace(/^#/, "");
-  return (TABS.find((t) => t.id === h)?.id as Tab | undefined) ?? "start";
+  return (TABS.find((t) => t.id === h || h.startsWith(`${t.id}-`))?.id as Tab | undefined) ?? "start";
 }
 
 const tabLabel = (t: Tab) => TABS.find((x) => x.id === t)?.label ?? t;
+
+/** Scroll to the place a `#<tab>-<place>` hash names (Help's contents), once the tab has drawn it. */
+function scrollToHashPlace() {
+  if (typeof location === "undefined") return;
+  const id = location.hash.replace(/^#/, "");
+  if (!id || TABS.some((t) => t.id === id)) return;
+  setTimeout(() => document.getElementById(id)?.scrollIntoView?.({ block: "start" }), 0);
+}
 
 /** The Demo unit takes a firmware update or a recovery this many times faster than the MIDI line. */
 export const DEMO_LOADER_SPEED = 10;
@@ -146,6 +157,12 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   /** Which product Check unit found on this connection (the app's product byte), or null before a check answers. */
   const [found, setFound] = useState<Found | null>(null);
   const [where, setWhere] = useState<Where>(() => (typeof location === "undefined" ? "start" : whereOf(location.hash)));
+  /** The tab last shown, for the start screen's way back to the tabs. */
+  const lastTab = useRef<Tab>("panel");
+  if (where !== "start") lastTab.current = where;
+  /** Where the page is now, for a check that ends later. */
+  const whereNow = useRef<Where>(where);
+  whereNow.current = where;
   /** On the start screen: the Connect way is open (its port pickers and Check unit). */
   const [connecting, setConnecting] = useState(false);
   /** The Demo unit the start screen offers. */
@@ -305,10 +322,9 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
         if (gone()) return;
         setFound(f);
         setCheck({ ...done, found: f });
-        if (toPanelOnOk.current) {
-          toPanelOnOk.current = false;
-          go("panel");
-        }
+        // Only from the start screen: a check made later from a tab never moves the page.
+        if (toPanelOnOk.current && whereNow.current === "start") go("panel");
+        toPanelOnOk.current = false;
         return;
       }
       toPanelOnOk.current = false;
@@ -343,9 +359,27 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const status = check.phase === "done" ? check.result : null;
   const header = headerText(status, found, !!conn, unplugged);
 
+  // The status line and the tabs stay at the top of the window (sticky): a place scrolled to lands below them.
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const h = headerRef.current;
+    const root = document.documentElement;
+    if (!h) return void root.style.removeProperty("--hdr");
+    const set = () => root.style.setProperty("--hdr", `${Math.ceil(h.getBoundingClientRect().height)}px`);
+    set();
+    if (typeof ResizeObserver !== "function") return;
+    const ro = new ResizeObserver(set);
+    ro.observe(h);
+    return () => ro.disconnect();
+  }, [where === "start"]);
+
   // the URL hash names the tab: reload and the browser's back and forward keep it
   useEffect(() => {
-    const on = () => setWhere(whereOf(location.hash));
+    const on = () => {
+      setWhere(whereOf(location.hash));
+      scrollToHashPlace();
+    };
+    scrollToHashPlace(); // a reload on #help-credits
     window.addEventListener("hashchange", on);
     window.addEventListener("popstate", on);
     return () => {
@@ -385,6 +419,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   }
   function wayFirmware() {
     if (busy) return;
+    toPanelOnOk.current = false;
     // no Web MIDI here: the install path is tried on a Demo unit that starts on stock firmware
     if (!support.ok) setSource(DEMOS.find((d) => d.stock)?.id ?? source);
     else setSource(REAL);
@@ -393,12 +428,16 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   function wayDemo(id = demoPick) {
     if (busy) return;
     toPanelOnOk.current = false;
+    setMidiError(null); // about the real MIDI ports, not this
+    const answered = source === id && !!conn && check.phase === "done" && check.result.state === "ok";
     if (source === id && conn) void runCheck(conn);
     else {
       autoCheck.current = true;
       setSource(id);
     }
-    go("panel");
+    // A Demo unit on stock firmware answers nothing, as a real one: it opens where V2.07 is put on.
+    if (DEMOS.find((d) => d.id === id)?.stock && !answered) go("firmware", "fw-file");
+    else go("panel");
   }
 
   const demoKind = DEMOS.find((d) => d.id === source);
@@ -465,7 +504,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const notes = (
     <>
       {!support.ok && where !== "start" && <BrowserStop reason={support.reason} />}
-      {midiError && <p class="note bad">{midiError}</p>}
+      {midiError && source === REAL && <p class="note bad">{midiError}</p>}
       {unplugged && (
         <p class="note bad" role="alert">
           <b>The MIDI port is unplugged</b> ({[lostIn && `in: ${chosen.current.inName || inId}`, lostOut && `out: ${chosen.current.outName || outId}`].filter(Boolean).join(", ")}).
@@ -502,6 +541,18 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
           onFirmware={wayFirmware}
           onDemo={wayDemo}
           onHelp={() => go("help")}
+          now={
+            conn || busy ? (
+              <div class="note now" role="status">
+                <span class={`dot ${status?.state ?? "none"}`} aria-hidden="true" /> <b>Now: {header}</b>
+                {portText && <> · {portText}</>} · <span class={unplugged ? "bad" : undefined}>{linkText}</span>
+                {busy && <> · {busyWhat}</>}{" "}
+                <button class="link" onClick={() => go(lastTab.current)}>
+                  Back to {tabLabel(lastTab.current)} →
+                </button>
+              </div>
+            ) : null
+          }
           connectBox={
             <>
               {midiError && <p class="note bad">{midiError}</p>}
@@ -535,7 +586,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
           }
         />
       ) : (
-        <header class="top">
+        <header class="top" ref={headerRef}>
           <div class="brand">
             <h1>
               <button class="link title" title="Back to the start screen" onClick={goStart}>
@@ -681,7 +732,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
           </div>
         )}
         {where === "log" && <MidiLogView firmware={firmwareText(status, found, conn, unplugged)} />}
-        {where === "help" && <HelpView goDemo={() => wayDemo(DEMOS[0]?.id ?? source)} />}
+        {where === "help" && <HelpView goDemo={() => wayDemo(DEMOS[0]?.id ?? source)} go={go} />}
       </main>
 
       <footer>
@@ -710,6 +761,8 @@ function StartView(props: {
   onFirmware: () => void;
   onDemo: (id?: string) => void;
   onHelp: () => void;
+  /** The unit chosen now (or the job running), with the way back to the tabs; null before one is chosen. */
+  now: preact.ComponentChildren;
   connectBox: preact.ComponentChildren;
 }) {
   const { support } = props;
@@ -773,6 +826,7 @@ function StartView(props: {
         This page turns an Alesis SR-18 drum machine on the V2.07 firmware into one you can drive from the browser:
         its panel live on screen, its 32 MB of factory sounds backed up and browsed, and your own samples on its pads.
       </p>
+      {props.now}
       {!support.ok && <BrowserStop reason={support.reason} />}
       <div class="ways">{support.ok ? [connect, stock, demo] : [demo, connect, stock]}</div>
       <p class="muted small">

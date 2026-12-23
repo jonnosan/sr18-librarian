@@ -241,7 +241,7 @@ export function FirmwareView(props: {
         This page builds it from <b>your own copy</b> of Alesis' 1.02 update file, here in the browser, and checks every
         byte by SHA-256. Nothing is uploaded.
       </p>
-      <fieldset class="choice">
+      <fieldset class="choice" id="fw-goal">
         <legend>What do you want to do?</legend>
         <label>
           <input

@@ -460,3 +460,9 @@ button.link.title:hover { text-decoration: underline; }
 .checkres { position: relative; }
 .checkres .close { position: absolute; top: 8px; right: 12px; font-size: 0.85rem; }
 @media (max-width: 600px) { .tabbtn { padding: 7px 9px; } }
+
+/* The status line and the tab bar stay in sight while a tab scrolls (W10); a place scrolled to lands below them. */
+html { scroll-padding-top: calc(var(--hdr, 0px) + 8px); }
+header.top { position: sticky; top: 0; z-index: 20; background: var(--bg); padding-top: 6px; margin-top: -6px; }
+@media (max-height: 520px) { header.top { position: static; } html { scroll-padding-top: 8px; } }
+.note.now { overflow-wrap: anywhere; }

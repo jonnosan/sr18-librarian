@@ -21,12 +21,14 @@ Not made or endorsed by Alesis.
 **How the page is laid out.** A start screen says what the page makes of an SR-18 and offers three ways in: *your
 SR-18 with V2.07* (Connect: the MIDI port choices and Check unit, then the Panel), *still on stock firmware* (Put V2.07
 on it: the Firmware tab, at the stock file) and *no unit here* (Try the demo unit: Demo unit A, checked, then the
-Panel; offered first where there is no Web MIDI). After that one status line stays at the top (the unit and its
-firmware, the product, the port, connected or unplugged, Check unit, Change unit) over one tab bar: **Panel ·
+Panel, or the Firmware tab for a Demo unit that starts on stock; offered first where there is no Web MIDI). After
+that one status line stays at the top of the window while a tab scrolls (the unit and its firmware, the product, the
+port, connected or unplugged, Check unit, Change unit) over one tab bar: **Panel ·
 Sounds · Drum Sets · Backup & restore** (the ROM backup, the user-memory backup, Restore) **· Firmware** (update,
 go back to stock with its sound-ROM check, Recovery) **· MIDI log · Help**. Each tab has its URL hash (`#panel`,
-`#sounds`, `#drumsets`, `#backup`, `#firmware`, `#log`, `#help`), so reload and back keep it; the title and Change unit
-go back to the start screen. Where one thing needs another first (a ROM backup before a Drum Set write, the sound-ROM
+`#sounds`, `#drumsets`, `#backup`, `#firmware`, `#log`, `#help`; a place in a tab is `#help-credits`), so reload and
+back keep it; the title and Change unit go back to the start screen, which then shows the unit chosen and a way back to
+the tab last shown. Where one thing needs another first (a ROM backup before a Drum Set write, the sound-ROM
 check before stock), the page says so with a link to that tab. At phone width the tab bar scrolls sideways inside
 itself.
 
