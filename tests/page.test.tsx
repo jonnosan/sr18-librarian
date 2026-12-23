@@ -85,6 +85,7 @@ describe("F1 page with the Demo units", () => {
     for (const t of ["Sounds", "Drum Sets", "Backup & restore", "Firmware"]) expect(tab(root, t).disabled).toBe(false);
     // another unit forgets it
     await enterDemo(root, "demo-v207");
+    await until(() => root.querySelector("header .status")?.textContent === "SR-18 on V2.07 ✓"); // the new unit's own check
     expect(root.querySelector("main .note.xr20")).toBeNull();
   });
 
