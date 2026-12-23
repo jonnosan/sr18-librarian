@@ -1276,5 +1276,114 @@
     "f0476e087f01f7"
    ]
   ]
+ },
+ {
+  "about": "after a ping timed out, a peek first pings again; unanswered, the peek is not sent",
+  "after": {
+   "bank": 0,
+   "clock": null,
+   "violations": 0,
+   "wedged": false
+  },
+  "name": "resync_after_silence",
+  "sim": {
+   "os": "1.02",
+   "reply_timeout": 0.05
+  },
+  "steps": [
+   {
+    "args": [
+     0.05
+    ],
+    "op": "ping_state",
+    "result": [
+     "silent",
+     null
+    ]
+   },
+   {
+    "args": [
+     4385584,
+     4
+    ],
+    "error": "SR18Error",
+    "op": "peek"
+   },
+   {
+    "args": [
+     74565
+    ],
+    "error": "SR18Error",
+    "op": "call"
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "in",
+    "f000000e2d0800f7"
+   ]
+  ]
+ },
+ {
+  "about": "a call that wedges the unit times out; the next call pings first and stops there (the call is never sent again)",
+  "after": {
+   "bank": 0,
+   "clock": null,
+   "violations": 1,
+   "wedged": true
+  },
+  "name": "resync_after_wedge",
+  "sim": {
+   "reply_timeout": 0.05,
+   "strict": false
+  },
+  "steps": [
+   {
+    "args": [
+     2084864
+    ],
+    "error": "SR18Error",
+    "op": "call"
+   },
+   {
+    "args": [
+     74565
+    ],
+    "error": "SR18Error",
+    "op": "call"
+   },
+   {
+    "args": [
+     0.05
+    ],
+    "op": "ping_state",
+    "result": [
+     "silent",
+     null
+    ]
+   }
+  ],
+  "transcript": [
+   [
+    "in",
+    "f000000e2d080300207f0000f7"
+   ],
+   [
+    "in",
+    "f000000e2d0800f7"
+   ],
+   [
+    "in",
+    "f000000e2d0800f7"
+   ]
+  ]
  }
 ]

@@ -265,6 +265,12 @@ CASES = [
      "sim": {"ram": [[S.PRODUCT_BYTE, 0x42]]}, "steps": [["identify"]]},
     {"name": "identify_refused", "about": "an ERROR reply to the product peek",
      "sim": {"refuse": {"1": [1]}, "product": "xr20"}, "steps": [["identify"]]},
+    {"name": "resync_after_silence", "about": "after a ping timed out, a peek first pings again; unanswered, the "
+     "peek is not sent", "sim": {"os": "1.02", "reply_timeout": 0.05},
+     "steps": [["ping_state", 0.05], ["peek", W.SCREEN, 4], ["call", 0x00012345]]},
+    {"name": "resync_after_wedge", "about": "a call that wedges the unit times out; the next call pings first and "
+     "stops there (the call is never sent again)", "sim": {"strict": False, "reply_timeout": 0.05},
+     "steps": [["call", W.FW_CODE], ["call", 0x00012345], ["ping_state", 0.05]]},
 ]
 
 

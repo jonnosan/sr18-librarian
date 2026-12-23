@@ -10,6 +10,9 @@
  *   staging gap, the Setup's per-layer bytes); at most 6 data pokes between two calls (pokes of the stub's own code
  *   and of the latch do not count, as in jtx-remote's simulator); the Blackfin core MMRs are refused for peeks too
  *   (as the Python does), since touching them halts the unit;
+ * - a late reply is never taken for the next request (as jtx-remote's, since 7493b3e): after any timeout (or an abort
+ *   while waiting) the next request first sends one ping and reads past everything before that ping's reply, and a
+ *   peek or poke reply for another address is a stray, skipped and counted; nothing is sent again by itself;
  * - the app's loaded data block (`APP_DATA` and its mirror: live menu jump tables, where the old stub froze the unit)
  *   is refused for pokes always, whatever `guard` says: defence in depth on top of the allow-list.
  */
@@ -158,6 +161,13 @@ export class SR18 {
   readonly requireAnswer: boolean;
   /** The last ping answered as V2.07 (ok). With `requireAnswer`, nothing but a ping is sent until it has. */
   answered = false;
+  /**
+   * A reply missed its timeout and may still arrive (a call reply carries no address): the next request first sends
+   * one ping and reads past everything before that ping's reply (`resync`).
+   */
+  stale = false;
+  /** Replies skipped: late ones read past, and peek or poke replies for another address. */
+  strays = 0;
   /** Data pokes since the last call (the stub's own code and the latch excluded). */
   pokesSinceCall = 0;
   /** The header of the last reply taken ("sr18" / "xr20"). */
@@ -197,28 +207,75 @@ export class SR18 {
     this.port.send(frame(op, payload));
   }
 
-  private async awaitReply(wantOp: number, timeoutMs?: number): Promise<number[] | null> {
+  /**
+   * The payload of the first `wantOp` reply (that `match`es, if given: another is a stray, skipped and counted)
+   * within the timeout, else null, and the driver is stale until a ping is answered. An ERROR reply throws
+   * MonitorRefused; with `errors` false only one naming the request's own op does (others are late: strays).
+   * jtx-remote `SR18._await`.
+   */
+  private async awaitReply(
+    wantOp: number,
+    timeoutMs?: number,
+    match?: (payload: number[]) => boolean,
+    errors = true,
+  ): Promise<number[] | null> {
     const end = this.now() + (timeoutMs ?? this.replyTimeoutMs);
     for (;;) {
       const left = end - this.now();
-      if (left <= 0) return null;
-      if (this.signal?.aborted) throw abortError(this.signal);
-      const m = await this.port.recv(left, this.signal);
+      if (left <= 0) break;
+      let m: Bytes | null;
+      try {
+        if (this.signal?.aborted) throw abortError(this.signal);
+        m = await this.port.recv(left, this.signal);
+      } catch (e) {
+        this.stale = true; // what was asked may still be answered
+        throw e;
+      }
       if (m === null) continue;
       const p = parse(m);
       if (p === null) continue;
       if (p.op === ERROR) {
         const refused = p.payload.length ? (p.payload[0] as number) : null;
+        if (!errors && refused !== wantOp - REPLY) {
+          this.strays++;
+          continue;
+        }
         throw new MonitorRefused(
           `monitor error for op 0x${(wantOp - REPLY).toString(16)} (refused op ${refused === null ? "?" : refused})`,
           refused,
         );
       }
       if (p.op === wantOp) {
+        if (match && !match(p.payload)) {
+          this.strays++;
+          continue;
+        }
         this.lastHeader = headerOf(m);
         return p.payload;
       }
+      if (p.op & REPLY) this.strays++; // a reply to something else (an echoed request isn't counted)
     }
+    this.stale = true;
+    return null;
+  }
+
+  /** After a timeout: one ping, and everything before its reply read past (never a request sent again). */
+  private async resync(): Promise<void> {
+    if (!this.stale) return;
+    this.port.drain();
+    this.send(PING);
+    let p: number[] | null;
+    try {
+      p = await this.awaitReply(PING | REPLY, undefined, undefined, false);
+    } catch (e) {
+      if (!(e instanceof MonitorRefused)) throw e;
+      p = []; // it named our ping: in step again
+    }
+    if (p === null) {
+      this.answered = false;
+      throw new SR18Error("the unit did not answer the ping sent after a timeout (power-cycle it?); nothing more was sent");
+    }
+    this.stale = false;
   }
 
   // -- the monitor
@@ -233,12 +290,17 @@ export class SR18 {
       let p: number[] | null;
       this.answered = false;
       try {
-        p = await this.awaitReply(PING | REPLY, timeoutMs);
+        // after a timeout an ERROR for another op is a late one: read past
+        p = await this.awaitReply(PING | REPLY, timeoutMs, undefined, !this.stale);
       } catch (e) {
-        if (e instanceof MonitorRefused) return { state: "error", op: e.op };
+        if (e instanceof MonitorRefused) {
+          this.stale = false;
+          return { state: "error", op: e.op };
+        }
         throw e;
       }
       if (p === null) return { state: "silent" };
+      this.stale = false;
       if (p.length < 2) return { state: "error", op: null };
       this.answered = true;
       return { state: "ok", ver: p[0] as number, sig: p[1] as number };
@@ -312,13 +374,12 @@ export class SR18 {
     while (got < length) {
       const n = Math.min(MON_MAX_PEEK, length - got);
       const a = addr + got;
+      await this.resync();
       this.port.drain();
       this.send(PEEK, [...v7(a, 5), ...v7(n, 2)]);
-      const p = await this.awaitReply(PEEK | REPLY);
+      // a reply for another address or length is a stray (a late one, or a duplicate): skipped, counted
+      const p = await this.awaitReply(PEEK | REPLY, undefined, (q) => fromV7(q.slice(0, 5)) === a && fromV7(q.slice(5, 7)) === n);
       if (p === null) throw new SR18Error(`no peek reply for ${hex(a)} (+${n})`);
-      if (fromV7(p.slice(0, 5)) !== a || fromV7(p.slice(5, 7)) !== n) {
-        throw new SR18Error(`peek ${hex(a)}: reply echoes a different request`);
-      }
       const data = fromNibbles(p.slice(7)).subarray(0, n);
       if (data.length === 0) throw new SR18Error(`peek ${hex(a)}: the reply carries no data`); // else: forever
       parts.push(data);
@@ -382,12 +443,12 @@ export class SR18 {
     for (let done = 0; done < bytes.length; done += MON_MAX_POKE) {
       const chunk = bytes.subarray(done, done + MON_MAX_POKE);
       const a = addr + done;
+      await this.resync();
       if (SR18.counts(a, chunk.length)) this.pokesSinceCall++;
       this.port.drain();
       this.send(POKE, [...v7(a, 5), ...v7(chunk.length, 2), ...nibbles(chunk)]);
-      const p = await this.awaitReply(POKE | REPLY);
+      const p = await this.awaitReply(POKE | REPLY, undefined, (q) => fromV7(q.slice(0, 5)) === a); // another address: a stray
       if (p === null) throw new SR18Error(`no poke reply for ${hex(a)} (+${chunk.length})`);
-      if (fromV7(p.slice(0, 5)) !== a) throw new SR18Error(`poke ${hex(a)}: reply echoes a different address`);
       let sum = 0;
       for (const b of chunk) sum += b;
       const want = sum & 0x7f;
@@ -399,7 +460,9 @@ export class SR18 {
     }
   }
 
+  /** Its reply carries no address, so after any timeout `resync` runs first; a call is never sent again by itself. */
   private async callNow(target: number): Promise<number> {
+    await this.resync();
     this.port.drain();
     this.send(CALL, v7(target, 5));
     this.pokesSinceCall = 0;

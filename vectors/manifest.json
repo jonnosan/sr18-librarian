@@ -99,7 +99,7 @@
   "hash16.json": "2e5e657cbda7ed674ba785999d940dd9f4ecfa40de095ed3a4f80cf4627c6c2a",
   "install.json": "d1b8c69b97bf044f9b4fcd938b262babe2be0fb9683761933b1ff2f7ab8757ee",
   "loader_sim.json": "208dbaf5af3dfb9cd0403c33dfb2db3810dc0fe896fa00fae1a75c601610642b",
-  "monitor.json": "88d407587fbf7268da679163ed9ba04ce4535fa907f13411bc0a8df160684bb8",
+  "monitor.json": "f7c931d7d3150ffea5d6624a6635dae7a1555a7fd68470e4c6829ab567f3c1fd",
   "panel.json": "d147f3d2e35ffbbd6f11f4521b20d89fe593ee4276076bd618be6791f96d4395",
   "restore.json": "162b17dd6b9349b70e606596191cb31162e31d2b5e4b7fe74ca0b11413a801c9",
   "rmw.json": "cc0c20f859a619e47508aabbabe478c4a7722d652231adef34654636c1fad212",
@@ -113,7 +113,7 @@
  },
  "generator": 6,
  "jtx_remote": {
-  "commit": "ab2418e2c6886ecde7ee4133004f2490ee6189fb",
+  "commit": "7493b3e03f10db90f2f741787773b8d5960fb4dc",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }
