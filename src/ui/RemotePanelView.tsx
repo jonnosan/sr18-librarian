@@ -9,7 +9,7 @@
  * - the keys: panelKeys.ts (one queue per connection, down and up, the latch, the dial's steps, letting go).
  *
  * Keys are offered once a screen read has answered on this connection: a unit that can't answer (stock firmware)
- * can't take keys.
+ * can't take keys. Keys go through the unit's idle key bytes (src/write/keys.ts): no writer is loaded for them.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import { TESTED_KEYS } from "../write/stub";
@@ -18,7 +18,8 @@ import { PanelFace, pendingText, type KeyState } from "./PanelFace";
 import type { Connection } from "./connection";
 import { PanelPoller, type PanelRead } from "./panelPoll";
 import { heldWhenPortWent, keysFor, type KeysState } from "./panelKeys";
-import { DIAL_KEYS, LATCH_ONLY_NOTE, LATCH_UNTESTED, keyName } from "./panelLayout";
+import { DIAL_KEYS, LATCHABLE, LATCH_HINT, LATCH_ONLY_NOTE, LATCH_TESTED, LATCH_UNTESTED, keyName } from "./panelLayout";
+import { KEYS } from "../write/stub";
 
 export { POLL_MS, POLL_GAP_MS } from "./panelPoll";
 export { FOLLOW_MS, panelFor } from "./panelKeys";
@@ -31,7 +32,7 @@ function hidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
 
-const NO_KEYS: KeysState = { held: new Set(), latched: new Set(), pending: 0, sending: null, note: null, log: [], latchMode: false };
+const NO_KEYS: KeysState = { held: new Set(), latched: new Set(), pending: 0, sending: null, note: null, log: [], latchMode: false, stuck: null };
 
 export function RemotePanelView(props: {
   conn: Connection | null;
@@ -189,7 +190,7 @@ export function RemotePanelView(props: {
       </div>
       <p class="muted small">
         The unit's own screen, keys and dial, from here. Screen: {state}.
-        {conn.kind === "demo" && " The Demo unit's screen only changes on PLAY and STOP: other keys are sent and listed under Last keys, but its screen stays as it is."}
+        {conn.kind === "demo" && " The Demo unit's screen only changes on PLAY and STOP: other keys are sent and listed under Last keys, but its screen stays as it is (MUTE held + DRUM, PERC or BASS does toggle its mute bytes)."}
       </p>
       {error && (
         <div class="note bad">
@@ -217,18 +218,33 @@ export function RemotePanelView(props: {
         <label title={LATCH_ONLY_NOTE}>
           <input type="checkbox" checked={keys.latchMode} onChange={(e) => ctl.setLatchMode((e.target as HTMLInputElement).checked)} /> Latch
         </label>
-        <button type="button" class={holding ? "primary" : ""} disabled={!holding} onClick={() => ctl.releaseAll(null)}>
+        <button type="button" class={holding || keys.stuck ? "primary" : ""} disabled={!holding && !keys.stuck} onClick={() => ctl.releaseAll(null)}>
           Release all
         </button>
         <span class="muted small">
           {latchedNames.length ? (
             <>
               <b>Held:</b> {latchedNames.join(", ")}. Click it again, Release all or Escape lets go.
+              {keys.latched.has(KEYS.TAP as number) && " While TAP is held, the dial changes the tempo."}
             </>
           ) : (
-            <>Shift-click (or Latch on, then click) holds MUTE down until you click it again. Only MUTE, for now.</>
-          )}{" "}
-          <span class="tag" title={LATCH_UNTESTED}>untested</span> {LATCH_UNTESTED}.
+            <>
+              Shift-click (or Latch on, then click) holds{" "}
+              {[...LATCHABLE].map((c, i) => (
+                <span key={c}>
+                  {i > 0 && ", "}
+                  {keyName(c)}
+                  {!LATCH_TESTED.has(c) && (
+                    <>
+                      {" "}
+                      <span class="tag" title={LATCH_UNTESTED}>untested</span>
+                    </>
+                  )}
+                </span>
+              ))}{" "}
+              down until you click it again. {LATCH_HINT}
+            </>
+          )}
         </span>
       </div>
 
@@ -301,10 +317,17 @@ export function RemotePanelView(props: {
             Which PAGE key is up and which is down is inferred from the manual.
           </li>
           <li>
+            A key is pressed the way a finger presses it: the page clears its bit in the unit's idle key bytes (read
+            first, put back from that read), and the unit's own key scan sees it held. No writer is loaded for keys.
+            Through this path MUTE held, and MUTE held while DRUM was pressed, were tried on a unit; every other key
+            is <span class="tag">untested</span> this way. INC, DEC and the PAGE keys repeat when held, so the page
+            always sends them as one short press.
+          </li>
+          <li>
             Held keys are let go by the page on Release all, Escape, STOP (before STOP is sent), when another step or
             tab takes the unit, when you leave this view or close the tab, and when the unit hasn't answered for 2 s.
-            If the MIDI port goes there is nothing to send to: the page says so, and the key may still be held on the
-            unit.
+            If the MIDI port goes there is nothing to send to: the unit thinks the key is still held until it is
+            restarted or the page reconnects, and on reconnecting the page puts the bytes back before anything else.
           </li>
           <li>The REC and TEMPO lights are drawn but not read from the unit.</li>
         </ul>

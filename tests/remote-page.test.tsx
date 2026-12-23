@@ -121,7 +121,7 @@ describe("the Remote panel with the Demo unit", () => {
     await until(() => lcd().startsWith("Rock 1"));
   });
 
-  it("keys: PLAY then STOP, the writer loaded once, the log, untested keys marked", async () => {
+  it("keys: PLAY then STOP through the idle key bytes (no writer, no call), the log, untested keys marked", async () => {
     await openRemote();
     const s = sim();
     expect(KEYS.PLAY).toBe(19);
@@ -142,10 +142,13 @@ describe("the Remote panel with the Demo unit", () => {
     await until(() => text().includes("the unit stopped"));
     expect(s.running()).toBe(false);
     keyBtn(KEYS.ERASE!).click();
-    await until(() => text().includes("ERASE ("));
-    expect(s.poked.filter(([a]) => a === FW_CODE).length).toBe(1); // the writer, once for this connection
-    const keyDowns = s.fnCalls.filter(([, a]) => a === 0x200000).map(([, , b]) => b);
+    await until(() => text().includes("Last keys: ERASE ("));
+    expect(s.poked.filter(([a]) => a === FW_CODE).length).toBe(0); // no writer for keys
+    expect(s.fnCalls).toEqual([]);
+    expect(new Set(s.poked.map(([a]) => a))).toEqual(new Set([0x0042ef3e])); // PLAY, STOP, ERASE: all in row 2
+    const keyDowns = s.keyEvents.filter(([, w]) => w === "down").map(([c]) => c);
     expect(keyDowns).toEqual([KEYS.PLAY, KEYS.STOP, KEYS.ERASE]);
+    expect([...s.ram.slice(0x0042ef3c, 0x0042ef44)]).toEqual([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0]);
     expect(s.violations).toEqual([]);
     expect(root.textContent).toMatch(/Last keys: ERASE \(\d\d:\d\d:\d\d\) · STOP \(\d\d:\d\d:\d\d\) the unit stopped · PLAY/);
   });
@@ -313,7 +316,7 @@ describe("the Remote panel is drawn as the unit's own panel", () => {
     await openRemote();
     keyBtn(KEYS.PAD1!).click();
     await until(() => text().includes("Pad 1 Kick ("));
-    expect(sim().fnCalls.filter(([, a]) => a === 0x200000).map(([, , b]) => b)).toEqual([KEYS.PAD1]);
+    expect(sim().keyEvents.filter(([, w]) => w === "down").map(([c]) => c)).toEqual([KEYS.PAD1]);
   });
 
   it("a stock unit: a plain message, and the keys stay off", async () => {

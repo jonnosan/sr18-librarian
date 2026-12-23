@@ -12,6 +12,7 @@
  *   what it does ("run the writer: key-down MUTE").
  */
 import { CALL, ERROR, PEEK, PING, POKE, REPLY, fromNibbles, fromV7, parse } from "./wire";
+import { BITMAP, IDLE, MUTES } from "../write/keys";
 import { FLASH_BANK_BYTES, FLASH_BANK_LATCH, FLASH_WINDOW, PRODUCT_BYTE, SAVE_SETUP, SETUP_BASE, channelAddr } from "./monitor";
 import {
   BROADCAST,
@@ -78,6 +79,9 @@ export function placeOf(addr: number, length = 1): string {
   if (within(FW_CODE_V2, FW_CODE_V2 + FLASHWRITE_V2.length)) return "the writer (v2)";
   if (within(STAGING_LO, STAGING_HI)) return "the staging buffer";
   if (within(channelAddr("drums"), channelAddr("bass") + 16)) return "the Setup's layer bytes";
+  if (within(IDLE, IDLE + 8)) return "the idle key bytes";
+  if (within(BITMAP, BITMAP + 8)) return "the held-key bitmap";
+  if (within(MUTES, MUTES + 3)) return "the layer mutes";
   if (within(SETUP_BASE, SETUP_BASE + 0x100)) return "the Setup";
   return "";
 }
@@ -206,6 +210,12 @@ export class MidiDecoder {
       if (where === "the bank latch" && data.length >= 2) {
         const bank = ((data[0] as number) | ((data[1] as number) << 8)) >> 8;
         return { text: `poke the bank latch: show sound-ROM bank ${bank}`, group: "rom" };
+      }
+      if (where === "the idle key bytes" && data.length === 1) {
+        // which keys this row's byte says are held (a cleared bit is a held key)
+        const row = a - IDLE;
+        const held = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => !(((data[0] as number) >> c) & 1)).map((c) => KEY_NAMES.get(row * 8 + c + 1) ?? `key ${row * 8 + c + 1}`);
+        return { text: `poke ${hx(a, 8)} (the idle key bytes, row ${row}) = ${hx(data[0] as number, 2)}: ${held.length ? `${held.join(" + ")} held` : "no key held"}` };
       }
       // a file's or the firmware's bytes going into the staging buffer: address and length only
       return { text: `poke ${hx(a, 8)}, ${n} byte${n === 1 ? "" : "s"}${where ? ` into ${where}` : ""}`, group: groupOf(where), hidden: contentsAt(where) ? MON_HEAD : undefined };

@@ -1,18 +1,20 @@
 /**
- * The remote panel: port of jtx-remote `sr18_writer.Panel` (screen, running, press). The same frames in the same
- * order, which vectors/panel.json checks byte for byte.
+ * The remote panel: port of jtx-remote `sr18_writer.Panel` (screen, running, press, key_down / key_up, chord). The
+ * same frames in the same order, which vectors/panel.json checks byte for byte.
  *
  * - The screen is one 24-byte peek of the screen buffer; printable ASCII is kept, anything else shown as a space.
  *   Only its first 16 characters have been read on a unit: the layout past them is untested.
  * - Running is one 1-byte peek of the run flag.
- * - A key is the stub's op 8 calling the firmware's key broadcast twice: key-down, then key-up, with the key's code.
- *   `keyDown` and `keyUp` send one half each (a held key). The stub is loaded first (Python's Panel loads it when
- *   made; here `load`, or the first key).
+ * - A key goes through the app's idle key bytes (`keys.ts`, jtx-remote `sr18_keys`): its bit cleared, the firmware's
+ *   own debounce makes the key-down with a real held bit, the byte put back makes the key-up. No writer, no call
+ *   (until 23 Dec 2026 keys were posted as events through the writer's op 8, which gave no held bit). `load` and
+ *   `ensure` are kept for the writer's other uses.
  *
  * Also here, for the page: `UnitPlaying`, the refusal of a read of the sound ROM while the unit plays (a playing
  * unit re-latches the flash bank, so a read would come back as whatever bank the music is using).
  */
-import { BROADCAST, FLASHWRITE, FW_CODE, FW_PARAMS, KEYS, KEY_DOWN, KEY_NAMES, KEY_UP, OP_CALL, REFUSED_KEYS, RUNNING, SCREEN, WriteError, loadWriter, op, running, u32s, type StubHost } from "./stub";
+import { FLASHWRITE, FW_CODE, OP_CALL, RUNNING, SCREEN, WriteError, loadWriter, op, running, type StubHost } from "./stub";
+import { KeyRefused, VirtualKeys, codeOf, realClock, type KeyClock } from "./keys";
 
 export const SCREEN_BYTES = 24;
 
@@ -27,27 +29,40 @@ export function screenText(raw: ArrayLike<number>): string {
 }
 
 /**
- * A key by name (any case, as in KEYS) or by code. Only the panel's own codes (1..48, the values of KEYS) are
- * taken: the stub passes a full 32-bit word, and how the firmware treats one past 48 (masked to a byte, 0x109 would
- * be RECORD SETUP) is not known. RECORD SETUP itself is refused in `press`.
+ * A key by name (any case, as in KEYS) or by code, checked: only the panel's own codes (1..48), RECORD SETUP (9)
+ * refused. Throws WriteError before anything is sent.
  */
 export function keyCode(key: string | number): number {
-  if (typeof key === "number") {
-    if (!KEY_NAMES.has(key)) throw new WriteError(`key code ${key} is not one of the panel's keys (1..48 in KEYS); refused`);
-    return key;
+  try {
+    return codeOf(key);
+  } catch (e) {
+    if (e instanceof KeyRefused) throw new WriteError(e.message);
+    throw e;
   }
-  const name = String(key).toUpperCase();
-  const code = Object.prototype.hasOwnProperty.call(KEYS, name) ? KEYS[name] : undefined;
-  if (code === undefined) throw new WriteError(`no key '${key}' (the names are in KEYS)`);
-  return code;
+}
+
+/** A KeyRefused from the key layer as the WriteError jtx-remote's Panel raises. */
+async function asWriteError<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof KeyRefused) throw new WriteError(e.message);
+    throw e;
+  }
 }
 
 export class Panel {
   loaded = false;
+  readonly keys: VirtualKeys;
 
-  constructor(readonly d: StubHost) {}
+  constructor(
+    readonly d: StubHost,
+    clock: KeyClock = realClock,
+  ) {
+    this.keys = new VirtualKeys(d, clock);
+  }
 
-  /** Poke the stub into RAM (jtx-remote `load_writer`). */
+  /** Poke the stub into RAM (jtx-remote `load_writer`): for the writer's other uses, not for keys. */
   async load(): Promise<void> {
     await loadWriter(this.d);
     this.loaded = true;
@@ -65,7 +80,8 @@ export class Panel {
     if (!this.loaded) await this.load();
   }
 
-  call(fn: number, a = 0, b = 0): Promise<number> {
+  async call(fn: number, a = 0, b = 0): Promise<number> {
+    await this.ensure();
     return op(this.d, OP_CALL, fn, a, b, 5000);
   }
 
@@ -78,52 +94,36 @@ export class Panel {
     return running(this.d);
   }
 
-  /**
-   * A key's code, checked as every send of it is: a name in KEYS or one of the panel's codes, RECORD SETUP refused
-   * (jtx-remote `Panel.code_of`). Throws before anything is sent.
-   */
+  /** A key's code, checked as every send of it is (jtx-remote `Panel.code_of`). Throws before anything is sent. */
   static codeOf(key: string | number): number {
-    if (typeof key === "number" && REFUSED_KEYS.has(key)) throw new WriteError(`key code ${key} has frozen the unit; refused`);
-    const code = keyCode(key);
-    if (REFUSED_KEYS.has(code)) throw new WriteError(`key code ${code} has frozen the unit; refused`);
-    return code;
+    return keyCode(key);
   }
 
-  /** Key-down then key-up; a refused key (RECORD SETUP) sends nothing. Loads the stub first if need be. */
+  /** Down, about 30 ms held, up, through the idle bytes. */
   async press(key: string | number): Promise<void> {
     const code = Panel.codeOf(key);
-    await this.ensure();
-    await this.call(BROADCAST, KEY_DOWN, code);
-    await this.call(BROADCAST, KEY_UP, code);
+    await this.keys.press(code);
   }
 
-  /**
-   * The key's key-down alone: it stays held until `keyUp` (jtx-remote `Panel.key_down`). The same refusals as
-   * `press`. A held key as a modifier is untested on a unit.
-   */
-  async keyDown(key: string | number): Promise<void> {
+  /** The key held (a real held bit) until `keyUp`. INC, DEC and the PAGE keys need `repeat`. */
+  async keyDown(key: string | number, repeat = false): Promise<void> {
     const code = Panel.codeOf(key);
-    await this.ensure();
-    await this.call(BROADCAST, KEY_DOWN, code);
+    await asWriteError(() => this.keys.keyDown(code, repeat));
   }
 
-  /** The key's key-up alone (jtx-remote `Panel.key_up`). The same refusals as `press`. */
+  /** Letting go of a key held with `keyDown` (its idle byte put back from the read). */
   async keyUp(key: string | number): Promise<void> {
-    const code = Panel.codeOf(key);
-    await this.ensure();
-    await this.call(BROADCAST, KEY_UP, code);
+    await this.keys.keyUp(Panel.codeOf(key));
   }
 
-  /**
-   * The tab is closing: the key's key-up sent at once, the same two frames `keyUp` sends (the writer's parameters,
-   * then the call), without waiting for replies (`SR18.pokeAndCallAtOnce`). Only once the writer is loaded, with the
-   * same refusals. False when nothing could be sent.
-   */
-  keyUpAtOnce(key: string | number): boolean {
-    const code = Panel.codeOf(key);
-    const d = this.d as StubHost & { pokeAndCallAtOnce?: (addr: number, data: ArrayLike<number>, target: number) => boolean };
-    if (!this.loaded || typeof d.pokeAndCallAtOnce !== "function") return false;
-    return d.pokeAndCallAtOnce(FW_PARAMS, u32s(OP_CALL, BROADCAST, KEY_UP, code), FW_CODE);
+  /** Every key but the last held, the last pressed, the rest let go: `chord(["MUTE", "DRUM"])`. */
+  async chord(keys: (string | number)[]): Promise<void> {
+    const codes = keys.map((k) => Panel.codeOf(k));
+    await asWriteError(() => this.keys.chord(codes));
+  }
+
+  releaseAll(): Promise<void> {
+    return this.keys.releaseAll();
   }
 }
 

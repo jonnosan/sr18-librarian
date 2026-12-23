@@ -44,6 +44,14 @@ describe("what each message means", () => {
     expect(x.decode("in", Uint8Array.from(frame(ERROR, [1]))).text).toBe("monitor refused op 0x01");
   });
 
+  it("a poke of the idle key bytes says which keys it holds", () => {
+    const x = d();
+    expect(x.decode("out", poke(0x0042ef41, [0x7b])).text).toBe("poke 0x0042ef41 (the idle key bytes, row 5) = 0x7b: DRUM + MUTE held");
+    expect(x.decode("out", poke(0x0042ef41, [0xff])).text).toBe("poke 0x0042ef41 (the idle key bytes, row 5) = 0xff: no key held");
+    expect(placeOf(0x0042ef44, 1)).toBe("the held-key bitmap");
+    expect(placeOf(0x0042ef00, 3)).toBe("the layer mutes");
+  });
+
   it("peeks say where, replies give the screen's text, the run flag, the product byte", () => {
     const x = d();
     const p = x.decode("out", peek(SCREEN, 24));

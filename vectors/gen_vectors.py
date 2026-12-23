@@ -37,7 +37,7 @@ import wave
 
 HERE = pathlib.Path(__file__).resolve().parent
 JTX = pathlib.Path(os.environ.get("JTX_REMOTE") or (HERE.parent.parent / "jtx-remote")).resolve()
-GENERATOR = 6                     # bump when the vector format changes
+GENERATOR = 7                     # bump when the vector format changes
 
 
 def _git(*args) -> str:
@@ -62,6 +62,7 @@ sys.path.insert(0, str(JTX))
 from jtxremote.devices import sr18 as S          # noqa: E402
 from jtxremote.devices import sr18_sim as M      # noqa: E402
 from jtxremote.devices import sr18_writer as W   # noqa: E402
+from jtxremote.devices import sr18_keys as VK    # noqa: E402
 from jtxremote.devices import sr18_cli as C      # noqa: E402
 from jtxremote.devices import sr18_download as D  # noqa: E402
 from jtxremote.devices import sr18_firmware as FW  # noqa: E402
@@ -1565,12 +1566,13 @@ def stub_ops() -> dict:
                           "LOCATE": W.LOCATE, "KEYS": dict(W.KEYS)}}
 
 
-# ---- the remote panel: Panel against the simulator (screen, running, keys) -------------------------------------
+# ---- the remote panel: Panel against the simulator (screen, running, keys through the idle bytes) -----------------
 def panel() -> dict:
-    """jtx-remote's `Panel` frame by frame against the sim: the writer loaded once, the screen and running reads,
-    keys by name and by code (PLAY and STOP move the sim's running flag and screen), the refused RECORD SETUP (no
-    frames), a key held with key_down and let go with key_up (both refusing what press refuses), and the key table
-    with the codes seen to work on a unit."""
+    """jtx-remote's `Panel` frame by frame against the sim: the screen and running reads, keys by name and by code
+    through the idle key bytes (no writer: PLAY and STOP move the sim's running flag and screen), the refused RECORD
+    SETUP (no frames), a key held with key_down while another is pressed (MUTE + BASS toggles the bass mute), a chord
+    (MUTE + DRUM), DRUM alone (selects the layer), the auto-repeat refusal, a stuck key refused and cleared, and the
+    key table with the codes seen to work on a unit. Every sleep is the sim's clock."""
     sim = WriteSim(record=True, screen="PUMP00")
     d = S.SR18(sim)
     steps = []
@@ -1583,12 +1585,16 @@ def panel() -> dict:
             st["result"] = fn()
         except (W.WriteError, S.SR18Error) as e:
             st.update(_err_of(e))
-        st.update(frames=_since(sim, at), running=sim.running())
+        st.update(frames=_since(sim, at), running=sim.running(), t=round(sim.clock.t, 9),
+                  key_events=[list(x) for x in sim.key_events])
         steps.append(st)
 
     def make():
         nonlocal p
-        p = W.Panel(d)
+        p = W.Panel(d, clock=sim.clock)
+
+    def stuck():
+        sim.ram[VK.IDLE + 5] = 0x7F                  # an earlier run left MUTE held
 
     step("panel", [], make)
     step("screen", [], lambda: p.screen())
@@ -1606,14 +1612,43 @@ def panel() -> dict:
     step("key_down", ["MUTE"], lambda: p.key_down("MUTE"))
     step("press", ["BASS"], lambda: p.press("BASS"))
     step("key_up", [W.KEYS["MUTE"]], lambda: p.key_up(W.KEYS["MUTE"]))
+    step("settle", [0.1], lambda: sim.settle(0.1))
+    step("peek", [VK.MUTES, 3], lambda: hx(d.peek(VK.MUTES, 3)))
+    step("chord", ["MUTE", "DRUM"], lambda: p.chord("MUTE", "DRUM"))
+    step("settle", [0.1], lambda: sim.settle(0.1))
+    step("peek", [VK.MUTES, 3], lambda: hx(d.peek(VK.MUTES, 3)))
+    step("press", ["PERC"], lambda: p.press("PERC"))
+    step("peek", [S.SETUP_BASE, 1], lambda: hx(d.peek(S.SETUP_BASE, 1)))
+    step("key_down", ["TAP"], lambda: p.key_down("TAP"))
+    step("press", ["INC"], lambda: p.press("INC"))
+    step("press", ["DEC"], lambda: p.press("DEC"))
+    step("press", ["INC"], lambda: p.press("INC"))
+    step("key_up", ["TAP"], lambda: p.key_up("TAP"))
+    step("key_down", ["INC"], lambda: p.key_down("INC"))
+    step("chord", ["MUTE", "RECSET"], lambda: p.chord("MUTE", "RECSET"))
     step("key_down", ["RECSET"], lambda: p.key_down("RECSET"))
     step("key_up", [9], lambda: p.key_up(9))
     step("key_down", [49], lambda: p.key_down(49))
     step("key_up", ["nokey"], lambda: p.key_up("nokey"))
+    step("stuck", [], stuck)
+    step("press", ["DRUM"], lambda: p.press("DRUM"))
+    step("clear_stuck", [], lambda: p.keys.clear_stuck())
+    step("press", ["DRUM"], lambda: p.press("DRUM"))
+    step("settle", [0.1], lambda: sim.settle(0.1))
+    step("peek", [VK.RAW, 32], lambda: hx(d.peek(VK.RAW, 32)))
     step("peek", [W.SCREEN, 24], lambda: hx(d.peek(W.SCREEN, 24)))
     return {"steps": steps, "fn_calls": [list(x) for x in sim.fn_calls], "violations": len(sim.violations),
             "keys": dict(W.KEYS), "tested": sorted(W.TESTED_KEYS), "refused": sorted(W.REFUSED_KEYS),
-            "playing_text": M.PLAYING_TEXT}
+            "virtual_tested": sorted(VK.VIRTUAL_TESTED), "auto_repeat": sorted(VK.AUTO_REPEAT),
+            "playing_text": M.PLAYING_TEXT, "tempo": sim.tempo,
+            "constants": {"RAW": VK.RAW, "IDLE": VK.IDLE, "BITMAP": VK.BITMAP, "REPORTED": VK.REPORTED,
+                          "MUTES": VK.MUTES, "ROWS": VK.ROWS, "IDLE_KEYS": VK.IDLE_KEYS, "FLIP_WAIT": VK.FLIP_WAIT,
+                          "RELEASE_WAIT": VK.RELEASE_WAIT, "PRESS_HOLD": VK.PRESS_HOLD,
+                          "REPEAT_SAFE": VK.REPEAT_SAFE, "REPEATS_AFTER": VK.REPEATS_AFTER,
+                          "FOOTSWITCH_AT_BOOT": M.FOOTSWITCH_AT_BOOT, "ACCEPT_LONE": M.ACCEPT_LONE,
+                          "ACCEPT_MULTI": M.ACCEPT_MULTI, "RELEASE_HOLD": M.RELEASE_HOLD,
+                          "REPEAT_FIRST": M.REPEAT_FIRST, "REPEAT_EVERY": M.REPEAT_EVERY,
+                          "MIN_AFTER_DOWN": M.MIN_AFTER_DOWN, "MIN_AFTER_UP": M.MIN_AFTER_UP}}
 
 
 RMW_AT = 0xA0000

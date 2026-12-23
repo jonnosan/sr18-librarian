@@ -14,14 +14,13 @@ import {
   BANK,
   BROADCAST,
   CONTINUE,
-  CUR_PLAYER,
   E_ALIGN,
   E_BUSY,
   E_OP,
   E_RANGE,
   FILL,
-  KEYS,
   KEY_DOWN,
+  KEY_UP,
   OP_CALL,
   OP_COPY,
   OP_ERASE,
@@ -34,7 +33,6 @@ import {
   REFUSED_KEYS,
   SECTOR,
   SF_PAGE,
-  SONG_MGR,
   SOUNDROM_LO,
   START,
   STOP,
@@ -100,14 +98,12 @@ export function runStubOp(sim: SimSR18, code: number, off: number, src: number, 
 /** A firmware function run through stub op 8: the panel's routines the writer uses. */
 function firmwareCall(sim: SimSR18, fn: number, a: number, b: number): number | null {
   sim.fnCalls.push([fn, a, b]);
-  if (fn === BROADCAST && a === KEY_DOWN) {
+  if (fn === BROADCAST && (a === KEY_DOWN || a === KEY_UP)) {
     if (REFUSED_KEYS.has(b)) {
       sim.break(`key code ${b} posted: the unit freezes`, true);
       return null;
     }
-    if (b === KEYS.SONG) sim.writeRam(CUR_PLAYER, sim.read(SONG_MGR, 4));
-    else if (b === KEYS.PLAY) sim.setRunning(!sim.running()); // PLAY (PAUSE): play, pause
-    else if (b === KEYS.STOP) sim.setRunning(false);
+    sim.key(b, a === KEY_DOWN); // a posted event: the same handler as the key matrix's (no held bit)
   } else if (fn === START || fn === CONTINUE) {
     sim.setRunning(true);
   } else if (fn === STOP) {

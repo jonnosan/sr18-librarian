@@ -13,6 +13,7 @@ import { RecoveryView } from "./RecoveryView";
 import { BanksView } from "./BanksView";
 import { RestoreView } from "./RestoreView";
 import { RemotePanelView } from "./RemotePanelView";
+import { keysFor } from "./panelKeys";
 import { MidiLogView } from "./MidiLogView";
 import { HelpView } from "./HelpView";
 import { CaptureCard, captureName } from "./CaptureCard";
@@ -259,6 +260,9 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
       tries = Math.min(tries, TRIES);
       const done: Check = { phase: "done", result, tries, port: c.port.label };
       if (result.state === "ok") {
+        // Keys a port left held on this unit (its idle bytes flipped) go back first, before anything else is sent.
+        await keysFor(c).restoreOrphan();
+        if (gone()) return;
         // Which product: one read-only peek of the app's product byte. Never a refusal: an XR20 gets every step.
         const f: Found = await c.unit.identify().then(
           (id) => ({ ok: true as const, id }),

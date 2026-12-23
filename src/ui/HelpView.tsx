@@ -122,8 +122,9 @@ export function HelpView(props: { goDemo?: () => void }) {
         <ul>
           <li>
             <b>Mouse and touch:</b> buttons do what they say. On the Remote panel a key goes down when you press it and
-            up when you let go, as on the unit. Shift-click MUTE (or turn Latch on, then click it) to hold it down; click
-            it again, press Release all, or press Escape to let go. Only MUTE can be held for now.
+            up when you let go, as on the unit. Shift-click MUTE, TAP, ROLL, ERASE, REC, PATTERN/SONG or FILL (or turn Latch on, then
+            click it) to hold it down; click it again, press Release all, or press Escape to let go. Hold MUTE, then
+            press DRUM, PERC or BASS to mute that layer; hold TAP and turn the dial to change the tempo.
           </li>
           <li>
             <b>The VALUE / TEMPO dial</b> <T />: drag round it, use the mouse wheel or trackpad over it, or click it and
@@ -191,7 +192,7 @@ export function HelpView(props: { goDemo?: () => void }) {
       <Sec id="limits" title="Limits">
         <ul>
           <li>The Remote panel shows the unit's screen but not its REC and TEMPO lights.</li>
-          <li>Pads play at one fixed level from the page; only MUTE can be held; RECORD SETUP is never sent (it froze a unit).</li>
+          <li>Pads play at one fixed level from the page; only MUTE has been held on a unit (the other held keys are untested); RECORD SETUP is never sent (it froze a unit).</li>
           <li>
             After a key, the page can tell only whether the unit plays or not: it can't see what else the key did, except
             on the screen.

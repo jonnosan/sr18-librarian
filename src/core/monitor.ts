@@ -7,8 +7,8 @@
  * - one request at a time: every public method runs under a promise mutex, so two parts of the page can never
  *   interleave requests and take each other's replies;
  * - transport limits: a poke must land inside the allow-list (the bank latch, our stub and its parameters, the
- *   staging gap, the Setup's per-layer bytes); at most 6 data pokes between two calls (pokes of the stub's own code
- *   and of the latch do not count, as in jtx-remote's simulator); the Blackfin core MMRs are refused for peeks too
+ *   staging gap, the Setup's per-layer bytes, the 8 idle key bytes); at most 6 data pokes between two calls (pokes
+ *   of the stub's own code, of the latch and of the idle key bytes do not count, as in jtx-remote's simulator); the Blackfin core MMRs are refused for peeks too
  *   (as the Python does), since touching them halts the unit;
  * - a late reply is never taken for the next request (as jtx-remote's, since 7493b3e): after any timeout (or an abort
  *   while waiting) the next request first sends one ping and reads past everything before that ping's reply, and a
@@ -37,6 +37,7 @@ import {
   v7,
   type Product,
 } from "./wire";
+import { IDLE } from "../write/keys";
 import { APP_DATA, APP_DATA_MIRROR, FLASHWRITE, FLASHWRITE_V2, FW_CODE, FW_CODE_V2, FW_PARAMS, FW_PARAMS_END, RUN, STAGING_HI, STAGING_LO, inAppData } from "../write/stub";
 
 export const FLASH_WINDOW = 0x20000000; // the 1 MB mapped NOR window
@@ -87,6 +88,8 @@ export const POKE_ALLOWED: ReadonlyArray<readonly [number, number, string]> = [
   [FW_CODE, FW_PARAMS_END, "the RAM stub and its parameters"], // inside the staging gap since the relocation
   [STAGING_LO, STAGING_HI, "the staging gap"],
   [channelAddr("drums"), channelAddr("bass") + 16, "the Setup's layer bytes"],
+  // keys (src/write/keys.ts): exactly the 8 idle key bytes 0x42EF3C-0x42EF43, nothing else of the app's .bss
+  [IDLE, IDLE + 8, "the idle key bytes"],
 ];
 
 export class SR18Error extends Error {
@@ -422,7 +425,8 @@ export class SR18 {
     const inStub =
       (addr >= FW_CODE && addr + length <= FW_CODE + FLASHWRITE.length) ||
       (addr >= FW_CODE_V2 && addr + length <= FW_CODE_V2 + FLASHWRITE_V2.length);
-    return !(inStub || addr === FLASH_BANK_LATCH);
+    const inIdle = addr >= IDLE && addr + length <= IDLE + 8; // keys need no call at all
+    return !(inStub || inIdle || addr === FLASH_BANK_LATCH);
   }
 
   /** Refuse, before any byte is sent, a poke whose 48-byte chunks would take the count past the 6-poke rule. */
@@ -485,6 +489,25 @@ export class SR18 {
     this.send(POKE, [...v7(addr, 5), ...v7(bytes.length, 2), ...nibbles(bytes)]);
     this.send(CALL, v7(target, 5));
     this.pokesSinceCall = 0;
+    this.stale = true;
+    return true;
+  }
+
+  /**
+   * For a page that is going away (the tab closing) only: pokes of one byte each into the idle key bytes, sent at
+   * once, without the request queue and without waiting for replies no one will read (the keys a page let go of as
+   * it closed). Every check a poke gets still applies, and nothing goes to a real unit that hasn't answered as V2.07
+   * or over an ended connection. The driver is left stale. False when nothing was sent.
+   */
+  pokesAtOnce(writes: ReadonlyArray<readonly [number, number]>): boolean {
+    if (this.signal?.aborted) return false;
+    if (this.requireAnswer && !this.answered) return false;
+    if (!writes.length) return false;
+    for (const [addr] of writes) {
+      if (!(addr >= IDLE && addr < IDLE + 8)) throw new TransportRefused(`poke ${hex(addr)} at once: only the idle key bytes. Refused.`);
+      this.checkPoke(addr, 1);
+    }
+    for (const [addr, b] of writes) this.send(POKE, [...v7(addr, 5), ...v7(1, 2), ...nibbles([b & 0xff])]);
     this.stale = true;
     return true;
   }

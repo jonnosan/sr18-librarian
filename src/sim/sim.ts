@@ -33,8 +33,18 @@
  *   there, so nothing is exempt;
  * - the stub called before it is loaded crashes it;
  * - more than `run` (6) data pokes between two calls: recorded (thrown when strict), then the poke is stored and
- *   answered as the unit does; no wedge (the writer's policy, not a limit of the unit). Pokes of the stub's code
- *   and of the latch do not count.
+ *   answered as the unit does; no wedge (the writer's policy, not a limit of the unit). Pokes of the stub's code,
+ *   of the latch and of the idle key bytes do not count.
+ *
+ * The key matrix as the 1.02 app reads it (jtx-remote's sim; src/write/keys.ts): raw rows (FF; `finger()` presses a
+ * key for real), idle bytes (written at power-on only), pressed = raw XOR idle, a debounce that accepts a lone key
+ * after 1 ms (6 ms when its row has two or more) and keeps a released key 30 ms, the held bitmap, the last-reported
+ * state, one event per change from the highest changed bit, each through the same key handler as an op-8
+ * broadcast: DRUM / PERC / BASS toggle that layer's mute byte while MUTE's bit is held (else select the layer); MUTE
+ * does nothing itself; INC / DEC (and the PAGE keys) move `tempo` while TAP is held; REC toggles `recReady` only with
+ * its own bit held; INC, DEC and the PAGE keys repeat past 400 ms held. It runs at every message and on `settle()`.
+ * Host rules: a poke of the raw rows, the bitmap, the reported state or idle bytes 6-7; an idle change sooner than
+ * 10 ms after a key went down or 40 ms after one was let go.
  */
 import type { Bytes, Port } from "../core/port";
 import { sleep } from "../core/port";
@@ -62,6 +72,7 @@ import {
   LAYERS,
   PRODUCT_BYTE,
   SAVE_SETUP,
+  SETUP_BASE,
   channelAddr,
   type Layer,
 } from "../core/monitor";
@@ -84,6 +95,8 @@ import {
 } from "../write/stub";
 import { readFiles, sfBlocks } from "../formats/sr18file";
 import { runStubOp, runStubV2Op } from "./stub";
+import { AUTO_REPEAT, BITMAP, IDLE, KEY_BLOCK, LAYER_KEYS, MUTES, RAW, REPORTED, ROWS, codeOf, where } from "../write/keys";
+import { KEYS } from "../write/stub";
 import { readU32le } from "../core/wire";
 
 export const NOR_BYTES = FLASH_NUM_BANKS * FLASH_BANK_BYTES; // 32 MB
@@ -101,6 +114,15 @@ export const UPDATE_HEADER = [0x00, 0x00, 0x0e, 0x2d, 0x03] as const; // the loa
 export const SECTOR_BYTES = 0x20000;
 export const MON_VER = 0x01;
 export const MON_SIG = 0x4d;
+/** Idle byte 6: the footswitch state at power-on (a model). */
+export const FOOTSWITCH_AT_BOOT = 0x00;
+export const ACCEPT_LONE = 0.001;
+export const ACCEPT_MULTI = 0.006;
+export const RELEASE_HOLD = 0.03;
+export const REPEAT_FIRST = 0.4;
+export const REPEAT_EVERY = 0.1;
+export const MIN_AFTER_DOWN = 0.01;
+export const MIN_AFTER_UP = 0.04;
 
 export class SimRuleBroken extends Error {
   constructor(msg: string) {
@@ -265,6 +287,16 @@ export class SimSR18 implements Port {
   downloadBytes = 0;
   /** NOR offsets whose next peek reply is garbled (once each). */
   readonly garbles: number[] = [];
+  /** Every key event the app took: [code, "down" | "up"]. */
+  keyEvents: [number, "down" | "up"][] = [];
+  /** The tempo, as TAP + INC / DEC moves it (a model). */
+  tempo = 120;
+  recReady = false;
+  private since = new Map<number, number>();
+  private down = new Uint8Array(ROWS);
+  private reported = new Uint8Array(ROWS);
+  private repeats = new Map<number, number>();
+  private idleChange: [number, "down" | "up"] | null = null;
   private out: Bytes[] = [];
   private stored: Partial<Record<Layer, number>> = {};
   private readonly factory: Record<Layer, number> = { drums: 10, perc: 10, bass: 1 };
@@ -311,6 +343,17 @@ export class SimSR18 implements Port {
       this.ram[channelAddr(name)] = this.stored[name] ?? this.factory[name];
     }
     this.ram[PRODUCT_BYTE] = this.product === "xr20" ? 1 : 0; // the app's start-up product probe
+    this.ram.set([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, FOOTSWITCH_AT_BOOT, 0], RAW);
+    this.ram.set(this.ram.slice(RAW, RAW + 8), IDLE);
+    this.ram.set([0, 0, 0], MUTES);
+    this.since = new Map();
+    this.down = new Uint8Array(ROWS);
+    this.reported = new Uint8Array(ROWS);
+    this.repeats = new Map();
+    this.idleChange = null;
+    this.keyEvents = [];
+    this.tempo = 120;
+    this.recReady = false;
     this.nor.powerOn();
     this.mountedSf = Uint8Array.from(this.sf);
     this.mode = hold === "REC" ? "download" : "app";
@@ -357,6 +400,7 @@ export class SimSR18 implements Port {
       this.download(msg);
       return;
     }
+    this.scan();
     if (msg.length === 3 && ((msg[0] as number) & 0xf0) === 0x90 && msg[2]) {
       this.relatch(this.noteBank);
       return;
@@ -603,10 +647,12 @@ export class SimSR18 implements Port {
         false,
       );
     }
+    if (a < KEY_BLOCK[1] && a + data.length > KEY_BLOCK[0]) this.keyPoke(a, data);
     const inStub =
       (FW_CODE <= a && a + data.length <= FW_CODE + FLASHWRITE.length) ||
       (FW_CODE_V2 <= a && a + data.length <= FW_CODE_V2 + FLASHWRITE_V2.length);
-    if (!inStub && a !== FLASH_BANK_LATCH) {
+    const inIdle = IDLE <= a && a + data.length <= IDLE + ROWS;
+    if (!inStub && !inIdle && a !== FLASH_BANK_LATCH) {
       this.pokesSinceCall++;
       if (this.pokesSinceCall > this.runMax) {
         // recorded; the unit stores it and answers
@@ -629,6 +675,127 @@ export class SimSR18 implements Port {
       const i = this.garblePokes.get(k);
       if (i !== undefined && !this.wedged) this.ram[a + i] = (this.ram[a + i] as number) ^ 0x01;
     }
+  }
+
+  // -- the key matrix
+  /**
+   * The key matrix's time: the sim's clock in tests; real time for the page's Demo unit (`realtime`), whose clock
+   * moves only with the bytes on the line, while the page waits real milliseconds between a key's flip and restore.
+   */
+  keyNow(): number {
+    return this.realtime ? performance.now() / 1000 : this.clock.monotonic();
+  }
+
+  /** A finger on (or off) a key: its raw row bit, as the scan interrupt would read it. */
+  finger(key: string | number, down = true): void {
+    const code = codeOf(key);
+    const [r, c] = where(code);
+    this.scan();
+    if (down) this.ram[RAW + r] = (this.ram[RAW + r] as number) & ~(1 << c) & 0xff;
+    else this.ram[RAW + r] = (this.ram[RAW + r] as number) | (1 << c);
+    this.since.set(code - 1, this.keyNow());
+  }
+
+  /** Let `seconds` pass with no message (the main loop keeps running): pending key events go out. */
+  settle(seconds = 0.1): void {
+    this.clock.advance(seconds);
+    this.scan();
+  }
+
+  private isDown(code: number): boolean {
+    const [r, c] = where(code);
+    return !!(((this.down[r] as number) >> c) & 1);
+  }
+
+  /** The debounce, the held bitmap and the events, up to now (jtx-remote `SimSR18._scan`). */
+  scan(): void {
+    if (this.wedged || this.mode !== "app") return;
+    const now = this.keyNow();
+    const pressed: number[] = [];
+    for (let r = 0; r < ROWS; r++) pressed.push(((this.ram[RAW + r] as number) ^ (this.ram[IDLE + r] as number)) & 0xff);
+    for (let bit = 0; bit < 8 * ROWS; bit++) {
+      const r = bit >> 3;
+      const m = 1 << (bit & 7);
+      const since = this.since.get(bit) ?? -1;
+      const row = pressed[r] as number;
+      if (row & m) {
+        const need = row & (row - 1) ? ACCEPT_MULTI : ACCEPT_LONE;
+        if (!((this.down[r] as number) & m) && now - since >= need) this.down[r] = (this.down[r] as number) | m;
+      } else if ((this.down[r] as number) & m && now - since >= RELEASE_HOLD) {
+        this.down[r] = (this.down[r] as number) & ~m & 0xff;
+      }
+    }
+    this.ram.set(this.down, BITMAP);
+    for (;;) {
+      let bit = -1;
+      for (let r = ROWS - 1; r >= 0 && bit < 0; r--) {
+        const x = ((this.reported[r] as number) ^ (this.down[r] as number)) & 0xff;
+        if (x) bit = r * 8 + (31 - Math.clz32(x)); // the highest changed bit first
+      }
+      if (bit < 0) break;
+      const r = bit >> 3;
+      const m = 1 << (bit & 7);
+      this.reported[r] = (this.reported[r] as number) ^ m;
+      this.ram[REPORTED + r] = this.reported[r] as number;
+      this.repeats.delete(bit);
+      this.key(bit + 1, !!((this.reported[r] as number) & m));
+    }
+    for (let bit = 0; bit < 8 * ROWS; bit++) {
+      if (!(((this.reported[bit >> 3] as number) >> (bit & 7)) & 1) || !AUTO_REPEAT.has(bit + 1)) continue;
+      const held = now - (this.since.get(bit) ?? now);
+      const want = held < REPEAT_FIRST ? 0 : Math.trunc((held - REPEAT_FIRST) / REPEAT_EVERY) + 1;
+      while ((this.repeats.get(bit) ?? 0) < want) {
+        this.repeats.set(bit, (this.repeats.get(bit) ?? 0) + 1);
+        this.key(bit + 1, true);
+      }
+    }
+  }
+
+  /** One key event, as the app's handlers take it (only what the tests and the demo need). */
+  key(code: number, down: boolean): void {
+    this.keyEvents.push([code, down ? "down" : "up"]);
+    if (!down) return;
+    if (code === KEYS.SONG) this.writeRam(CUR_PLAYER, this.read(SONG_MGR, 4));
+    else if (code === KEYS.PLAY) this.setRunning(!this.running()); // PLAY (PAUSE): play, pause
+    else if (code === KEYS.STOP) this.setRunning(false);
+    else if (LAYER_KEYS.has(code)) {
+      const layer = LAYER_KEYS.get(code) as number;
+      if (this.isDown(KEYS.MUTE!)) this.ram[MUTES + layer] = (this.ram[MUTES + layer] as number) ^ 1; // MUTE held: mute toggles
+      else this.ram[SETUP_BASE] = layer; // else the layer is selected
+    } else if (AUTO_REPEAT.has(code) && this.isDown(KEYS.TAP!)) {
+      this.tempo += code === KEYS.INC || code === KEYS.PAGE_RIGHT ? 1 : -1;
+    } else if (code === KEYS.REC && this.isDown(code)) {
+      this.recReady = !this.recReady; // REC acts only with its own bit held
+    }
+  }
+
+  /** A poke into the key block: only idle bytes 0-5 are the host's, and only with the waits kept. */
+  private keyPoke(a: number, data: ArrayLike<number>): void {
+    const now = this.keyNow();
+    for (let i = 0; i < data.length; i++) {
+      const at = a + i;
+      const b = data[i] as number;
+      if (!(IDLE <= at && at < IDLE + ROWS)) {
+        const what =
+          at < IDLE ? "the raw rows (the scan interrupt's)" : at < BITMAP ? "idle byte 6-7 (footswitch / 00)" : at < REPORTED ? "the held bitmap" : "the last-reported state";
+        this.break(`poke 0x${at.toString(16)}: ${what}; only idle bytes 0-5 are pressed`, false);
+        continue;
+      }
+      const old = this.ram[at] as number;
+      if (b === old) continue;
+      if (this.idleChange) {
+        const [t, kind] = this.idleChange;
+        const need = kind === "down" ? MIN_AFTER_DOWN : MIN_AFTER_UP;
+        if (now - t < need - 1e-9) {
+          this.break(`idle byte 0x${at.toString(16)} changed ${(1000 * (now - t)).toFixed(1)} ms after a key went ${kind} (at least ${(need * 1000).toFixed(0)} ms)`, false);
+        }
+      }
+      this.scan();
+      for (let c = 0; c < 8; c++) if (((old ^ b) >> c) & 1) this.since.set((at - IDLE) * 8 + c, now);
+      this.idleChange = [now, (b & ~old & 0xff) === 0 && old & ~b ? "down" : "up"];
+    }
+    // the Demo unit's main loop keeps running between messages: the events come when they would on a unit
+    if (this.realtime) for (const t of [5, 40]) setTimeout(() => this.scan(), t);
   }
 
   /** d0 of a monitor `call`, or null when the unit stops answering. */

@@ -1,32 +1,45 @@
 /**
- * vectors/panel.json: jtx-remote's Panel against its simulator (the writer loaded, the screen and run flag read,
- * keys by name and code, the refused RECORD SETUP), and the key table. The TS Panel against the TS sim must give the
- * same frames, results and errors; also the page's helpers (readPanel, ensure, refuseIfPlaying).
+ * vectors/panel.json: jtx-remote's Panel against its simulator (the screen and run flag read, keys by name and code
+ * through the idle key bytes, a held key with another pressed, a chord, the refused RECORD SETUP and auto-repeat
+ * hold, a stuck key refused and cleared), and the key table. The TS Panel against the TS sim must give the same
+ * frames, results, errors, clock and key events; also the page's helpers (readPanel, ensure, refuseIfPlaying).
  */
 import { describe, expect, it } from "vitest";
 import { toHex } from "../src/core/wire";
 import * as W from "../src/write/stub";
 import { PLAYING, Panel, UnitPlaying, checkedReader, keyCode, readPanel, refuseIfPlaying, screenText, whileStopped } from "../src/write/panel";
+import * as M from "../src/sim/sim";
 import { PLAYING_TEXT } from "../src/sim/sim";
+import * as K from "../src/write/keys";
 import { vector } from "./helpers";
 import { unit } from "./writer-helpers";
 
 const v = vector("panel.json");
 
 describe("the remote panel matches jtx-remote (vectors/panel.json)", () => {
-  it("the key table, the tested and refused codes, the sim's playing screen", () => {
+  it("the key table, the tested and refused codes, the sim's playing screen, the key layer's constants", () => {
     expect({ ...W.KEYS }).toEqual(v.keys);
     expect([...W.TESTED_KEYS].sort((a, b) => a - b)).toEqual(v.tested);
     expect([...W.REFUSED_KEYS]).toEqual(v.refused);
+    expect([...K.VIRTUAL_TESTED].sort((a, b) => a - b)).toEqual(v.virtual_tested);
+    expect([...K.AUTO_REPEAT].sort((a, b) => a - b)).toEqual(v.auto_repeat);
     expect(PLAYING_TEXT).toBe(v.playing_text);
     expect(W.KEY_NAMES.get(19)).toBe("PLAY");
     expect(W.KEY_NAMES.get(20)).toBe("STOP");
     expect(Object.keys(W.KEYS).length).toBe(48);
+    const c = v.constants;
+    expect({
+      RAW: K.RAW, IDLE: K.IDLE, BITMAP: K.BITMAP, REPORTED: K.REPORTED, MUTES: K.MUTES, ROWS: K.ROWS, IDLE_KEYS: K.IDLE_KEYS,
+      FLIP_WAIT: K.FLIP_WAIT, RELEASE_WAIT: K.RELEASE_WAIT, PRESS_HOLD: K.PRESS_HOLD, REPEAT_SAFE: K.REPEAT_SAFE,
+      REPEATS_AFTER: K.REPEATS_AFTER, FOOTSWITCH_AT_BOOT: M.FOOTSWITCH_AT_BOOT, ACCEPT_LONE: M.ACCEPT_LONE,
+      ACCEPT_MULTI: M.ACCEPT_MULTI, RELEASE_HOLD: M.RELEASE_HOLD, REPEAT_FIRST: M.REPEAT_FIRST, REPEAT_EVERY: M.REPEAT_EVERY,
+      MIN_AFTER_DOWN: M.MIN_AFTER_DOWN, MIN_AFTER_UP: M.MIN_AFTER_UP,
+    }).toEqual(c);
   });
 
-  it("every step: the same frames, result or error and run flag", async () => {
+  it("every step: the same frames, result or error, run flag, clock and key events", async () => {
     const { sim, d } = unit(null, { screen: "PUMP00" }, 1000);
-    const p = new Panel(d);
+    let p = new Panel(d, K.simClock(sim.clock));
     for (const st of v.steps) {
       const at = sim.transcript.length;
       const a = st.args;
@@ -36,7 +49,7 @@ describe("the remote panel matches jtx-remote (vectors/panel.json)", () => {
       try {
         switch (st.op) {
           case "panel":
-            await p.load();
+            p = new Panel(d, K.simClock(sim.clock)); // no writer: keys need none
             break;
           case "screen":
             result = await p.screen();
@@ -53,6 +66,18 @@ describe("the remote panel matches jtx-remote (vectors/panel.json)", () => {
           case "key_up":
             await p.keyUp(a[0]);
             break;
+          case "chord":
+            await p.chord(a);
+            break;
+          case "settle":
+            sim.settle(a[0]);
+            break;
+          case "stuck":
+            sim.ram[K.IDLE + 5] = 0x7f;
+            break;
+          case "clear_stuck":
+            result = await p.keys.clearStuck();
+            break;
           case "peek":
             result = toHex(await d.peek(a[0], a[1]));
             break;
@@ -60,7 +85,7 @@ describe("the remote panel matches jtx-remote (vectors/panel.json)", () => {
             throw new Error(st.op);
         }
       } catch (e) {
-        if (!(e instanceof W.WriteError)) throw e;
+        if (!(e instanceof W.WriteError || e instanceof K.StuckKey)) throw e;
         error = e.name;
         message = e.message;
       }
@@ -74,9 +99,12 @@ describe("the remote panel matches jtx-remote (vectors/panel.json)", () => {
       }
       expect(sim.transcript.slice(at).map(([w, m]) => [w, toHex(m)]), label).toEqual(st.frames);
       expect(sim.running(), label).toBe(st.running);
+      expect(sim.clock.t, label).toBeCloseTo(st.t, 9);
+      expect(sim.keyEvents, label).toEqual(st.key_events);
     }
     expect(sim.fnCalls).toEqual(v.fn_calls);
     expect(sim.violations.length).toBe(v.violations);
+    expect(sim.tempo).toBe(v.tempo);
   });
 });
 
@@ -105,7 +133,7 @@ describe("the page's panel helpers", () => {
       await expect(p.keyDown(bad), `down ${bad}`).rejects.toThrow(W.WriteError);
       await expect(p.keyUp(bad), `up ${bad}`).rejects.toThrow(W.WriteError);
     }
-    expect(sim.transcript.filter(([w]) => w === "in").length).toBe(0); // not even the writer was loaded
+    expect(sim.transcript.filter(([w]) => w === "in").length).toBe(0); // not a byte sent
     expect(sim.fnCalls).toEqual([]);
   });
 
@@ -118,11 +146,13 @@ describe("the page's panel helpers", () => {
     expect(await readPanel(d)).toEqual({ screen: PLAYING_TEXT.padEnd(24, " "), running: true });
   });
 
-  it("ensure(check) loads the stub again after a power cycle, and not otherwise", async () => {
+  it("ensure(check) loads the stub again after a power cycle, and not otherwise; keys never load it", async () => {
     const { sim, d } = unit(null, {}, 1000);
-    const p = new Panel(d);
-    await p.press("PLAY"); // loads it first
+    const p = new Panel(d, K.simClock(sim.clock));
+    await p.press("PLAY"); // through the idle bytes: no writer
     expect(sim.running()).toBe(true);
+    expect(p.loaded).toBe(false);
+    await p.ensure();
     let at = sim.transcript.length;
     await p.ensure(true);
     expect(sim.transcript.slice(at).filter(([w]) => w === "in").length).toBe(1); // one peek, no load
