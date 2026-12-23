@@ -89,7 +89,7 @@
   "WINDOW": 536870912
  },
  "files": {
-  "bank.json": "a6916da9005b46c0953674b0bd63447da94f4efac4e73fb17f4635b23c95bfaa",
+  "bank.json": "29fd39ed91022e190cb774ebe9d44407297e73f2bf1d8ae3966d2596b73994ae",
   "codec.json": "8af500df7f3e8693aaf7d6d6f98150a53f0a91b7f25a088d040ade940f37fcc3",
   "display.json": "a395eb2bf672befb876f14f2fc4a204f9f0d5c78152ee2f29524d19e40a7f476",
   "download.json": "f6c1eddd61b2176e99db975065c34ef68a324eebdb726f4ef6c28c66ac40d1ee",
@@ -114,7 +114,7 @@
  },
  "generator": 8,
  "jtx_remote": {
-  "commit": "7b1c7b387595ecd53fe91a2e1cf2e605c4b20b84",
+  "commit": "b18adfac1dcae012142655ac645697dfd02d480e",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }

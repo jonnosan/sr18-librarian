@@ -261,7 +261,7 @@ describe("step 4 refusals", () => {
   it("a stereo WAV is not written as it is: the pad says why and offers converting (a unit played one at half pitch)", async () => {
     const stores = await backedUp();
     await toBanks(stores, [wav("a_kick.wav", 3000), wav("s_pad.wav", 900, 22050, 2)]);
-    await until(() => text().includes("stereo: the SR-18 plays a sample as mono"));
+    await until(() => text().includes("stereo: written as it is, it played at half pitch"));
     expect(text()).toContain("convert to 22 kHz mono");
     expect(text()).not.toContain("2 samples,");
   });

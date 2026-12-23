@@ -99,8 +99,9 @@ export async function planInstall(read: Reader, up: UploadSet): Promise<InstallP
     const wav = up.file(r.file ?? "");
     if (!wav) throw new WriteError(`${up.label}/${r.file}: no such file`);
     const blob = sampleBlob(`${up.label}/${r.file}`, wav, s.length);
-    // the unit plays a sample's data as mono: stereo sounded at half pitch (24 Dec 2026)
-    if (blob[6] !== 1) throw new WriteError(`${r.file}: ${blob[6]} channels; the SR-18 plays a sample as mono, so it is refused`);
+    // a stereo sample written this way played at half pitch on a unit (24 Dec 2026)
+    if (blob[6] !== 1)
+      throw new WriteError(`${r.file}: ${blob[6]} channels; a stereo sample written this way played at half pitch on a unit, so it is refused`);
     if (blob.length !== parseInt(r.bytes ?? "", 10)) throw new WriteError(`${r.file}: ${blob.length} B built, slots.tsv says ${r.bytes}`);
     edits.push({ flash: s.flash, bytes: blob, label: `sample ${r.file} -> ${s.id}` });
   }

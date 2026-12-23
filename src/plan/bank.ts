@@ -17,8 +17,9 @@
  *    empty pattern and a one-step song with the same number that select it. **It replaces every user pattern, song
  *    and Drum Set.** (`pattern: false`, the minimal image, tried on a unit 24 Dec 2026: claim `bank.minimal-image`.)
  *
- * Tried on a unit (24 Dec 2026): another rate (11025 Hz mono) plays at its own pitch; a stereo WAV does not (the unit
- * plays its interleaved data as mono, half pitch, channels mixed), so it is refused, as jtx-remote does (claim
+ * Tried on a unit (24 Dec 2026): another rate (11025 Hz mono) plays at its own pitch; a stereo WAV written this way does
+ * not (half pitch, channels mixed; the factory ROM's stereo samples must be marked by something not yet known), so
+ * it is refused, as jtx-remote does (claim
  * `bank.stereo-or-rate`); the empty pads at level 0 are silent and the minimal image selects its Drum Set.
  */
 import { DESC, FIXED_PITCH_BYTE, descriptor, pad as makePad, zone } from "../formats/keymap";
@@ -203,9 +204,8 @@ export async function planBank(read: Reader, pads: Map<number, PadSource>, opts:
     const base = src.source.split("/").pop() as string;
     if (channels !== 1) {
       throw new BankError(
-        `pad ${p}: ${base} has ${channels} channels. The SR-18 plays a sample's data as mono, so a ` +
-          `stereo file sounds at half pitch with its channels mixed (tried on a unit, 24 Dec 2026): ` +
-          `make it mono first`,
+        `pad ${p}: ${base} has ${channels} channels. A stereo file written this way played at half pitch ` +
+          `with its channels mixed (tried on a unit, 24 Dec 2026): make it mono first`,
       );
     }
     plan.pads.push({

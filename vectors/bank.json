@@ -873,7 +873,7 @@
    "set": null
   },
   {
-   "error": "pad 1: st.wav has 2 channels. The SR-18 plays a sample's data as mono, so a stereo file sounds at half pitch with its channels mixed (tried on a unit, 24 Dec 2026): make it mono first",
+   "error": "pad 1: st.wav has 2 channels. A stereo file written this way played at half pitch with its channels mixed (tried on a unit, 24 Dec 2026): make it mono first",
    "kw": {},
    "name": "stereo_refused",
    "pads": {

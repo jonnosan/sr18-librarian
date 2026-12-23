@@ -44,7 +44,7 @@ export function padEntry(name: string, bytes: Uint8Array, original = bytes, conv
     if (info.sampwidth !== 2) problem = `${8 * info.sampwidth}-bit: the SR-18 takes 16-bit samples`;
     else if (!info.frames) problem = "it holds no sound";
     else if (info.channels !== 1)
-      problem = "stereo: the SR-18 plays a sample as mono, so it would sound at half pitch with its channels mixed";
+      problem = "stereo: written as it is, it played at half pitch with its channels mixed on a unit; convert it to mono";
   } catch {
     if (looksLikeAudio(original)) problem = "not a 16-bit WAV: it needs converting";
     else {
