@@ -164,7 +164,7 @@ export function RestoreView(props: {
   async function unitStopped(): Promise<string | null> {
     if (!conn) return "Choose a unit first.";
     const ping = await conn.unit.pingState();
-    if (ping.state !== "ok") return "The unit does not answer with the V2.07 monitor: it needs V2.07 (step 2) and the cables both ways (step 1).";
+    if (ping.state !== "ok") return "The unit does not answer with the V2.07 monitor: it needs V2.07 (Firmware) and the cables both ways (Check unit).";
     if (await running(conn.unit)) return `${PLAYING}, then try again.`;
     return null;
   }
@@ -401,7 +401,7 @@ export function RestoreView(props: {
             )}{" "}
             {safety && !safety.ok && props.goBackup && (
               <button class="link" onClick={props.goBackup}>
-                → step 3
+                → the ROM backup, above
               </button>
             )}
           </dd>

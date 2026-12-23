@@ -85,12 +85,6 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 @media (prefers-color-scheme: dark) { button.primary { color: #0b1020; } }
 button.primary:disabled { background: var(--line); border-color: var(--line); color: var(--muted); opacity: 1; }
-.steps { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin-top: 10px; font-size: 0.95rem; }
-.step.current { font-weight: 600; }
-.step.off { color: var(--muted); }
-.step em { font-style: normal; font-size: 0.75rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 2px; }
-.sep { color: var(--muted); }
-.extras { margin-left: auto; color: var(--muted); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 0 0 14px; }
 .card.muted { color: var(--muted); }
 .note { background: var(--panel); border-left: 3px solid var(--accent); padding: 8px 12px; margin: 0 0 14px; border-radius: 4px; }
@@ -109,10 +103,9 @@ button.primary:disabled { background: var(--line); border-color: var(--line); co
 .facts dd { margin: 0; }
 ol.plain { margin: 0; padding-left: 20px; }
 footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 24px; }
-@media (max-width: 600px) { .extras { margin-left: 0; width: 100%; } }
 
 /* M2: step links, the backup, the library */
-button.link, .step.link {
+button.link {
   background: none;
   border: none;
   padding: 0;
@@ -122,9 +115,6 @@ button.link, .step.link {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.step.link { text-decoration: none; }
-.step.link.current { font-weight: 600; color: var(--text); }
-.step.link:hover { text-decoration: underline; }
 input {
   font: inherit;
   color: var(--text);
@@ -218,12 +208,6 @@ table.plan td.mono { white-space: nowrap; }
 .remote-head { align-items: baseline; }
 .remote-head h2 { margin: 0; }
 .remote-head .run { font-variant-numeric: tabular-nums; }
-.lcd {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; margin: 0;
-  font-size: clamp(11px, 2.1cqi, 20px); color: var(--lcd-text); background: none; border: 0; padding: 0;
-  overflow: hidden; max-width: 100%;
-}
-.lcd.stale { color: var(--lcd-stale); }
 
 /* The SR-18's top panel (PanelFace.tsx): one drawing when wide, stacked blocks when narrow. */
 .sr18 { container-type: inline-size; margin: 10px 0; }
@@ -304,7 +288,6 @@ svg.hat { vertical-align: -1px; stroke: currentColor; stroke-width: 1.6; }
   .pgroup-top .led { position: static !important; width: auto !important; height: auto !important; flex-direction: row; gap: 6px; }
   .pgroup-top .dial { grid-column: 4; flex-direction: row; gap: 8px; }
   .pgroup-top .knob { width: 52px !important; }
-  .lcd { font-size: clamp(11px, 4.1cqi, 18px); }
   .sr18 .key { font-size: 10px; }
   .sr18 .key.big { font-size: 12px; }
   .sr18 .padkey { padding: 3px 3px; font-size: 10px; letter-spacing: 0; }
@@ -383,3 +366,97 @@ label.button-like.off { opacity: 0.55; cursor: not-allowed; }
 label { max-width: 100%; min-width: 0; }
 label > select { flex: 0 1 auto; min-width: 0; text-overflow: ellipsis; }
 .pad .acts { white-space: normal; }
+
+/* The screen drawn from the unit's read (Lcd.tsx): dot-matrix text, 7-segment numbers, fixed indicators. */
+.lcdbox:has(.lcd) { padding: 3% 3.5%; align-items: stretch; }
+.lcd {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 2px; width: 100%; min-width: 0;
+  color: var(--lcd-text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.lcd.stale { color: var(--lcd-stale); }
+.lcd-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 0.7em; min-width: 0; }
+.lcd .seg { font-size: clamp(8px, 1.08cqi, 12px); font-weight: 700; letter-spacing: 0.03em; line-height: 1.15; white-space: nowrap; }
+.lcd .seg.off { opacity: 0.16; }
+.lcd .seg.blink { animation: lcd-blink 748ms steps(1, end) infinite; }
+@keyframes lcd-blink { 50% { opacity: 0.16; } }
+.lcd-main { align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 0.5em; }
+.lcd-dm {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; font-weight: 600;
+  font-size: clamp(12px, 2.25cqi, 24px); line-height: 1.1; padding: 0.05em 0.15em; border-radius: 2px;
+  background: color-mix(in srgb, var(--lcd-text) 7%, transparent);
+}
+.lcd-dm1 { font-size: clamp(10px, 1.7cqi, 18px); }
+.lcd-num { display: inline-flex; align-items: center; gap: 0.4em; margin-left: auto; }
+.lcd-pu { display: inline-flex; flex-direction: column; line-height: 1; }
+.lcd-7seg {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; font-weight: 800;
+  font-size: clamp(14px, 2.6cqi, 28px); line-height: 1; font-style: italic; letter-spacing: 0.04em;
+}
+.lcd-grp { display: inline-flex; gap: 0.35em; align-items: baseline; }
+.lcd-n3 { margin-left: auto; align-items: center; }
+.lcd-n3-labels { display: inline-flex; flex-direction: column; line-height: 1; }
+.lcd-cap { font-size: clamp(7px, 0.8cqi, 10px); opacity: 0.6; font-style: italic; }
+.lcd-val { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.screen-words { font-size: 1rem; margin: 6px 0; }
+.screen-words b { color: var(--text); }
+
+/* The panel's lights: REC and TEMPO by the screen, a dot on FILL, A, B, PLAY and MUTE, a bar along a pad. */
+.lamp.lit { background: var(--lit); border-color: var(--lit); box-shadow: 0 0 6px var(--lit); }
+.lamp.flash { animation: led-flash 374ms steps(1, end) infinite; }
+.lamp.pulse { animation: led-pulse var(--beat, 500ms) linear infinite; }
+@keyframes led-flash { 0% { background: var(--lit); border-color: var(--lit); box-shadow: 0 0 6px var(--lit); } 50% { background: var(--well); border-color: var(--keyedge); box-shadow: none; } }
+@keyframes led-pulse { 0%, 14% { background: var(--lit); border-color: var(--lit); box-shadow: 0 0 6px var(--lit); } 15%, 100% { background: var(--well); } }
+.sr18 .keyled {
+  position: absolute; top: 3px; left: 50%; width: 14px; height: 4px; margin-left: -7px; border-radius: 2px;
+  background: var(--well); border: 1px solid var(--keyedge); pointer-events: none;
+}
+.sr18 .keyled.lit { background: var(--lit); border-color: var(--lit); box-shadow: 0 0 5px var(--lit); }
+.sr18 .keyled.flash { animation: led-flash 374ms steps(1, end) infinite; }
+.sr18 .padkey.light-on { box-shadow: inset 0 3px 0 var(--lit), 0 1px 0 var(--keyedge); }
+.sr18 .padkey.light-flash { animation: pad-flash 374ms steps(1, end) infinite; }
+@keyframes pad-flash { 0% { box-shadow: inset 0 3px 0 var(--lit), 0 1px 0 var(--keyedge); } 50% { box-shadow: 0 1px 0 var(--keyedge); } }
+.legend-led { display: inline-block; width: 14px; height: 4px; border-radius: 2px; background: var(--lit); vertical-align: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .lcd .seg.blink { animation-duration: 1.5s; }
+  .lamp.flash, .sr18 .keyled.flash, .sr18 .padkey.light-flash { animation-duration: 1.5s; }
+}
+@container (max-width: 639px) {
+  .lcd .seg { font-size: clamp(8px, 2.6cqi, 11px); }
+  .lcd-dm { font-size: clamp(14px, 5.2cqi, 22px); }
+  .lcd-dm1 { font-size: clamp(11px, 3.8cqi, 17px); }
+  .lcd-7seg { font-size: clamp(16px, 6cqi, 26px); }
+  .lcd-cap { font-size: 8px; }
+}
+
+/* The start screen, the status line and the one tab bar (App.tsx). */
+.page { max-width: 960px; }
+.start { padding: 8px 0 4px; }
+.start h1 { font-size: 1.7rem; margin: 4px 0 6px; }
+.lede { font-size: 1.08rem; margin: 0 0 16px; max-width: 46em; }
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 0 0 12px; }
+.way { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.way h2 { margin: 0; font-size: 1.1rem; }
+.way p { margin: 0 0 6px; }
+.way > button.big { align-self: flex-start; font-size: 1.05rem; padding: 8px 18px; margin-top: auto; }
+.connect-box { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+@media (min-width: 760px) { .ways:has(.connect-box) .way:has(.connect-box) { grid-column: 1 / -1; } }
+.brand h1 { margin: 0; }
+button.link.title { color: var(--text); text-decoration: none; font-weight: 700; font-size: 1.25rem; }
+button.link.title:hover { text-decoration: underline; }
+.statusline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 4px 0 8px; }
+.statusline .status { color: var(--text); font-weight: 600; }
+.sl-item { min-width: 0; overflow-wrap: anywhere; }
+.tabs-bar {
+  display: flex; gap: 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
+  border-bottom: 1px solid var(--line); margin: 8px 0 0; max-width: 100%;
+}
+.tabbtn {
+  flex: none; white-space: nowrap; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none;
+  padding: 7px 12px; color: var(--muted); font-weight: 600;
+}
+.tabbtn:hover:not(:disabled) { color: var(--text); border-color: transparent; border-bottom-color: var(--line); }
+.tabbtn.current { color: var(--text); border-bottom-color: var(--accent); }
+.top { border-bottom: 0; padding-bottom: 0; }
+.checkres { position: relative; }
+.checkres .close { position: absolute; top: 8px; right: 12px; font-size: 0.85rem; }
+@media (max-width: 600px) { .tabbtn { padding: 7px 9px; } }

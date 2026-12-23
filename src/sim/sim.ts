@@ -98,6 +98,7 @@ import { runStubOp, runStubV2Op } from "./stub";
 import { AUTO_REPEAT, BITMAP, IDLE, KEY_BLOCK, LAYER_KEYS, MUTES, RAW, REPORTED, ROWS, codeOf, where } from "../write/keys";
 import { KEYS } from "../write/stub";
 import { readU32le } from "../core/wire";
+import { BLINK as DISPLAY_BLINK, GLASS as DISPLAY_GLASS, LEDS as DISPLAY_LEDS, PAD_LEDS, WORDS as DISPLAY_WORDS } from "../write/display";
 
 export const NOR_BYTES = FLASH_NUM_BANKS * FLASH_BANK_BYTES; // 32 MB
 export const SF_BYTES = 0x100000; // the serial flash (user memory), 1 MB
@@ -292,6 +293,8 @@ export class SimSR18 implements Port {
   /** The tempo, as TAP + INC / DEC moves it (a model). */
   tempo = 120;
   recReady = false;
+  /** PTN PLAY toggles the Pattern Play page (a model). */
+  patternPlay = false;
   private since = new Map<number, number>();
   private down = new Uint8Array(ROWS);
   private reported = new Uint8Array(ROWS);
@@ -354,6 +357,7 @@ export class SimSR18 implements Port {
     this.keyEvents = [];
     this.tempo = 120;
     this.recReady = false;
+    this.patternPlay = false;
     this.nor.powerOn();
     this.mountedSf = Uint8Array.from(this.sf);
     this.mode = hold === "REC" ? "download" : "app";
@@ -363,6 +367,7 @@ export class SimSR18 implements Port {
       const v = this.nor.read(VERSION_AT, 5);
       this.os = String.fromCharCode(...v) === "V2.07" ? "V2.07" : "1.02";
     } else this.os = this.osSetting;
+    this.show();
   }
 
   /** Flip one byte of the next peek reply that covers NOR `norOff` (the NOR itself is unchanged). */
@@ -539,10 +544,55 @@ export class SimSR18 implements Port {
     this.show();
   }
 
-  /** The screen buffer as the sim draws it: `screenText` while stopped, PLAYING_TEXT while running (a model). */
+  /**
+   * The screen buffer as the sim draws it: `screenText` while stopped, PLAYING_TEXT while running (a model). The
+   * model block at SCREEN keeps jtx-remote's sim's shape (24 characters, spaces: its vectors read it); the glass copy,
+   * the indicator words and the light bytes (`src/write/display.ts`) are the Demo unit's own model, in the layout the
+   * firmware uses, enough for the page: the pattern page's indicators, a muted layer flashing, Pattern Play, the
+   * PLAY, MUTE, A and REC lights and the pads.
+   */
   private show(): void {
-    const text = (this.ram[RUNNING] ? PLAYING_TEXT : this.screenText).slice(0, 24).padEnd(24, " ");
+    const running = !!this.ram[RUNNING];
+    const text = (running ? PLAYING_TEXT : this.screenText).slice(0, 24).padEnd(24, " ");
     for (let i = 0; i < 24; i++) this.ram[SCREEN + i] = text.charCodeAt(i) & 0xff;
+    // the glass: field 0 (8), field 1 (6), the pattern number (2), the tempo (3), no cursor
+    const g = new Uint8Array(24);
+    const put = (at: number, n: number, t: string) => {
+      const p = t.slice(0, n).padEnd(n, " ");
+      for (let i = 0; i < n; i++) g[at + i] = p.charCodeAt(i) & 0x7f;
+    };
+    put(0, 8, text.slice(0, 8));
+    put(9, 6, text.slice(8, 14).trim());
+    put(16, 2, "00");
+    put(19, 3, String(Math.max(0, Math.min(999, this.tempo))).padStart(3, " "));
+    g[23] = 0xff;
+    const mutes = [0, 1, 2].map((i) => this.ram[MUTES + i] as number);
+    const layer = this.ram[SETUP_BASE] as number;
+    const LAYER_BIT = [12, 11, 19];
+    let w0 = (1 << 7) | (1 << 4) | (1 << 6) | (1 << 28); // PATTERN, TEMPO, PRESET, A
+    if (this.patternPlay) w0 |= 1 << 24; // PTN PLAY
+    else w0 |= (1 << 9) | (1 << 13); // the QUANTIZE and SWING labels
+    let blink = 0;
+    LAYER_BIT.forEach((bit, i) => {
+      if (layer === i || mutes[i]) w0 |= 1 << bit;
+      if (mutes[i]) blink |= 1 << bit;
+    });
+    const w1 = this.patternPlay ? 0 : 0x0d | 0x200; // quantize 1/16, swing OFF; hidden in Pattern Play
+    const words = new Uint8Array(8);
+    new DataView(words.buffer).setUint32(0, w0 >>> 0, true);
+    new DataView(words.buffer).setUint32(4, w1, true);
+    this.ram.set(words, DISPLAY_WORDS);
+    this.ram.set(g, DISPLAY_GLASS);
+    const b = new Uint8Array(4);
+    new DataView(b.buffer).setUint32(0, blink >>> 0, true);
+    this.ram.set(b, DISPLAY_BLINK);
+    const leds = new Uint8Array(25);
+    leds[16] = running ? 1 : 0; // PLAY
+    leds[2] = 1; // A
+    leds[18] = mutes.some((m) => m) ? 5 : 0; // MUTE blinks while a layer is muted
+    leds[8] = this.recReady ? (running ? 1 : 5) : 0; // REC: blinking armed, lit recording
+    for (const i of PAD_LEDS) leds[i] = running ? 0 : 1; // stopped: every pad lit
+    this.ram.set(leds, DISPLAY_LEDS);
   }
 
   /** The panel's SEND OUT MIDI (System Setup page 17): the unit sends these messages out of its MIDI OUT. */
@@ -766,7 +816,10 @@ export class SimSR18 implements Port {
       this.tempo += code === KEYS.INC || code === KEYS.PAGE_RIGHT ? 1 : -1;
     } else if (code === KEYS.REC && this.isDown(code)) {
       this.recReady = !this.recReady; // REC acts only with its own bit held
+    } else if (code === KEYS.PATPLAY) {
+      this.patternPlay = !this.patternPlay;
     }
+    this.show();
   }
 
   /** A poke into the key block: only idle bytes 0-5 are the host's, and only with the waits kept. */

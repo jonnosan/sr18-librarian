@@ -37,7 +37,7 @@ import wave
 
 HERE = pathlib.Path(__file__).resolve().parent
 JTX = pathlib.Path(os.environ.get("JTX_REMOTE") or (HERE.parent.parent / "jtx-remote")).resolve()
-GENERATOR = 7                     # bump when the vector format changes
+GENERATOR = 8                     # bump when the vector format changes
 
 
 def _git(*args) -> str:
@@ -63,6 +63,7 @@ from jtxremote.devices import sr18 as S          # noqa: E402
 from jtxremote.devices import sr18_sim as M      # noqa: E402
 from jtxremote.devices import sr18_writer as W   # noqa: E402
 from jtxremote.devices import sr18_keys as VK    # noqa: E402
+from jtxremote.devices import sr18_display as DS  # noqa: E402
 from jtxremote.devices import sr18_cli as C      # noqa: E402
 from jtxremote.devices import sr18_download as D  # noqa: E402
 from jtxremote.devices import sr18_firmware as FW  # noqa: E402
@@ -1935,6 +1936,66 @@ def restore() -> dict:
     return {"images": images, "runs": runs}
 
 
+# ---- the screen's indicators and the panel lights: sr18_display.decode, and Panel.display against the sim ---------
+def display() -> dict:
+    """`sr18_display.decode` on made-up bytes (every word-0 bit alone, blink masks, the quantize and swing values,
+    the octave, the cursor, bit 7 and non-digits in the text, every light value, the virtual REC), and
+    `Panel.display` frame by frame against the sim with those bytes put in its RAM (three peeks)."""
+    def glass(f0=b"", f1=b"", f2=b"", f3=b"", cursor=0xFF):
+        g = bytearray(24)
+        g[0:8] = f0.ljust(8, b" ")[:8]
+        g[9:15] = f1.ljust(6, b" ")[:6]
+        g[16:18] = f2.ljust(2, b" ")[:2]
+        g[19:22] = f3.ljust(3, b" ")[:3]
+        g[23] = cursor
+        return bytes(g)
+
+    def case(w0, w1, g, blink, leds):
+        a = struct.pack("<II", w0, w1) + g
+        b = struct.pack("<I", blink)
+        return {"a": hx(a), "b": hx(b), "c": hx(bytes(leds)), "out": DS.decode(a, b, bytes(leds))}
+
+    pads_on = bytearray(25)
+    for i in DS.PAD_LEDS:
+        pads_on[i] = 1
+    cases = [case(1 << bit, 0, glass(), 0, bytes(25)) for bit in range(32)]
+    cases += [case(1 << bit, 0, glass(), 1 << bit, bytes(25)) for bit in (11, 12, 19)]
+    cases += [case(1 << 9 | 1 << 13, q | s, glass(), 0, bytes(25))
+              for q, s in [(0x01, 0x200), (0x11, 0x080), (0x09, 0x040), (0x19, 0x100), (0x0D, 0), (0x1D, 0),
+                           (0x0F, 0), (0x1F, 0), (0x20, 0), (0x3F, 0x3C0), (0, 0)]]
+    cases += [case(1 << 20 | 1 << 19, w1, glass(), 0, bytes(25)) for w1 in (0x400, 0x800, 0xC00)]
+    cases.append(case(1 << 7 | 1 << 4 | 1 << 6 | 1 << 28 | 1 << 9 | 1 << 13 | 1 << 12, 0x0D | 0x200,
+                      glass(b"Rock 1", b"", b"00", b"120"), 1 << 12 | 1 << 11, pads_on))
+    cases.append(case(0xFFFFFFFF, 0xFFFFFFFF, glass(b"\xc1B\x00\x7f\x1f~", b"ab\xffcd", b"9A", b"-0/", 3),
+                      0x55555555, bytes(range(25))))
+    for v in (0, 1, 2, 3, 4, 5, 6, 7, 0x80, 0xFF):
+        leds = bytearray([v] * 25)
+        cases.append(case(0, 0, glass(), 0, leds))
+        leds[24] = 0
+        cases.append(case(0, 0, glass(), 0, leds))
+    leds = bytearray(25)
+    leds[8] = 1
+    leds[24] = 5
+    cases.append(case(0, 0, glass(b"PRACTICE"), 0, leds))
+
+    sim = WriteSim(record=True)
+    d = S.SR18(sim)
+    a = struct.pack("<II", 1 << 24 | 1 << 7 | 1 << 12, 0) + glass(b"BEAT 001", b"", b"12", b"098")
+    sim.ram[DS.WORDS:DS.WORDS + 32] = a
+    sim.ram[DS.BLINK:DS.BLINK + 4] = struct.pack("<I", 1 << 12)
+    sim.ram[DS.LEDS:DS.LEDS + 25] = bytes([1, 0, 5] + [0] * 13 + [1, 0, 5] + [0] * 6)
+    at = len(sim.transcript)
+    out = W.Panel(d, clock=sim.clock).display()
+    run = {"ram": {"words": hx(a), "blink": hx(bytes(sim.ram[DS.BLINK:DS.BLINK + 4])),
+                   "leds": hx(bytes(sim.ram[DS.LEDS:DS.LEDS + 25]))},
+           "frames": _since(sim, at), "out": out}
+    return {"constants": {"MODEL": DS.MODEL, "GLASS": DS.GLASS, "WORDS": DS.WORDS, "BLINK": DS.BLINK, "LEDS": DS.LEDS,
+                          "LED_COUNT": DS.LED_COUNT, "READS": [list(r) for r in DS.READS], "WORD0": {str(k): v for k, v in DS.WORD0.items()},
+                          "QUANTIZE": {str(k): v for k, v in DS.QUANTIZE.items()}, "SWING": {str(k): v for k, v in DS.SWING.items()},
+                          "LED_NAMES": {str(k): v for k, v in DS.LED_NAMES.items()}, "PAD_LEDS": list(DS.PAD_LEDS)},
+            "cases": cases, "run": run}
+
+
 def main() -> None:
     files = {
         "codec.json": codec(),
@@ -1952,6 +2013,7 @@ def main() -> None:
         "loader_sim.json": loader_sim(),
         "write_stub.json": stub_ops(),
         "panel.json": panel(),
+        "display.json": display(),
         "rmw.json": rmw(),
         "install.json": install(),
         "factory.json": factory(),

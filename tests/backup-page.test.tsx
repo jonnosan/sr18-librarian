@@ -11,6 +11,7 @@ import { DEMO_LABEL, demoRom } from "../src/ui/connection";
 import { BANK_BYTES, MemoryStores, binName, dumpStatus } from "../src/rom/dumpstore";
 import { safetyCopy } from "../src/rom/sums";
 import { toHex } from "../src/core/wire";
+import { enterDemo, openTab } from "./helpers";
 
 let root: HTMLElement;
 
@@ -50,8 +51,8 @@ describe("step 3 and the Library with the Demo unit", () => {
       await store.put(binName(b), bank);
     }
     mount(stores);
-    await until(() => root.textContent!.includes("not checked"));
-    button("3 ROM backup").click();
+    await enterDemo(root);
+    await openTab(root, "Backup & restore");
     await until(() => root.textContent!.includes("31.0 / 32 MB"));
     expect(root.textContent).toContain("about 6 h over MIDI");
     expect(root.textContent).toContain("Demo unit: it runs 400 times faster than a real unit (about 588 KB/s)");
@@ -64,7 +65,7 @@ describe("step 3 and the Library with the Demo unit", () => {
     expect(toHex(await store.read(binName(0)))).toBe(toHex(rom.subarray(0, BANK_BYTES)));
     expect((await safetyCopy(store)).ok).toBe(true);
 
-    button("Library").click();
+    await openTab(root, "Sounds");
     await until(() => root.textContent!.includes("Open the library"));
     button("Open the library").click();
     await until(() => root.textContent!.includes("Samples 14"));
@@ -84,12 +85,10 @@ describe("step 3 and the Library with the Demo unit", () => {
     filter.dispatchEvent(new Event("input", { bubbles: true }));
     await until(() => !root.textContent!.includes("DemoKit2"));
     expect(root.textContent).toContain("DemoSub");
-
-    button("1 Check").click();
-    await until(() => root.textContent!.includes("Check unit"));
     button("Check unit").click();
-    await until(() => root.textContent!.includes("answers on"));
-    expect(root.textContent).toContain("complete, with SHA256SUMS");
+    await until(() => root.querySelector("header .status")!.textContent === "SR-18 on V2.07 ✓");
+    await openTab(root, "Backup & restore");
+    await until(() => root.textContent!.includes("Backup complete and verified"));
   }, 30000);
 
   it("keeps backing up while another view is shown, and the unit choice is fixed meanwhile", async () => {
@@ -102,17 +101,17 @@ describe("step 3 and the Library with the Demo unit", () => {
       await store.put(binName(b), bank);
     }
     mount(stores);
-    await until(() => root.textContent!.includes("not checked"));
-    button("3 ROM backup").click();
+    await enterDemo(root);
+    await openTab(root, "Backup & restore");
     await until(() => root.textContent!.includes("Resume the backup"));
     button("Resume the backup").click();
     await until(() => root.textContent!.includes("Pause"));
-    expect((root.querySelector("select") as HTMLSelectElement).disabled).toBe(true);
-    button("Library").click();
+    expect(button("Change unit").disabled).toBe(true);
+    await openTab(root, "Sounds");
     await until(() => root.textContent!.includes("Open the library"));
     const live = button("read the lists from the unit itself");
     expect(live.disabled).toBe(true);
-    await until(() => (root.querySelector("select") as HTMLSelectElement).disabled === false);
+    await until(() => button("Change unit").disabled === false);
     const s = await dumpStatus(store);
     expect(s.done).toBe(32);
     expect(s.sums).toBe(true);
@@ -123,8 +122,8 @@ describe("step 3 and the Library with the Demo unit", () => {
     const stores = new MemoryStores();
     const store = stores.open(DEMO_LABEL);
     for (let b = 0; b < 32; b++) await store.put(binName(b), new Uint8Array(BANK_BYTES).fill(b));
+    location.hash = "backup"; // opened straight on the tab (a reload, or a link): no unit chosen first
     mount(stores);
-    button("3 ROM backup").click();
     await until(() => root.textContent!.includes("no checksum file (SHA256SUMS)"));
     expect(root.textContent).not.toContain("Resume the backup");
     button("Write SHA256SUMS").click();
@@ -135,11 +134,8 @@ describe("step 3 and the Library with the Demo unit", () => {
   it("refuses to start against a unit that does not answer as V2.07", async () => {
     const stores = new MemoryStores();
     mount(stores);
-    const sel = root.querySelector("select") as HTMLSelectElement;
-    sel.value = "demo-stock";
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-    await until(() => root.textContent!.includes("not checked"));
-    button("3 ROM backup").click();
+    await enterDemo(root, "demo-stock");
+    await openTab(root, "Backup & restore");
     await until(() => root.textContent!.includes("Start the backup"));
     button("Start the backup").click();
     await until(() => root.textContent!.includes("does not answer as V2.07"), 5000);

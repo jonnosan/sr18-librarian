@@ -1,5 +1,6 @@
 /**
- * The Remote panel's reads: the unit's screen and run flag, about three times a second, each read under the unit's
+ * The Remote panel's reads: the unit's screen (its text, indicators and lights) and run flag, four peeks about three
+ * times a second, each read under the unit's
  * Web Lock taken only if free. No view code here: the view says when to read (`setActive`) and is told what came
  * back.
  *
@@ -12,13 +13,15 @@ import { later } from "../core/timer";
 import { readPanel } from "../write/panel";
 import type { Connection } from "./connection";
 import { withUnitLock } from "./guards";
+import type { DisplayState } from "../write/display";
 
 /** Milliseconds from the start of one read to the start of the next (about 3 a second). */
 export const POLL_MS = 333;
 /** The least gap between two reads, however slow the last one was: the line is never kept busy by the panel alone. */
 export const POLL_GAP_MS = 150;
 
-export type PanelRead = { screen: string; running: boolean };
+/** The screen as text, the run flag, and the screen's fields, indicators and the lights (null: not read). */
+export type PanelRead = { screen: string; running: boolean; display?: DisplayState | null };
 
 export interface PollEvents {
   onRead(r: PanelRead): void;

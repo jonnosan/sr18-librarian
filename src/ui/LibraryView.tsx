@@ -121,6 +121,8 @@ export function LibraryView(props: {
   dumping?: boolean;
   /** Go to the Remote panel (to press STOP when the unit is playing). */
   goRemote?: () => void;
+  /** Backup & restore, where a ROM backup is made or imported. */
+  goBackup?: () => void;
 }) {
   const { conn, stores, label, dumping } = props;
   const [lib, setLib] = useState<Lib | null>(null);
@@ -160,7 +162,7 @@ export function LibraryView(props: {
       setError(
         e instanceof DumpEOF
           ? `The backup “${from}” does not reach that far yet (${e.message}): the lists need every sample's header. ` +
-              `Finish it in step 3 first.`
+              `Finish it in Backup & restore first.`
           : `Could not read the backup: ${e instanceof Error ? e.message : String(e)}`,
       );
     } finally {
@@ -269,7 +271,7 @@ export function LibraryView(props: {
   const live = conn?.kind === "midi";
   return (
     <section class="card">
-      <h2>Library</h2>
+      <h2>Sounds</h2>
       {!lib && (
         <>
           <p>
@@ -294,7 +296,17 @@ export function LibraryView(props: {
                 </button>
               </>
             ) : (
-              <span class="muted">No ROM backup in this browser yet: make or import one in step 3.</span>
+              <span class="muted">
+                No ROM backup in this browser yet: make or import one in{" "}
+                {props.goBackup ? (
+                  <button class="link" onClick={props.goBackup}>
+                    Backup &amp; restore
+                  </button>
+                ) : (
+                  "Backup & restore"
+                )}
+                .
+              </span>
             )}
           </div>
           {conn && (

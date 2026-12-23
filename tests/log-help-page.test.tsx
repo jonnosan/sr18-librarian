@@ -11,6 +11,7 @@ import { resetDemos } from "../src/ui/connection";
 import { MemoryStores } from "../src/rom/dumpstore";
 import { midiLog } from "../src/core/midilog";
 import { CREDITS, HELP_LINKS } from "../src/ui/HelpView";
+import { enterDemo, openTab } from "./helpers";
 
 let root: HTMLElement;
 
@@ -52,37 +53,37 @@ const lines = () => [...root.querySelectorAll(".mlog-line")].map((l) => l.textCo
 describe("the MIDI log", () => {
   it("shows both ways with their meaning; the panel's reads fold into one counting line; Every message shows each", async () => {
     mount();
-    await until(() => text().includes("not checked"));
+    await enterDemo(root);
     button("Check unit").click();
     await until(() => text().includes("V2.07 ✓"));
-    button("MIDI log").click();
+    await openTab(root, "MIDI log");
     await until(() => lines().some((l) => l.includes("ping reply: V2.07 monitor")));
     expect(lines()[0]).toMatch(/^\d\d:\d\d:\d\d\.\d{3}→ping \(is V2\.07 there\?\)f0 00 00 0e 2d 08 00 f7$/);
     expect(lines().some((l) => l.includes("peek reply: the product byte is 0 (SR-18)"))).toBe(true);
     // the Remote panel's reads, while another view is shown: one counting line
-    button("Remote panel").click();
+    await openTab(root, "Panel");
     await until(() => !!root.querySelector(".lcd")?.textContent?.includes("Rock 1"));
     await sleep(1500);
-    button("MIDI log").click();
-    await until(() => text().includes("the Remote panel's screen and run-flag reads:"));
-    const folded = lines().find((l) => l.includes("the Remote panel's screen and run-flag reads:"))!;
+    await openTab(root, "MIDI log");
+    await until(() => text().includes("the Panel's screen, lights and run-flag reads:"));
+    const folded = lines().find((l) => l.includes("the Panel's screen, lights and run-flag reads:"))!;
     const n = Number(/reads: (\d+) messages/.exec(folded)![1]);
     expect(n).toBeGreaterThanOrEqual(8);
     expect(folded).toMatch(/\(\d+ out, \d+ in\)/);
     const every = root.querySelector(".mlog-bar input[type=checkbox]") as HTMLInputElement;
     every.click();
-    await until(() => lines().filter((l) => l.includes('peek reply: the screen reads "Rock 1"')).length >= 2);
+    await until(() => lines().filter((l) => l.includes(`peek reply: the screen's indicators and text "Rock 1`)).length >= 2);
     expect(lines().length).toBeGreaterThan(n);
   });
 
   it("Pause, Clear, and Copy as text with its header and no port names", async () => {
     mount();
-    await until(() => text().includes("not checked"));
+    await enterDemo(root);
     button("Check unit").click();
     await until(() => text().includes("V2.07 ✓"));
     let copied = "";
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => void (copied = t) } });
-    button("MIDI log").click();
+    await openTab(root, "MIDI log");
     await until(() => lines().length >= 2);
     button("Copy as text").click();
     await until(() => text().includes("Copied "));
@@ -97,11 +98,10 @@ describe("the MIDI log", () => {
     expect([...root.querySelectorAll(".mlog button")].map((b) => b.textContent)).toEqual(["Pause", "Clear", "Copy as text"]);
     button("Pause", true).click();
     await until(() => text().includes("Paused: new messages are not logged"));
-    button("1 Check").click();
     button("Check unit").click();
     await until(() => text().includes("V2.07 ✓"));
     await sleep(100);
-    button("MIDI log").click();
+    await openTab(root, "MIDI log");
     await until(() => text().includes("went by so far"));
     button("Resume").click();
     button("Clear").click();
@@ -110,9 +110,9 @@ describe("the MIDI log", () => {
 
   it("no clipboard: the text is shown to copy by hand", async () => {
     mount();
-    await until(() => text().includes("not checked"));
+    await enterDemo(root);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => Promise.reject(new Error("denied")) } });
-    button("MIDI log").click();
+    await openTab(root, "MIDI log");
     await until(() => !!root.querySelector(".mlog"));
     button("Copy as text").click();
     await until(() => !!root.querySelector("textarea.mlog-copy"));
@@ -128,14 +128,14 @@ describe("Help", () => {
       return new Promise(() => undefined);
     };
     mount();
-    await until(() => text().includes("no unit chosen"));
-    button("Help", true).click();
+    await until(() => !!root.querySelector(".start"));
+    ([...root.querySelectorAll(".start button")].find((b) => b.textContent === "Help") as HTMLButtonElement).click();
     await until(() => !!root.querySelector(".help"));
     const heads = [...root.querySelectorAll(".help h3")].map((h) => h.textContent);
     expect(heads).toEqual(["Start", "Controls", "What V2.07 adds", "Firmware", "Limits", "Nothing happens?", "More", "Credits", "Privacy"]);
     const t = root.querySelector(".help")!.textContent!;
     for (const s of [
-      "Choose a Demo unit from the Unit menu",
+      "Try the demo unit",
       "SR-18's MIDI OUT to the interface's IN",
       "Chrome or Edge",
       "Firefox untested",
@@ -165,6 +165,6 @@ describe("Help", () => {
     expect(asked).toBe(0); // Help asks for nothing
     // and it leads to the Demo unit
     button("Try the Demo unit now").click();
-    await until(() => text().includes("This is a simulated SR-18"));
+    await until(() => text().includes("Demo unit A, simulated in this page"));
   });
 });

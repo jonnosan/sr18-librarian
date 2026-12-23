@@ -16,7 +16,7 @@ import { resetDemos } from "../src/ui/connection";
 import { MemoryStores } from "../src/rom/dumpstore";
 import { PING, parse } from "../src/core/wire";
 import { SimSR18 } from "../src/sim/sim";
-import { choosePorts } from "./helpers";
+import { choosePorts, openTab, tab } from "./helpers";
 
 let root: HTMLElement;
 
@@ -119,6 +119,8 @@ async function start(midi: FakeMidi) {
   (navigator as any).requestMIDIAccess = async () => midi;
   root = document.createElement("div");
   document.body.append(root);
+  // opened on a tab (a reload on #panel): the status line offers MIDI access and the port choices, as Connect does
+  location.hash = "panel";
   render(<App stores={new MemoryStores()} />, root);
   await until(() => root.textContent!.includes("Allow MIDI access"));
   button("Allow MIDI access").click();
@@ -149,11 +151,11 @@ describe("choosing the MIDI port", () => {
     await start(midi);
     await choosePorts(root, "in1", "out1");
     await until(() => header() === "not checked");
-    button("Remote panel").click();
+    await openTab(root, "Panel");
     await until(() => root.textContent!.includes("The screen is read once the unit has answered as V2.07"));
     await pause(700);
     expect(midi.sent).toEqual([]); // the panel polls nothing before a ping has answered
-    button("3 ROM backup").click();
+    await openTab(root, "Backup & restore");
     await until(() => root.textContent!.includes("Start the backup"));
     button("Start the backup").click();
     await until(() => root.textContent!.includes("does not answer as V2.07"));
@@ -171,7 +173,7 @@ describe("choosing the MIDI port", () => {
     await until(() => header() === "not checked");
     button("Check unit").click();
     await until(() => header() === "SR-18 on V2.07 ✓");
-    button("Remote panel").click();
+    await openTab(root, "Panel");
     await until(() => root.textContent!.includes("connected · screen live"));
     const polled = midi.sentTo("out2").length;
     await until(() => midi.sentTo("out2").length > polled); // it polls
@@ -253,13 +255,13 @@ describe("choosing the MIDI port", () => {
     await until(() => header() === "not checked");
     button("Check unit").click();
     await until(() => header() === "SR-18 on V2.07 ✓");
-    button("3 ROM backup").click();
+    await openTab(root, "Backup & restore");
     await until(() => root.textContent!.includes("Start the backup"));
     button("Start the backup").click();
     await until(() => midi.sentTo("out2").length > 200); // reading
     midi.unplug(b);
     await until(() => header() === "MIDI port unplugged");
-    await until(() => !root.textContent!.includes("A ROM backup is running") && !!button("3 ROM backup"));
+    await until(() => !root.textContent!.includes("A ROM backup is running") && !!tab(root, "Backup & restore"));
     const atUnplug = midi.sent.length;
     await pause(500);
     expect(midi.sent.length).toBe(atUnplug);

@@ -340,7 +340,7 @@ export class PanelKeys {
 
   /** The view goes away (another view chosen): held keys are let go. */
   dispose(): void {
-    if (this.active()) this.releaseAll("The Remote panel was left: the page let go of every held key.");
+    if (this.active()) this.releaseAll("The Panel was left: the page let go of every held key.");
   }
 
   /** What the last read found: another tab or step holds the unit (then nothing may be sent out of turn). */

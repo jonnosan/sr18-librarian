@@ -15,6 +15,7 @@
  */
 import { FLASHWRITE, FW_CODE, OP_CALL, RUNNING, SCREEN, WriteError, loadWriter, op, running, type StubHost } from "./stub";
 import { KeyRefused, VirtualKeys, codeOf, realClock, type KeyClock } from "./keys";
+import { decodeDisplay, glassText, readDisplay, readDisplayRaw, type DisplayState } from "./display";
 
 export const SCREEN_BYTES = 24;
 
@@ -94,6 +95,11 @@ export class Panel {
     return running(this.d);
   }
 
+  /** The screen's fields, its indicators and the panel lights (jtx-remote `Panel.display`; three peeks). */
+  display(): Promise<DisplayState> {
+    return readDisplay(this.d);
+  }
+
   /** A key's code, checked as every send of it is (jtx-remote `Panel.code_of`). Throws before anything is sent. */
   static codeOf(key: string | number): number {
     return keyCode(key);
@@ -127,14 +133,18 @@ export class Panel {
   }
 }
 
-/** One poll of the panel: the screen (24 bytes, unstripped) and the run flag, one peek each. */
-export async function readPanel(d: StubHost): Promise<{ screen: string; running: boolean }> {
-  const raw = await d.peek(SCREEN, SCREEN_BYTES);
+/**
+ * One poll of the panel, four peeks: the indicator words with the glass text (the screen as it is on the glass now,
+ * 24 bytes unstripped, its fields at the firmware's offsets), the blink mask, the light states (`display.ts`: where
+ * they live is read from the firmware, untested on a unit), then the run flag.
+ */
+export async function readPanel(d: StubHost): Promise<{ screen: string; running: boolean; display: DisplayState }> {
+  const [a, b, c] = await readDisplayRaw(d);
   const run = await d.peek(RUNNING, 1);
-  return { screen: screenText(raw), running: run[0] !== 0 };
+  return { screen: glassText(a), running: run[0] !== 0, display: decodeDisplay(a, b, c) };
 }
 
-export const PLAYING = "The unit is playing. Press STOP (on the unit or in Remote panel)";
+export const PLAYING = "The unit is playing. Press STOP (on the unit or in the Panel)";
 
 /** A sound-ROM read refused because the unit is playing. */
 export class UnitPlaying extends Error {

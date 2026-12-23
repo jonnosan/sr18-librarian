@@ -78,8 +78,8 @@ export function HelpView(props: { goDemo?: () => void }) {
 
       <Sec id="start" title="Start">
         <p>
-          <b>No SR-18 here?</b> Choose a Demo unit from the Unit menu at the top. It is an SR-18 simulated in this page:
-          every step works on it, a little faster than on a real unit, and nothing is sent to any MIDI port.
+          <b>No SR-18 here?</b> On the start screen, press <b>Try the demo unit</b> (the others are under Other Demo
+          units). It is an SR-18 simulated in this page: everything works on it, a little faster than on a real unit, and nothing is sent to any MIDI port.
           {props.goDemo && (
             <>
               {" "}
@@ -92,8 +92,8 @@ export function HelpView(props: { goDemo?: () => void }) {
         <p>
           <b>With your SR-18:</b> you need a MIDI interface for your computer (USB) with a MIDI IN and a MIDI OUT. Connect
           the SR-18's <b>MIDI OUT</b> to the interface's <b>IN</b>, and the interface's <b>OUT</b> to the SR-18's{" "}
-          <b>MIDI IN</b>. Turn the volume down. Choose "A real SR-18" in the Unit menu, press Allow MIDI access (allow
-          SysEx when the browser asks), then choose the interface in <i>MIDI in</i> and <i>MIDI out</i>: the page never
+          <b>MIDI IN</b>. Turn the volume down. On the start screen press <b>Connect</b> (allow SysEx when the browser
+          asks), then choose the interface in <i>MIDI in</i> and <i>MIDI out</i>: the page never
           picks a port for you, and never changes it by itself.
         </p>
         <p>
@@ -105,15 +105,15 @@ export function HelpView(props: { goDemo?: () => void }) {
         </p>
         <ol>
           <li>
-            <b>Check unit</b> (step 1). It says whether the unit runs V2.07, or stock firmware (which answers nothing).
+            <b>Connect</b> on the start screen: choose the MIDI ports and press <b>Check unit</b>. It says whether the unit runs V2.07, or stock firmware (which answers nothing). No unit? <b>Try the demo unit</b>.
           </li>
           <li>
-            On stock firmware: <b>step 2, Firmware</b>, puts V2.07 on, from Alesis' own 1.02 update file that you
-            download.
+            On stock firmware: the <b>Firmware</b> tab (or <b>Put V2.07 on it</b> on the start screen) puts V2.07 on, from
+            Alesis' own 1.02 update file that you download.
           </li>
           <li>
-            <b>Back up</b> before changing anything: your patterns, songs and Drum Sets (step 1's SEND OUT MIDI capture),
-            and the factory sounds (step 3, ROM backup).
+            <b>Back up</b> before changing anything, in the <b>Backup &amp; restore</b> tab: your patterns, songs and Drum Sets
+            (the SEND OUT MIDI capture), and the factory sounds (the ROM backup).
           </li>
         </ol>
       </Sec>
@@ -121,7 +121,7 @@ export function HelpView(props: { goDemo?: () => void }) {
       <Sec id="controls" title="Controls">
         <ul>
           <li>
-            <b>Mouse and touch:</b> buttons do what they say. On the Remote panel a key goes down when you press it and
+            <b>Mouse and touch:</b> buttons do what they say. On the Panel a key goes down when you press it and
             up when you let go, as on the unit. Shift-click MUTE, TAP, ROLL, ERASE, REC, PATTERN/SONG or FILL (or turn Latch on, then
             click it) to hold it down; click it again, press Release all, or press Escape to let go. Hold MUTE, then
             press DRUM, PERC or BASS to mute that layer; hold TAP and turn the dial to change the tempo.
@@ -137,7 +137,7 @@ export function HelpView(props: { goDemo?: () => void }) {
           </li>
           <li>
             <b>A dimmed control</b> can't be used just now. The reason is next to it, or shows when you point at it: most
-            often another step is using the unit, or the unit hasn't answered yet.
+            often another job of the page is using the unit, or the unit hasn't answered yet.
           </li>
           <li>
             <b>
@@ -155,10 +155,10 @@ export function HelpView(props: { goDemo?: () => void }) {
         </p>
         <p>With it, and only with it, this page can:</p>
         <ul>
-          <li>back up the 32 MB of factory sounds, and listen to them in the Library;</li>
-          <li>put your own samples on a user Drum Set's pads (step 4), and put the factory sounds back;</li>
+          <li>back up the 32 MB of factory sounds, and listen to them in Sounds;</li>
+          <li>put your own samples on a user Drum Set's pads (Drum Sets), and put the factory sounds back;</li>
           <li>restore your patterns, songs and Drum Sets from a backup;</li>
-          <li>show the unit's screen and work its keys and dial from the computer (Remote panel).</li>
+          <li>show the unit's screen, its indicators and lights, and work its keys and dial from the computer (Panel).</li>
         </ul>
         <p>On stock firmware the SR-18 answers nothing to this page.</p>
       </Sec>
@@ -170,17 +170,17 @@ export function HelpView(props: { goDemo?: () => void }) {
             screen shows VERSION (V1.02 is stock, V2.07 is ours), then SOUNDROM.
           </li>
           <li>
-            <b>Update to V2.07:</b> step 2. You choose Alesis' 1.02 update file; the page builds V2.07 from it in the
+            <b>Update to V2.07:</b> the Firmware tab. You choose Alesis' 1.02 update file; the page builds V2.07 from it in the
             browser and checks it. Then: switch the unit off, hold REC, switch it on (the screen says Download Ready),
             and the page sends it, about 3 minutes. <T />
           </li>
           <li>
-            <b>Go back to stock 1.02:</b> step 2, "Go back to stock 1.02". The page first checks that the factory sounds
-            are as they came: stock 1.02 can't put them back, so anything you changed must be put back first (Restore →
-            Factory sound ROM). <T />
+            <b>Go back to stock 1.02:</b> the Firmware tab, "Go back to stock 1.02". The page first checks that the factory sounds
+            are as they came: stock 1.02 can't put them back, so anything you changed must be put back first (Backup &amp;
+            restore → Factory sound ROM). <T />
           </li>
           <li>
-            <b>Recovery:</b> if the unit stops at start-up after a write that stopped part-way, the Recovery page rewrites
+            <b>Recovery:</b> if the unit stops at start-up after a write that stopped part-way, Recovery, in the Firmware tab, rewrites
             the part of the sounds that broke, through Download Ready, from your ROM backup. <T />
           </li>
           <li>
@@ -191,7 +191,7 @@ export function HelpView(props: { goDemo?: () => void }) {
 
       <Sec id="limits" title="Limits">
         <ul>
-          <li>The Remote panel shows the unit's screen but not its REC and TEMPO lights.</li>
+          <li>The Panel's indicators and lights are read where the firmware keeps them, untested on a unit; the TEMPO light is drawn from the tempo, since its pulses are too short to read; whether the pads light up on an SR-18 is not checked.</li>
           <li>Pads play at one fixed level from the page; only MUTE has been held on a unit (the other held keys are untested); RECORD SETUP is never sent (it froze a unit).</li>
           <li>
             After a key, the page can tell only whether the unit plays or not: it can't see what else the key did, except
@@ -222,12 +222,12 @@ export function HelpView(props: { goDemo?: () => void }) {
             <tr>
               <td>N1</td>
               <td>The unit runs stock firmware</td>
-              <td>Hold SYSTEM SETUP while switching it on: VERSION V1.02 means stock, which answers nothing. Put V2.07 on in step 2.</td>
+              <td>Hold SYSTEM SETUP while switching it on: VERSION V1.02 means stock, which answers nothing. Put V2.07 on in the Firmware tab.</td>
             </tr>
             <tr>
               <td>N2</td>
               <td>A cable, or the wrong way round</td>
-              <td>SR-18 MIDI OUT to the interface's IN, the interface's OUT to SR-18 MIDI IN. With the SR-18's MIDI THRU on, step 1's cable test says whether the cables reach it.</td>
+              <td>SR-18 MIDI OUT to the interface's IN, the interface's OUT to SR-18 MIDI IN. With the SR-18's MIDI THRU on, Check unit's cable test says whether the cables reach it.</td>
             </tr>
             <tr>
               <td>N3</td>
@@ -242,7 +242,7 @@ export function HelpView(props: { goDemo?: () => void }) {
             <tr>
               <td>N5</td>
               <td>The unit is playing</td>
-              <td>Reading the sounds is refused while it plays. Press STOP on the unit or on the Remote panel.</td>
+              <td>Reading the sounds is refused while it plays. Press STOP on the unit or on the Panel.</td>
             </tr>
           </tbody>
         </table>
@@ -320,7 +320,7 @@ export function HelpView(props: { goDemo?: () => void }) {
           <li>
             What it keeps, in this browser only (its private file storage, per unit): the factory-sound backup (32 MB),
             your user-memory backups, each Drum Set built (with your samples) and the journal of a write in progress.
-            Delete the backup in step 3, or clear this site's data in the browser to remove all of it.
+            Delete the backup in Backup &amp; restore, or clear this site's data in the browser to remove all of it.
           </li>
           <li>The MIDI log lives only in the open tab: it is gone when the tab closes, and copied only when you press Copy.</li>
           <li>It uses no microphone or camera.</li>

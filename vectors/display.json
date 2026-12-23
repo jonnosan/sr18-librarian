@@ -1,0 +1,3339 @@
+{
+ "cases": [
+  {
+   "a": "01000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "RECORD": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 1,
+    "word1": 0
+   }
+  },
+  {
+   "a": "02000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "SYSTEM": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 2,
+    "word1": 0
+   }
+  },
+  {
+   "a": "04000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "PAGE": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 4,
+    "word1": 0
+   }
+  },
+  {
+   "a": "08000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "DRUMSET_EDITED_3": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 8,
+    "word1": 0
+   }
+  },
+  {
+   "a": "10000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "TEMPO": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 16,
+    "word1": 0
+   }
+  },
+  {
+   "a": "20000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "SONG": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 32,
+    "word1": 0
+   }
+  },
+  {
+   "a": "40000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "PRESET": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 64,
+    "word1": 0
+   }
+  },
+  {
+   "a": "80000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "PATTERN": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 128,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00010000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "USER": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 256,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00020000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 512,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00040000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "SETUP": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 1024,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00080000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "PERC": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 2048,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00100000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "DRUMS": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 4096,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00200000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 8192,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00400000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 16384,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00800000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "DRUM_SET": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 32768,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000100000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "STEP_EDIT": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 65536,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000200000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 131072,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000400000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "EQ_COMP": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 262144,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000800000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "BASS": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 524288,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00001000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "OCTAVE": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 1048576,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00002000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "FILL_2": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 2097152,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00004000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "USER_2": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 4194304,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00008000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "REVERB": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 8388608,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000001000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "PTN_PLAY": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 16777216,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000002000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "B_2": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 33554432,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000004000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "A_2": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 67108864,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000008000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "DRUMSET_EDITED_27": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 134217728,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000010000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "A": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 268435456,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000020000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "B": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 536870912,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000040000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "FILL": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 1073741824,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000080000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 2147483648,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00080000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00080000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 2048,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "PERC": "blink"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 2048,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00100000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00100000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 4096,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "DRUMS": "blink"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 4096,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000800000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000800",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 524288,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "BASS": "blink"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 524288,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00220000010200002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on",
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": "1/4",
+    "swing": "OFF",
+    "word0": 8704,
+    "word1": 513
+   }
+  },
+  {
+   "a": "00220000910000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on",
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": "1/4T",
+    "swing": "54%",
+    "word0": 8704,
+    "word1": 145
+   }
+  },
+  {
+   "a": "00220000490000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on",
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": "1/8",
+    "swing": "58%",
+    "word0": 8704,
+    "word1": 73
+   }
+  },
+  {
+   "a": "00220000190100002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on",
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": "1/8T",
+    "swing": "62%",
+    "word0": 8704,
+    "word1": 281
+   }
+  },
+  {
+   "a": "002200000d0000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on",
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": "1/16",
+    "swing": null,
+    "word0": 8704,
+    "word1": 13
+   }
+  },
+  {
+   "a": "002200001d0000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on",
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": "1/16T",
+    "swing": null,
+    "word0": 8704,
+    "word1": 29
+   }
+  },
+  {
+   "a": "002200000f0000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on",
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": "1/32",
+    "swing": null,
+    "word0": 8704,
+    "word1": 15
+   }
+  },
+  {
+   "a": "002200001f0000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on",
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": "1/32T",
+    "swing": null,
+    "word0": 8704,
+    "word1": 31
+   }
+  },
+  {
+   "a": "00220000200000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on",
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": "OFF",
+    "swing": null,
+    "word0": 8704,
+    "word1": 32
+   }
+  },
+  {
+   "a": "00220000ff0300002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on",
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": "0x3f",
+    "swing": "0x3c0",
+    "word0": 8704,
+    "word1": 1023
+   }
+  },
+  {
+   "a": "00220000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "QUANTIZE": "on",
+     "SWING": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 8704,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00001800000400002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "BASS": "on",
+     "OCTAVE": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": "-1",
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 1572864,
+    "word1": 1024
+   }
+  },
+  {
+   "a": "00001800000800002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "BASS": "on",
+     "OCTAVE": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": "+1",
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 1572864,
+    "word1": 2048
+   }
+  },
+  {
+   "a": "00001800000c00002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {
+     "BASS": "on",
+     "OCTAVE": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": "+1",
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 1572864,
+    "word1": 3072
+   }
+  },
+  {
+   "a": "d03200100d020000526f636b20312020002020202020200030300031323000ff",
+   "b": "00180000",
+   "c": "00000001010101000000000101010100000000010101010000",
+   "out": {
+    "blink": 4096,
+    "cursor": null,
+    "field0": "Rock 1  ",
+    "field1": "      ",
+    "field2": "00",
+    "field3": "120",
+    "indicators": {
+     "A": "on",
+     "DRUMS": "blink",
+     "PATTERN": "on",
+     "PRESET": "on",
+     "QUANTIZE": "on",
+     "SWING": "on",
+     "TEMPO": "on"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on"
+    ],
+    "quantize": "1/16",
+    "swing": "OFF",
+    "word0": 268448464,
+    "word1": 525
+   }
+  },
+  {
+   "a": "ffffffffffffffffc142007f1f7e2020006162ff636420003941002d302f0003",
+   "b": "55555555",
+   "c": "000102030405060708090a0b0c0d0e0f101112131415161718",
+   "out": {
+    "blink": 1431655765,
+    "cursor": 3,
+    "field0": "AB   ~  ",
+    "field1": "ab cd ",
+    "field2": "9 ",
+    "field3": "-0 ",
+    "indicators": {
+     "A": "blink",
+     "A_2": "blink",
+     "B": "on",
+     "BASS": "on",
+     "B_2": "on",
+     "DRUMS": "blink",
+     "DRUMSET_EDITED_27": "on",
+     "DRUMSET_EDITED_3": "on",
+     "DRUM_SET": "on",
+     "EQ_COMP": "blink",
+     "FILL": "blink",
+     "FILL_2": "on",
+     "OCTAVE": "blink",
+     "PAGE": "blink",
+     "PATTERN": "on",
+     "PERC": "on",
+     "PRESET": "blink",
+     "PTN_PLAY": "blink",
+     "QUANTIZE": "on",
+     "RECORD": "blink",
+     "REVERB": "on",
+     "SETUP": "blink",
+     "SONG": "on",
+     "STEP_EDIT": "blink",
+     "SWING": "on",
+     "SYSTEM": "on",
+     "TEMPO": "blink",
+     "USER": "blink",
+     "USER_2": "blink"
+    },
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "on",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": "+1",
+    "pads": [
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "on",
+     "on",
+     "on"
+    ],
+    "quantize": "0x3f",
+    "swing": "0x3c0",
+    "word0": 4294967295,
+    "word1": 4294967295
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000000000000000000000000000000000000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "01010101010101010101010101010101010101010101010101",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "on",
+     "B": "on",
+     "FILL": "on",
+     "MUTE": "on",
+     "PLAY": "on",
+     "REC": "on",
+     "TEMPO": "on"
+    },
+    "octave": null,
+    "pads": [
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "01010101010101010101010101010101010101010101010100",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "on",
+     "B": "on",
+     "FILL": "on",
+     "MUTE": "on",
+     "PLAY": "on",
+     "REC": "on",
+     "TEMPO": "on"
+    },
+    "octave": null,
+    "pads": [
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "02020202020202020202020202020202020202020202020202",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "02020202020202020202020202020202020202020202020200",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "03030303030303030303030303030303030303030303030303",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "on",
+     "B": "on",
+     "FILL": "on",
+     "MUTE": "on",
+     "PLAY": "on",
+     "REC": "on",
+     "TEMPO": "on"
+    },
+    "octave": null,
+    "pads": [
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "03030303030303030303030303030303030303030303030300",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "on",
+     "B": "on",
+     "FILL": "on",
+     "MUTE": "on",
+     "PLAY": "on",
+     "REC": "on",
+     "TEMPO": "on"
+    },
+    "octave": null,
+    "pads": [
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on",
+     "on"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "04040404040404040404040404040404040404040404040404",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "blink",
+     "B": "blink",
+     "FILL": "blink",
+     "MUTE": "blink",
+     "PLAY": "blink",
+     "REC": "blink",
+     "TEMPO": "blink"
+    },
+    "octave": null,
+    "pads": [
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "04040404040404040404040404040404040404040404040400",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "blink",
+     "B": "blink",
+     "FILL": "blink",
+     "MUTE": "blink",
+     "PLAY": "blink",
+     "REC": "blink",
+     "TEMPO": "blink"
+    },
+    "octave": null,
+    "pads": [
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "05050505050505050505050505050505050505050505050505",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "blink",
+     "B": "blink",
+     "FILL": "blink",
+     "MUTE": "blink",
+     "PLAY": "blink",
+     "REC": "blink",
+     "TEMPO": "blink"
+    },
+    "octave": null,
+    "pads": [
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "05050505050505050505050505050505050505050505050500",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "blink",
+     "B": "blink",
+     "FILL": "blink",
+     "MUTE": "blink",
+     "PLAY": "blink",
+     "REC": "blink",
+     "TEMPO": "blink"
+    },
+    "octave": null,
+    "pads": [
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "06060606060606060606060606060606060606060606060606",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "blink",
+     "B": "blink",
+     "FILL": "blink",
+     "MUTE": "blink",
+     "PLAY": "blink",
+     "REC": "blink",
+     "TEMPO": "blink"
+    },
+    "octave": null,
+    "pads": [
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "06060606060606060606060606060606060606060606060600",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "blink",
+     "B": "blink",
+     "FILL": "blink",
+     "MUTE": "blink",
+     "PLAY": "blink",
+     "REC": "blink",
+     "TEMPO": "blink"
+    },
+    "octave": null,
+    "pads": [
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "07070707070707070707070707070707070707070707070707",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "blink",
+     "B": "blink",
+     "FILL": "blink",
+     "MUTE": "blink",
+     "PLAY": "blink",
+     "REC": "blink",
+     "TEMPO": "blink"
+    },
+    "octave": null,
+    "pads": [
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "07070707070707070707070707070707070707070707070700",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "blink",
+     "B": "blink",
+     "FILL": "blink",
+     "MUTE": "blink",
+     "PLAY": "blink",
+     "REC": "blink",
+     "TEMPO": "blink"
+    },
+    "octave": null,
+    "pads": [
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "80808080808080808080808080808080808080808080808080",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "80808080808080808080808080808080808080808080808000",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "off",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "ffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "blink",
+     "B": "blink",
+     "FILL": "blink",
+     "MUTE": "blink",
+     "PLAY": "blink",
+     "REC": "blink",
+     "TEMPO": "blink"
+    },
+    "octave": null,
+    "pads": [
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000002020202020202020002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "ffffffffffffffffffffffffffffffffffffffffffffffff00",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "        ",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "blink",
+     "B": "blink",
+     "FILL": "blink",
+     "MUTE": "blink",
+     "PLAY": "blink",
+     "REC": "blink",
+     "TEMPO": "blink"
+    },
+    "octave": null,
+    "pads": [
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink",
+     "blink"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  },
+  {
+   "a": "00000000000000005052414354494345002020202020200020200020202000ff",
+   "b": "00000000",
+   "c": "00000000000000000100000000000000000000000000000005",
+   "out": {
+    "blink": 0,
+    "cursor": null,
+    "field0": "PRACTICE",
+    "field1": "      ",
+    "field2": "  ",
+    "field3": "   ",
+    "indicators": {},
+    "leds": {
+     "A": "off",
+     "B": "off",
+     "FILL": "off",
+     "MUTE": "off",
+     "PLAY": "off",
+     "REC": "blink",
+     "TEMPO": "off"
+    },
+    "octave": null,
+    "pads": [
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off",
+     "off"
+    ],
+    "quantize": null,
+    "swing": null,
+    "word0": 0,
+    "word1": 0
+   }
+  }
+ ],
+ "constants": {
+  "BLINK": 4385684,
+  "GLASS": 4385632,
+  "LEDS": 4386024,
+  "LED_COUNT": 25,
+  "LED_NAMES": {
+   "0": "TEMPO",
+   "1": "FILL",
+   "10": "B",
+   "16": "PLAY",
+   "18": "MUTE",
+   "2": "A",
+   "8": "REC"
+  },
+  "MODEL": 4385584,
+  "PAD_LEDS": [
+   6,
+   5,
+   4,
+   14,
+   13,
+   12,
+   22,
+   21,
+   20,
+   3,
+   11,
+   19
+  ],
+  "QUANTIZE": {
+   "1": "1/4",
+   "13": "1/16",
+   "15": "1/32",
+   "17": "1/4T",
+   "25": "1/8T",
+   "29": "1/16T",
+   "31": "1/32T",
+   "32": "OFF",
+   "9": "1/8"
+  },
+  "READS": [
+   [
+    4385624,
+    32
+   ],
+   [
+    4385684,
+    4
+   ],
+   [
+    4386024,
+    25
+   ]
+  ],
+  "SWING": {
+   "128": "54%",
+   "256": "62%",
+   "512": "OFF",
+   "64": "58%"
+  },
+  "WORD0": {
+   "0": "RECORD",
+   "1": "SYSTEM",
+   "10": "SETUP",
+   "11": "PERC",
+   "12": "DRUMS",
+   "13": "SWING",
+   "15": "DRUM_SET",
+   "16": "STEP_EDIT",
+   "18": "EQ_COMP",
+   "19": "BASS",
+   "2": "PAGE",
+   "20": "OCTAVE",
+   "21": "FILL_2",
+   "22": "USER_2",
+   "23": "REVERB",
+   "24": "PTN_PLAY",
+   "25": "B_2",
+   "26": "A_2",
+   "27": "DRUMSET_EDITED_27",
+   "28": "A",
+   "29": "B",
+   "3": "DRUMSET_EDITED_3",
+   "30": "FILL",
+   "4": "TEMPO",
+   "5": "SONG",
+   "6": "PRESET",
+   "7": "PATTERN",
+   "8": "USER",
+   "9": "QUANTIZE"
+  },
+  "WORDS": 4385624
+ },
+ "run": {
+  "frames": [
+   [
+    "in",
+    "f000000e2d080158560b02002000f7"
+   ],
+   [
+    "out",
+    "f000000e2d084158560b0200200008000100000000010000000000000000040204050401050402000300030003010000020002000200020002000200000003010302000003000309030800000f0ff7"
+   ],
+   [
+    "in",
+    "f000000e2d080114570b02000400f7"
+   ],
+   [
+    "out",
+    "f000000e2d084114570b020004000000010000000000f7"
+   ],
+   [
+    "in",
+    "f000000e2d080168590b02001900f7"
+   ],
+   [
+    "out",
+    "f000000e2d084168590b020019000001000000050000000000000000000000000000000000000000000000000000000100000005000000000000000000000000f7"
+   ]
+  ],
+  "out": {
+   "blink": 4096,
+   "cursor": null,
+   "field0": "BEAT 001",
+   "field1": "      ",
+   "field2": "12",
+   "field3": "098",
+   "indicators": {
+    "DRUMS": "blink",
+    "PATTERN": "on",
+    "PTN_PLAY": "on"
+   },
+   "leds": {
+    "A": "blink",
+    "B": "off",
+    "FILL": "off",
+    "MUTE": "blink",
+    "PLAY": "on",
+    "REC": "off",
+    "TEMPO": "on"
+   },
+   "octave": null,
+   "pads": [
+    "off",
+    "off",
+    "off",
+    "off",
+    "off",
+    "off",
+    "off",
+    "off",
+    "off",
+    "off",
+    "off",
+    "off"
+   ],
+   "quantize": null,
+   "swing": null,
+   "word0": 16781440,
+   "word1": 0
+  },
+  "ram": {
+   "blink": "00100000",
+   "leds": "01000500000000000000000000000000010005000000000000",
+   "words": "80100001000000004245415420303031002020202020200031320030393800ff"
+  }
+ }
+}

@@ -35,12 +35,13 @@ import {
   STOP,
 } from "../write/stub";
 import { readU32le } from "./wire";
+import { BLINK as DISPLAY_BLINK, LEDS as DISPLAY_LEDS, LED_COUNT, WORDS as DISPLAY_WORDS } from "../write/display";
 
 export type Group = "poll" | "rom" | "writer-load" | "staging" | "writer" | "loader" | "usermem" | "clock" | "sensing";
 
 /** One line's name for each bulk, as the log's counting line says it. */
 export const GROUP_NAMES: Record<Group, string> = {
-  poll: "the Remote panel's screen and run-flag reads",
+  poll: "the Panel's screen, lights and run-flag reads",
   rom: "sound-ROM reads (bank latch and peeks)",
   "writer-load": "loading the writer into the unit's RAM",
   staging: "data into the staging buffer",
@@ -70,6 +71,9 @@ export function noteName(n: number): string {
 export function placeOf(addr: number, length = 1): string {
   const within = (lo: number, hi: number) => addr >= lo && addr + Math.max(length, 1) <= hi;
   if (within(SCREEN, SCREEN + 24)) return "the screen";
+  if (within(DISPLAY_WORDS, DISPLAY_WORDS + 32)) return "the screen's indicators and text";
+  if (within(DISPLAY_BLINK, DISPLAY_BLINK + 4)) return "the screen's flashing segments";
+  if (within(DISPLAY_LEDS, DISPLAY_LEDS + LED_COUNT)) return "the panel lights";
   if (within(RUNNING, RUNNING + 1)) return "the run flag";
   if (within(PRODUCT_BYTE, PRODUCT_BYTE + 1)) return "the product byte";
   if (within(FLASH_BANK_LATCH, FLASH_BANK_LATCH + 2)) return "the bank latch";
@@ -189,6 +193,8 @@ export class MidiDecoder {
       const group = groupOf(where);
       if (where === "the screen") return { text: `peek reply: the screen reads "${printable(data, 24).replace(/·/g, " ").trimEnd()}"`, group };
       if (where === "the run flag") return { text: `peek reply: the run flag says ${data[0] ? "playing" : "stopped"}`, group };
+      if (where === "the screen's indicators and text") return { text: `peek reply: the screen's indicators and text "${printable(data.slice(8), 24).replace(/·/g, " ").trimEnd()}"`, group };
+      if (where === "the screen's flashing segments" || where === "the panel lights") return { text: `peek reply: ${where}, ${data.length} byte${data.length === 1 ? "" : "s"}`, group };
       if (where === "the product byte") return { text: `peek reply: the product byte is ${data[0]} (${data[0] === 0 ? "SR-18" : data[0] === 1 ? "XR20" : "unknown"})` };
       // What came back from the sound ROM, the staging buffer (the user memory and NOR copied there) or anywhere the
       // page has no name for is contents: its address and length only, never its bytes or their text.
@@ -255,7 +261,7 @@ function contentsAt(where: string): boolean {
 }
 
 function groupOf(where: string): Group | undefined {
-  if (where === "the screen" || where === "the run flag") return "poll";
+  if (where === "the screen" || where === "the run flag" || where === "the screen's indicators and text" || where === "the screen's flashing segments" || where === "the panel lights") return "poll";
   if (where === "the sound-ROM window" || where === "the bank latch") return "rom";
   if (where === "the writer (v1)" || where === "the writer (v2)") return "writer-load";
   if (where === "the staging buffer") return "staging";

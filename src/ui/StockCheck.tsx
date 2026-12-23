@@ -248,7 +248,7 @@ export function StockCheck(props: {
             ! The unit doesn't answer as V2.07{run.error ? " (it answers the ping with an error: power-cycle it and check again)" : ""}.
             Either it already runs stock 1.02 (then there is nothing to check, and its sound ROM can no longer be changed
             over MIDI), or it is in Download Ready already (switch it on normally and check again), or the cables or ports
-            are wrong (step 1's cable self-test).
+            are wrong (Check unit's cable self-test).
           </p>
           {changedAt ? (
             <p class="bad">
@@ -355,9 +355,9 @@ function Outcome(props: {
       {props.backupOk === false ? (
         <>
           <p>
-            <b>Putting them back needs this unit's own complete ROM backup</b> (step 3, made before the Drum Set was
+            <b>Putting them back needs this unit's own complete ROM backup</b> (Backup & restore, made before the Drum Set was
             written), and this browser has none. {props.backupNote ?? ""} If it is on another computer or in a folder,
-            import it in step 3, then use Restore → Factory sound ROM.
+            import it in Backup & restore, then use Restore → Factory sound ROM there.
           </p>
           <p>
             Going back to stock 1.02 stays locked until the sounds are back: stock 1.02 can't put them back, so the

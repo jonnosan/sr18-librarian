@@ -99,9 +99,9 @@ export function safetyText(s: Safety): string {
     case "no-dump":
     case "missing":
     case "empty":
-      return "No ROM backup in this browser yet. It is the only way back after a write: make one in step 3.";
+      return "No ROM backup in this browser yet. It is the only way back after a write: make one (Backup & restore, ROM backup).";
     case "unfinished":
-      return `The ROM backup isn't finished (${s.done} of ${NUM_BANKS} banks). Carry on in step 3: it resumes where it stopped.`;
+      return `The ROM backup isn't finished (${s.done} of ${NUM_BANKS} banks). Carry on in Backup & restore: it resumes where it stopped.`;
     case "checksums":
       return `The ROM backup fails its checksums, so it is not a way back: ${s.note}.`;
     case "uncovered":

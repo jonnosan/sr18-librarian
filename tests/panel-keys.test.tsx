@@ -19,6 +19,7 @@ import { PanelKeys, panelFor } from "../src/ui/panelKeys";
 import { Panel } from "../src/write/panel";
 import { DIAL_MAX_PENDING, LATCHABLE, LATCH_HINT, LATCH_UNTESTED } from "../src/ui/panelLayout";
 import { UNIT_LOCK } from "../src/ui/guards";
+import { enterDemo, openTab, tab } from "./helpers";
 
 let root: HTMLElement;
 
@@ -76,8 +77,8 @@ function pointer(b: HTMLElement, type: "pointerdown" | "pointerup", more: Record
 
 async function openRemote() {
   mount();
-  await until(() => text().includes("not checked"));
-  button("Remote panel").click();
+  await enterDemo(root);
+  await openTab(root, "Panel");
   await until(() => !!root.querySelector(".lcd") && root.querySelector(".lcd")!.textContent!.includes("Rock 1"));
 }
 
@@ -213,6 +214,7 @@ describe("the latch", () => {
     expect(text()).toContain("BASS was pressed, not held. Only MUTE, TAP, ROLL, ERASE, REC, SONG and FILL can be held from the page.");
     keyBtn(KEYS.MUTE!).click();
     await until(() => keyBtn(KEYS.MUTE!).classList.contains("latched"));
+    await until(() => broadcasts(s).length === 3);
     expect(broadcasts(s)).toEqual([
       ["down", KEYS.BASS],
       ["up", KEYS.BASS],
@@ -257,10 +259,10 @@ describe("the latch", () => {
     const s = sim();
     shiftClick(keyBtn(KEYS.MUTE!));
     await until(() => broadcasts(s).length === 1);
-    button("1 Check").click();
+    await openTab(root, "Sounds");
     await until(() => broadcasts(s).length === 2);
     expect(broadcasts(s)[1]).toEqual(["up", KEYS.MUTE]);
-    button("Remote panel").click();
+    await openTab(root, "Panel");
     await until(() => !!keyBtn(KEYS.MUTE!) && !keyBtn(KEYS.MUTE!).disabled);
     shiftClick(keyBtn(KEYS.MUTE!));
     await until(() => broadcasts(s).length === 3);

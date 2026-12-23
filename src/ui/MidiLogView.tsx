@@ -109,7 +109,7 @@ export function MidiLogView(props: { firmware: string; log?: MidiLog }) {
       <p class="muted small">
         {every
           ? "Each message on its own line."
-          : "Regular reads (the Remote panel's) and long transfers (a backup, a firmware update, a write) are folded into one line each that counts them; switch on Every message to see each one."}{" "}
+          : "Regular reads (the Panel's) and long transfers (a backup, a firmware update, a write) are folded into one line each that counts them; switch on Every message to see each one."}{" "}
         The log keeps the last {(LOG_CAP_BYTES / 1024).toFixed(0)} KB of MIDI, both ways together; older lines go first.
       </p>
       {log.paused && (

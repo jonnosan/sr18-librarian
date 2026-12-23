@@ -341,7 +341,7 @@ export function BanksView(props: {
     const t = setTimeout(async () => {
       try {
         const r = await reader().catch(() => {
-          throw new Refusal("No ROM backup in this browser: the plan is made from it. Make one in step 3.");
+          throw new Refusal("No ROM backup in this browser: the plan is made from it. Make one in Backup & restore.");
         });
         const srcs = new Map([...pads].map(([p, e]) => [p, { source: `pads/${e.name}`, bytes: e.bytes }]));
         const build = await buildBank(r.read, srcs, { kit, name: name || "BANK", override: pins }, "bank");
@@ -558,7 +558,7 @@ export function BanksView(props: {
       )}
 
       <section class="card">
-        <h2>4. Banks: a user Drum Set from your samples</h2>
+        <h2>Drum Sets: a user Drum Set from your samples</h2>
         <p>
           Your WAVs go onto the pads of one user Drum Set. Each one overwrites a factory sample in the sound ROM (the
           old sound is gone until you restore the ROM from your backup), and writing the Drum Set{" "}
@@ -570,7 +570,7 @@ export function BanksView(props: {
             sounds (about 6 hours over MIDI). {safetyText(safety)}{" "}
             {props.goBackup && (
               <button class="link" onClick={props.goBackup}>
-                Go to step 3 →
+                Go to Backup & restore →
               </button>
             )}
           </p>
@@ -711,9 +711,9 @@ export function BanksView(props: {
           {planNote && (
             <p class="bad">
               {planNote}{" "}
-              {planNote.includes("step 3") && props.goBackup && (
+              {planNote.includes("Backup & restore") && props.goBackup && (
                 <button class="link" onClick={props.goBackup}>
-                  → step 3
+                  → Backup &amp; restore
                 </button>
               )}
             </p>
@@ -783,7 +783,7 @@ export function BanksView(props: {
               )}{" "}
               {safety && !safety.ok && props.goBackup && (
                 <button class="link" onClick={props.goBackup}>
-                  → step 3
+                  → Backup &amp; restore
                 </button>
               )}
             </dd>
@@ -912,7 +912,7 @@ export function BanksView(props: {
               )}
               {run.sectors && (
                 <p>
-                  Use this unit's own ROM backup (step 3). If you know those sectors were written by this page in another
+                  Use this unit's own ROM backup (Backup & restore). If you know those sectors were written by this page in another
                   browser, put the factory sound ROM back from there first.
                 </p>
               )}

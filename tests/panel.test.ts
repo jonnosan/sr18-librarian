@@ -137,13 +137,17 @@ describe("the page's panel helpers", () => {
     expect(sim.fnCalls).toEqual([]);
   });
 
-  it("readPanel: one 24-byte peek and one 1-byte peek; the screen unstripped", async () => {
+  it("readPanel: the display's three peeks and the run flag; the glass text unstripped, its fields where they sit", async () => {
     const { sim, d } = unit(null, { screen: "PUMP00" }, 1000);
     const at = sim.transcript.length;
-    expect(await readPanel(d)).toEqual({ screen: "PUMP00".padEnd(24, " "), running: false });
-    expect(sim.transcript.slice(at).filter(([w]) => w === "in").length).toBe(2);
+    const r = await readPanel(d);
+    expect({ screen: r.screen, running: r.running }).toEqual({ screen: "PUMP00          00 120  ", running: false });
+    expect(r.display.field0).toBe("PUMP00  ");
+    expect(sim.transcript.slice(at).filter(([w]) => w === "in").length).toBe(4);
     sim.setRunning(true);
-    expect(await readPanel(d)).toEqual({ screen: PLAYING_TEXT.padEnd(24, " "), running: true });
+    const p = await readPanel(d);
+    expect(p.running).toBe(true);
+    expect(p.display.field0).toBe(PLAYING_TEXT.padEnd(8, " "));
   });
 
   it("ensure(check) loads the stub again after a power cycle, and not otherwise; keys never load it", async () => {

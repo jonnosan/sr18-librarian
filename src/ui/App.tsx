@@ -64,7 +64,26 @@ export function firmwareText(s: PingState | null, found: Found | null, conn: Con
   return `${what}, ${monitorText(s)}${product}`;
 }
 
-type View = "check" | "firmware" | "backup" | "banks" | "library" | "restore" | "recovery" | "remote" | "log" | "help";
+/** The tabs, in the bar's order; each has its URL hash (#panel ...). The start screen has none. */
+export const TABS = [
+  { id: "panel", label: "Panel" },
+  { id: "sounds", label: "Sounds" },
+  { id: "drumsets", label: "Drum Sets" },
+  { id: "backup", label: "Backup & restore" },
+  { id: "firmware", label: "Firmware" },
+  { id: "log", label: "MIDI log" },
+  { id: "help", label: "Help" },
+] as const;
+export type Tab = (typeof TABS)[number]["id"];
+type Where = "start" | Tab;
+
+/** The tab a URL hash names, or the start screen. */
+export function whereOf(hash: string): Where {
+  const h = hash.replace(/^#/, "");
+  return (TABS.find((t) => t.id === h)?.id as Tab | undefined) ?? "start";
+}
+
+const tabLabel = (t: Tab) => TABS.find((x) => x.id === t)?.label ?? t;
 
 /** The Demo unit takes a firmware update or a recovery this many times faster than the MIDI line. */
 export const DEMO_LOADER_SPEED = 10;
@@ -83,25 +102,25 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const busy = dumping || flashing || recovering || writing || restoring;
   /** What is using the unit, for disabled buttons' tooltips. */
   const busyWhat = dumping
-    ? "a ROM backup is running (step 3)"
+    ? "a ROM backup is running (Backup & restore)"
     : flashing
-      ? "a firmware update is running (step 2)"
+      ? "a firmware update is running (Firmware)"
       : recovering
-        ? "a recovery is running"
+        ? "a recovery is running (Firmware)"
         : writing
-          ? "a Drum Set write is running (step 4)"
+          ? "a Drum Set write is running (Drum Sets)"
           : restoring
-            ? "a restore is running"
+            ? "a restore is running (Backup & restore)"
             : "";
   const busyTitle = busy ? `Not now: ${busyWhat}. It waits until that is done.` : undefined;
   /** The running backup's progress, for the banner on other pages. */
   const [backupProgress, setBackupProgress] = useState<string | null>(null);
-  /** The user-memory backup captured in this session (step 1, or step 4's gate). */
+  /** The user-memory backup captured in this session (Backup & restore, or the Drum Sets gate). */
   const [captured, setCaptured] = useState<CapturedDump | null>(null);
   const demoSpeed = props.demoSpeed ?? DEMO_LOADER_SPEED;
 
   // OPFS can be there and still refuse (Firefox private windows, a worker the browser will not start): keep the
-  // backup in memory then, and the step 3 card says so.
+  // backup in memory then, and the ROM backup card says so.
   useEffect(() => {
     if (stores.kind !== "opfs") return;
     let live = true;
@@ -124,9 +143,19 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const listed = useRef({ in: new Set<string>(), out: new Set<string>() });
   const [conn, setConn] = useState<Connection | null>(null);
   const [check, setCheck] = useState<Check>({ phase: "idle" });
-  /** Which product step 1 found on this connection (the app's product byte), or null before a check answers. */
+  /** Which product Check unit found on this connection (the app's product byte), or null before a check answers. */
   const [found, setFound] = useState<Found | null>(null);
-  const [view, setView] = useState<View>("check");
+  const [where, setWhere] = useState<Where>(() => (typeof location === "undefined" ? "start" : whereOf(location.hash)));
+  /** On the start screen: the Connect way is open (its port pickers and Check unit). */
+  const [connecting, setConnecting] = useState(false);
+  /** The Demo unit the start screen offers. */
+  const [demoPick, setDemoPick] = useState<string>(DEMOS[0]?.id ?? "");
+  /** Check the unit as soon as its connection is made (the demo way in), then show the Panel. */
+  const autoCheck = useRef(false);
+  /** A check that answers as V2.07 moves to the Panel tab (the ways in from the start screen). */
+  const toPanelOnOk = useRef(false);
+  /** The check's result is hidden until the next check (its close button). */
+  const [checkHidden, setCheckHidden] = useState(false);
   /** The sector a stopped write named, for Recovery to start on (null: its own default). */
   const [recoverySector, setRecoverySector] = useState<number | null>(null);
   const [realLabel, setRealLabel] = useState("My SR-18");
@@ -169,7 +198,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     } catch (e) {
       setMidiError(
         e instanceof DOMException && (e.name === "SecurityError" || e.name === "NotAllowedError")
-          ? "The browser refused MIDI with SysEx. Allow it for this site (the icon in the address bar), then try again, or choose a Demo unit from the Unit menu to try the page without hardware."
+          ? "The browser refused MIDI with SysEx. Allow it for this site (the icon in the address bar), then try again, or try the Demo unit (on the start screen) to try the page without hardware."
           : `MIDI could not be opened: ${e instanceof Error ? e.message : String(e)}`,
       );
     }
@@ -210,6 +239,10 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     if (source !== REAL) {
       made = demoConnection(source);
       setConn(made);
+      if (autoCheck.current) {
+        autoCheck.current = false;
+        void runCheck(made);
+      }
     } else if (access && inId && outId && !unplugged) {
       midiConnection(access, inId, outId).then(
         (c) => {
@@ -251,6 +284,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     try {
       let result: PingState = { state: "silent" };
       let tries = 0;
+      setCheckHidden(false);
       for (tries = 1; tries <= TRIES; tries++) {
         setCheck({ phase: "running", attempt: tries });
         result = await c.unit.pingState();
@@ -270,8 +304,14 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
         );
         if (gone()) return;
         setFound(f);
-        return setCheck({ ...done, found: f });
+        setCheck({ ...done, found: f });
+        if (toPanelOnOk.current) {
+          toPanelOnOk.current = false;
+          go("panel");
+        }
+        return;
       }
+      toPanelOnOk.current = false;
       setFound(null);
       if (result.state !== "silent" || !withCable) return setCheck(done);
       setCheck({ ...done, cable: "running" });
@@ -303,207 +343,263 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const status = check.phase === "done" ? check.result : null;
   const header = headerText(status, found, !!conn, unplugged);
 
-  return (
-    <div class="page">
-      <header class="top">
-        <div class="brand">
-          <h1>SR-18 Librarian</h1>
-          <span class={`dot ${status?.state ?? "none"}`} aria-hidden="true" />
-          <span class="status" title={status ? monitorText(status) + (found?.ok ? ` · ${found.id.product}` : "") : undefined}>
-            {header}
-          </span>
-        </div>
-        <div class="row">
+  // the URL hash names the tab: reload and the browser's back and forward keep it
+  useEffect(() => {
+    const on = () => setWhere(whereOf(location.hash));
+    window.addEventListener("hashchange", on);
+    window.addEventListener("popstate", on);
+    return () => {
+      window.removeEventListener("hashchange", on);
+      window.removeEventListener("popstate", on);
+    };
+  }, []);
+
+  /** Show a tab (its hash in the URL), and scroll to `anchor` in it if given. */
+  function go(t: Tab, anchor?: string) {
+    if (location.hash !== `#${t}`) location.hash = t;
+    setWhere(t);
+    if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView?.({ block: "start" }), 0);
+    else if (typeof window.scrollTo === "function") {
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+        /* a test browser without scrolling */
+      }
+    }
+  }
+
+  /** Back to the start screen (the title, Change unit): no hash. */
+  function goStart() {
+    if (location.hash) history.pushState(null, "", location.pathname + location.search);
+    setWhere("start");
+    setConnecting(source === REAL && !conn);
+  }
+
+  /** The three ways in. */
+  function wayConnect() {
+    if (busy) return;
+    setSource(REAL);
+    setConnecting(true);
+    toPanelOnOk.current = true;
+    if (!access) void askMidi();
+  }
+  function wayFirmware() {
+    if (busy) return;
+    // no Web MIDI here: the install path is tried on a Demo unit that starts on stock firmware
+    if (!support.ok) setSource(DEMOS.find((d) => d.stock)?.id ?? source);
+    else setSource(REAL);
+    go("firmware", "fw-file");
+  }
+  function wayDemo(id = demoPick) {
+    if (busy) return;
+    toPanelOnOk.current = false;
+    if (source === id && conn) void runCheck(conn);
+    else {
+      autoCheck.current = true;
+      setSource(id);
+    }
+    go("panel");
+  }
+
+  const demoKind = DEMOS.find((d) => d.id === source);
+  const portText = !conn ? (source === REAL ? "no MIDI ports chosen" : "") : conn.kind === "demo" ? `${demoKind?.name.split(":")[0] ?? "Demo unit"}, simulated in this page` : conn.port.label;
+  const linkText = source === REAL ? (unplugged ? "unplugged" : conn ? "connected" : "not connected") : "no MIDI port used";
+  const checkBlock =
+    check.phase !== "idle" && !(check.phase === "done" && check.result.state === "ok") && !checkHidden ? (
+      <div class="card checkres" role="status">
+        <button class="link close" title="Hide this until the next check" onClick={() => setCheckHidden(true)}>
+          hide
+        </button>
+        <CheckView
+          demo={source !== REAL}
+          busyWhat={busy ? busyWhat : ""}
+          check={check}
+          backup={backup}
+          goBackup={() => go("backup")}
+          goFirmware={() => go("firmware", "fw-file")}
+          recheck={() => runCheck()}
+          busy={busy}
+        />
+      </div>
+    ) : null;
+
+  const pickers = source === REAL && (
+    <>
+      {support.ok && !access && <button onClick={askMidi}>Allow MIDI access</button>}
+      {access && (
+        <>
           <label>
-            Unit{" "}
-            <select value={source} disabled={busy} onChange={(e) => setSource((e.target as HTMLSelectElement).value)}>
-              <option value={REAL} disabled={!support.ok}>
-                A real SR-18 (or Akai XR20) over MIDI
-              </option>
-              {DEMOS.map((d) => (
-                <option value={d.id} key={d.id}>
-                  {d.name}
+            MIDI in{" "}
+            <select value={inId} disabled={busy} aria-label="MIDI in" onChange={(e) => pick("in", (e.target as HTMLSelectElement).value)}>
+              {!inId && <option value="">{ports.inputs.length ? "choose…" : "(no inputs)"}</option>}
+              {lostIn && <option value={inId}>{chosen.current.inName || inId} (unplugged)</option>}
+              {ports.inputs.map((p) => (
+                <option value={p.id} key={p.id}>
+                  {p.name}
                 </option>
               ))}
             </select>
           </label>
-          {source === REAL && support.ok && !access && (
-            <button onClick={askMidi}>Allow MIDI access</button>
-          )}
-          {source === REAL && access && (
-            <>
-              <label>
-                MIDI in{" "}
-                <select value={inId} disabled={busy} aria-label="MIDI in" onChange={(e) => pick("in", (e.target as HTMLSelectElement).value)}>
-                  {!inId && <option value="">{ports.inputs.length ? "choose…" : "(no inputs)"}</option>}
-                  {lostIn && <option value={inId}>{chosen.current.inName || inId} (unplugged)</option>}
-                  {ports.inputs.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                MIDI out{" "}
-                <select value={outId} disabled={busy} aria-label="MIDI out" onChange={(e) => pick("out", (e.target as HTMLSelectElement).value)}>
-                  {!outId && <option value="">{ports.outputs.length ? "choose…" : "(no outputs)"}</option>}
-                  {lostOut && <option value={outId}>{chosen.current.outName || outId} (unplugged)</option>}
-                  {ports.outputs.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </>
-          )}
-          <button class="primary" disabled={!conn || check.phase === "running" || busy} title={busyTitle} onClick={() => runCheck()}>
-            Check unit
+          <label>
+            MIDI out{" "}
+            <select value={outId} disabled={busy} aria-label="MIDI out" onChange={(e) => pick("out", (e.target as HTMLSelectElement).value)}>
+              {!outId && <option value="">{ports.outputs.length ? "choose…" : "(no outputs)"}</option>}
+              {lostOut && <option value={outId}>{chosen.current.outName || outId} (unplugged)</option>}
+              {ports.outputs.map((p) => (
+                <option value={p.id} key={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+    </>
+  );
+  const checkButton = (
+    <button class="primary" disabled={!conn || check.phase === "running" || busy} title={busyTitle} onClick={() => runCheck()}>
+      Check unit
+    </button>
+  );
+
+  const notes = (
+    <>
+      {!support.ok && where !== "start" && <BrowserStop reason={support.reason} />}
+      {midiError && <p class="note bad">{midiError}</p>}
+      {unplugged && (
+        <p class="note bad" role="alert">
+          <b>The MIDI port is unplugged</b> ({[lostIn && `in: ${chosen.current.inName || inId}`, lostOut && `out: ${chosen.current.outName || outId}`].filter(Boolean).join(", ")}).
+          Everything that was using the unit has stopped. Plug it back in: the page goes back to the same port by
+          itself and checks the unit again (it sends only the check until the unit answers as V2.07). It never
+          switches to another port: choose one above if you want to.
+        </p>
+      )}
+      <Xr20Note found={found} />
+      {dumping && where !== "backup" && (
+        <p class="note" role="status">
+          <b>A ROM backup is running</b>
+          {backupProgress ? `: ${backupProgress}` : ""}. Whatever else uses the unit waits until it is done.{" "}
+          <button class="link" onClick={() => go("backup")}>
+            Go to the backup
           </button>
-        </div>
-        <nav class="steps" aria-label="Steps">
-          <StepLink view="check" current={view} go={setView}>
-            1 Check
-          </StepLink>
-          <span class="sep">›</span>
-          <StepLink view="firmware" current={view} go={setView}>
-            2 Firmware
-          </StepLink>
-          <span class="sep">›</span>
-          <StepLink view="backup" current={view} go={setView}>
-            3 ROM backup
-          </StepLink>
-          <span class="sep">›</span>
-          <StepLink view="banks" current={view} go={setView}>
-            4 Banks
-          </StepLink>
-          <span class="extras">
-            <StepLink view="library" current={view} go={setView}>
-              Library
-            </StepLink>{" "}
-            ·{" "}
-            <StepLink view="restore" current={view} go={setView}>
-              Restore
-            </StepLink>{" "}
-            ·{" "}
-            <StepLink view="recovery" current={view} go={setView}>
-              Recovery
-            </StepLink>{" "}
-            ·{" "}
-            <StepLink view="remote" current={view} go={setView}>
-              Remote panel
-            </StepLink>{" "}
-            ·{" "}
-            <StepLink view="log" current={view} go={setView}>
-              MIDI log
-            </StepLink>{" "}
-            ·{" "}
-            <StepLink view="help" current={view} go={setView}>
-              Help
-            </StepLink>
-          </span>
-        </nav>
-      </header>
+        </p>
+      )}
+    </>
+  );
+
+  return (
+    <div class="page">
+      {where === "start" ? (
+        <StartView
+          support={support}
+          busy={busy}
+          busyTitle={busyTitle}
+          connecting={connecting}
+          source={source}
+          demoPick={demoPick}
+          setDemoPick={setDemoPick}
+          onConnect={wayConnect}
+          onFirmware={wayFirmware}
+          onDemo={wayDemo}
+          onHelp={() => go("help")}
+          connectBox={
+            <>
+              {midiError && <p class="note bad">{midiError}</p>}
+              <div class="row">
+                {pickers}
+                {checkButton}
+              </div>
+              {source === REAL && access && !conn && <p class="muted small">Connect the SR-18's MIDI OUT to your interface's IN and its IN to the interface's OUT, choose the two ports, then Check unit. The page sends nothing but the check until the unit answers as V2.07.</p>}
+              {conn && !(check.phase === "done" && check.result.state === "ok") && (
+                <p class="small">
+                  <button class="link" onClick={() => go("panel")}>
+                    Go on to the tabs without a check →
+                  </button>{" "}
+                  <span class="muted">(the unit is sent nothing but the check until it answers as V2.07)</span>
+                </p>
+              )}
+              {check.phase !== "idle" && (
+                <CheckView
+                  demo={source !== REAL}
+                  busyWhat={busy ? busyWhat : ""}
+                  check={check}
+                  backup={backup}
+                  goBackup={() => go("backup")}
+                  goFirmware={() => go("firmware", "fw-file")}
+                  recheck={() => runCheck()}
+                  busy={busy}
+                  goPanel={() => go("panel")}
+                />
+              )}
+            </>
+          }
+        />
+      ) : (
+        <header class="top">
+          <div class="brand">
+            <h1>
+              <button class="link title" title="Back to the start screen" onClick={goStart}>
+                SR-18 Librarian
+              </button>
+            </h1>
+          </div>
+          <div class="statusline" role="group" aria-label="The unit">
+            <span class={`dot ${status?.state ?? "none"}`} aria-hidden="true" />
+            <span class="status" title={status ? monitorText(status) + (found?.ok ? ` · ${found.id.product}` : "") : undefined}>
+              {header}
+            </span>
+            {status?.state === "ok" && (
+              <span class="sl-item" title={`monitor ${status.ver},${status.sig}`}>
+                <ProductFacts found={check.phase === "done" ? check.found : undefined} />
+              </span>
+            )}
+            {portText && <span class="sl-item muted">{portText}</span>}
+            <span class={`sl-item ${unplugged ? "bad" : "muted"}`}>{linkText}</span>
+            {pickers}
+            {checkButton}
+            <button disabled={busy} title={busyTitle ?? "Choose another unit, or the Demo unit"} onClick={goStart}>
+              Change unit
+            </button>
+          </div>
+          <nav class="tabs-bar" aria-label="Sections">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                class={`tabbtn${where === t.id ? " current" : ""}`}
+                aria-current={where === t.id ? "page" : undefined}
+                onClick={() => go(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        </header>
+      )}
 
       <main>
-        {!support.ok && <BrowserStop reason={support.reason} />}
-        {midiError && <p class="note bad">{midiError}</p>}
-        {unplugged && (
-          <p class="note bad" role="alert">
-            <b>The MIDI port is unplugged</b> ({[lostIn && `in: ${chosen.current.inName || inId}`, lostOut && `out: ${chosen.current.outName || outId}`].filter(Boolean).join(", ")}).
-            Everything that was using the unit has stopped. Plug it back in: the page goes back to the same port by
-            itself and checks the unit again (it sends only the check until the unit answers as V2.07). It never
-            switches to another port: choose one above if you want to.
-          </p>
-        )}
-        <Xr20Note found={found} />
-        {source !== REAL && (
-          <p class="note">
-            This is a simulated SR-18 in your browser, for trying the page without hardware. Nothing is sent to any
-            MIDI port.
-          </p>
-        )}
-        {dumping && view !== "backup" && (
-          <p class="note" role="status">
-            <b>A ROM backup is running</b>
-            {backupProgress ? `: ${backupProgress}` : ""}. Steps that use the unit wait until it is done.{" "}
-            <button class="link" onClick={() => setView("backup")}>
-              Go to the backup
-            </button>
-          </p>
-        )}
+        {where !== "start" && notes}
+        {where !== "start" && checkBlock}
 
-        {view === "check" && (
-          <>
-            <section class="card">
-              <h2>1. Check unit</h2>
-              <p class="muted">
-                This page backs up, updates and loads new sounds into an Alesis SR-18 drum machine over MIDI. Start by
-                checking what the unit answers.
-                {source === REAL && " No SR-18 here? Choose a Demo unit from the Unit menu to try the page."}
-              </p>
-              <CheckView
-                demo={source !== REAL}
-                busyWhat={busy ? busyWhat : ""}
-                check={check}
-                backup={backup}
-                goBackup={() => setView("backup")}
-                goFirmware={() => setView("firmware")}
-                recheck={() => runCheck()}
-                busy={busy}
-              />
-            </section>
-
-            {conn && <CaptureCard conn={conn} onCaptured={keepCapture} />}
-          </>
+        {where === "panel" && (
+          <RemotePanelView
+            conn={conn}
+            busy={busy}
+            status={header}
+          />
         )}
-        {/* Kept alive (hidden) while a backup runs, so looking at another view does not stop it. */}
-        {(view === "backup" || dumping) && (
-          <div hidden={view !== "backup"}>
-            <BackupView
-              conn={conn}
-              goRemote={() => setView("remote")}
-              stores={stores}
-              label={label}
-              setLabel={setRealLabel}
-              onChanged={() => setDumpsChanged((n) => n + 1)}
-              onRunning={setDumping}
-              onProgress={setBackupProgress}
-              goBanks={() => setView("banks")}
-            />
-          </div>
+        {where === "sounds" && (
+          <LibraryView
+            conn={conn}
+            stores={stores}
+            label={label}
+            dumpsChanged={dumpsChanged}
+            dumping={busy}
+            goRemote={() => go("panel")}
+            goBackup={() => go("backup")}
+          />
         )}
-        {(view === "firmware" || flashing) && (
-          <div hidden={view !== "firmware"}>
-            <FirmwareView
-              conn={conn}
-              demoSpeed={demoSpeed}
-              stores={stores}
-              label={label}
-              found={found}
-              onRunning={setFlashing}
-              onChecked={adopt}
-              goRestore={() => setView("restore")}
-              goBackup={() => setView("backup")}
-            />
-          </div>
-        )}
-        {(view === "recovery" || recovering) && (
-          <div hidden={view !== "recovery"}>
-            <RecoveryView
-              conn={conn}
-              stores={stores}
-              label={label}
-              demoSpeed={demoSpeed}
-              onRunning={setRecovering}
-              sector={recoverySector}
-              goBackup={() => setView("backup")}
-            />
-          </div>
-        )}
-        {(view === "banks" || writing) && (
-          <div hidden={view !== "banks"}>
+        {(where === "drumsets" || writing) && (
+          <div hidden={where !== "drumsets"}>
             <BanksView
               conn={conn}
               stores={stores}
@@ -512,17 +608,38 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               captured={captured}
               onCaptured={keepCapture}
               onRunning={setWriting}
-              goBackup={() => setView("backup")}
+              goBackup={() => go("backup")}
               goRecovery={(sector) => {
                 if (sector !== undefined) setRecoverySector(sector);
-                setView("recovery");
+                go("firmware", "recovery");
               }}
-              goRestore={() => setView("restore")}
+              goRestore={() => go("backup", "restore")}
             />
           </div>
         )}
-        {(view === "restore" || restoring) && (
-          <div hidden={view !== "restore"}>
+        {/* Kept alive (hidden) while a job runs, so looking at another tab does not stop it. */}
+        {(where === "backup" || dumping) && (
+          <div hidden={where !== "backup"} id="rom-backup">
+            <BackupView
+              conn={conn}
+              goRemote={() => go("panel")}
+              stores={stores}
+              label={label}
+              setLabel={setRealLabel}
+              onChanged={() => setDumpsChanged((n) => n + 1)}
+              onRunning={setDumping}
+              onProgress={setBackupProgress}
+              goBanks={() => go("drumsets")}
+            />
+          </div>
+        )}
+        {where === "backup" && conn && (
+          <div id="usermem">
+            <CaptureCard conn={conn} onCaptured={keepCapture} />
+          </div>
+        )}
+        {(where === "backup" || restoring) && (
+          <div hidden={where !== "backup"} id="restore">
             <RestoreView
               conn={conn}
               stores={stores}
@@ -530,49 +647,142 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               dumpsChanged={dumpsChanged}
               captured={captured}
               onRunning={setRestoring}
-              goBackup={() => setView("backup")}
-              goRecovery={() => setView("recovery")}
+              goBackup={() => go("backup", "rom-backup")}
+              goRecovery={() => go("firmware", "recovery")}
             />
           </div>
         )}
-        {view === "library" && (
-          <LibraryView
-            conn={conn}
-            stores={stores}
-            label={label}
-            dumpsChanged={dumpsChanged}
-            dumping={busy}
-            goRemote={() => setView("remote")}
-          />
+        {(where === "firmware" || flashing) && (
+          <div hidden={where !== "firmware"}>
+            <FirmwareView
+              conn={conn}
+              demoSpeed={demoSpeed}
+              stores={stores}
+              label={label}
+              found={found}
+              onRunning={setFlashing}
+              onChecked={adopt}
+              goRestore={() => go("backup", "restore")}
+              goBackup={() => go("backup")}
+            />
+          </div>
         )}
-        {view === "remote" && (
-          <RemotePanelView
-            conn={conn}
-            busy={busy}
-            status={header}
-          />
+        {(where === "firmware" || recovering) && (
+          <div hidden={where !== "firmware"} id="recovery">
+            <RecoveryView
+              conn={conn}
+              stores={stores}
+              label={label}
+              demoSpeed={demoSpeed}
+              onRunning={setRecovering}
+              sector={recoverySector}
+              goBackup={() => go("backup")}
+            />
+          </div>
         )}
-        {view === "log" && <MidiLogView firmware={firmwareText(status, found, conn, unplugged)} />}
-        {view === "help" && (
-          <HelpView
-            goDemo={() => {
-              if (!busy) setSource(DEMOS[0]?.id ?? source);
-              setView("check");
-            }}
-          />
-        )}
+        {where === "log" && <MidiLogView firmware={firmwareText(status, found, conn, unplugged)} />}
+        {where === "help" && <HelpView goDemo={() => wayDemo(DEMOS[0]?.id ?? source)} />}
       </main>
 
       <footer>
         by <a href={LINKS.me}>Jonno</a> · built on <a href={LINKS.jtxRemote}>jtx-remote</a> ·{" "}
         <a href={LINKS.findings}>how the SR-18 works</a> · <a href={LINKS.source}>source</a> ·{" "}
-        <button class="link" onClick={() => setView("help")}>
+        <button class="link" onClick={() => go("help")}>
           help and credits
         </button>
         <br />
         No Alesis bytes are shipped with this page; your files stay in your browser. Not made or endorsed by Alesis.
       </footer>
     </div>
+  );
+}
+
+/** The start screen: what the page makes of an SR-18, and the three ways in (the demo first without Web MIDI). */
+function StartView(props: {
+  support: ReturnType<typeof midiSupport>;
+  busy: boolean;
+  busyTitle?: string;
+  connecting: boolean;
+  source: string;
+  demoPick: string;
+  setDemoPick: (id: string) => void;
+  onConnect: () => void;
+  onFirmware: () => void;
+  onDemo: (id?: string) => void;
+  onHelp: () => void;
+  connectBox: preact.ComponentChildren;
+}) {
+  const { support } = props;
+  const connect = (
+    <section class="way" key="connect">
+      <h2>Your SR-18 with V2.07</h2>
+      <p class="muted">Its panel live in the browser, its factory sounds backed up and browsed, your own samples on its pads.</p>
+      {!(props.connecting && props.source === REAL) ? (
+        <button class="primary big" disabled={!support.ok || props.busy} title={props.busyTitle ?? (!support.ok ? "This browser has no Web MIDI" : undefined)} onClick={props.onConnect}>
+          Connect
+        </button>
+      ) : (
+        <div class="connect-box">{props.connectBox}</div>
+      )}
+    </section>
+  );
+  const stock = (
+    <section class="way" key="stock">
+      <h2>Still on stock firmware</h2>
+      <p class="muted">
+        V1.01 or V1.02 answers nothing over MIDI. The page builds V2.07 from Alesis' own 1.02 update file, in your
+        browser, and sends it to the unit. <span class="tag">untested on a unit</span>
+      </p>
+      <button class="primary big" disabled={props.busy} title={props.busyTitle} onClick={props.onFirmware}>
+        Put V2.07 on it
+      </button>
+      {!support.ok && <p class="muted small">No Web MIDI here: the steps are shown with a Demo unit that starts on stock firmware.</p>}
+    </section>
+  );
+  const demo = (
+    <section class="way" key="demo">
+      <h2>No unit here</h2>
+      <p class="muted">A simulated SR-18 in this page: every part of the page works with it, and nothing is sent to any MIDI port.</p>
+      <button class="primary big" disabled={props.busy} title={props.busyTitle} onClick={() => props.onDemo(DEMOS[0]?.id)}>
+        Try the demo unit
+      </button>
+      <details class="more">
+        <summary>Other Demo units</summary>
+        <div class="row">
+          <label>
+            Demo unit{" "}
+            <select aria-label="Demo unit" value={props.demoPick} disabled={props.busy} onChange={(e) => props.setDemoPick((e.target as HTMLSelectElement).value)}>
+              {DEMOS.map((d) => (
+                <option value={d.id} key={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button disabled={props.busy} onClick={() => props.onDemo(props.demoPick)}>
+            Try this one
+          </button>
+        </div>
+      </details>
+    </section>
+  );
+  return (
+    <section class="start">
+      <h1>SR-18 Librarian</h1>
+      <p class="lede">
+        This page turns an Alesis SR-18 drum machine on the V2.07 firmware into one you can drive from the browser:
+        its panel live on screen, its 32 MB of factory sounds backed up and browsed, and your own samples on its pads.
+      </p>
+      {!support.ok && <BrowserStop reason={support.reason} />}
+      <div class="ways">{support.ok ? [connect, stock, demo] : [demo, connect, stock]}</div>
+      <p class="muted small">
+        Not sure which firmware it has? Switch the SR-18 off, then hold SYSTEM SETUP while switching it on: the screen
+        shows VERSION V1.02 (stock) or V2.07.{" "}
+        <button class="link" onClick={props.onHelp}>
+          Help
+        </button>
+      </p>
+    </section>
   );
 }
 
@@ -591,18 +801,6 @@ function BrowserStop({ reason }: { reason: "no-webmidi" | "safari" | "insecure" 
   );
 }
 
-function StepLink(props: { view: View; current: View; go: (v: View) => void; children: preact.ComponentChildren }) {
-  return (
-    <button
-      class={`step link${props.view === props.current ? " current" : ""}`}
-      aria-current={props.view === props.current ? "page" : undefined}
-      onClick={() => props.go(props.view)}
-    >
-      {props.children}
-    </button>
-  );
-}
-
 function backupText(b: DumpStatus | null): string {
   if (!b || (!b.bytes && !b.sums)) return "none in this browser";
   if (b.done === 32) return b.sums ? "complete, with SHA256SUMS" : "all 32 banks, no SHA256SUMS";
@@ -618,6 +816,7 @@ function CheckView({
   goFirmware,
   recheck,
   busy,
+  goPanel,
 }: {
   demo: boolean;
   busyWhat: string;
@@ -627,11 +826,13 @@ function CheckView({
   goFirmware: () => void;
   recheck: () => void;
   busy: boolean;
+  /** Offered once it answers (the start screen's Connect). */
+  goPanel?: () => void;
 }) {
   if (check.phase === "idle") {
     if (busyWhat) return <p class="muted">Check unit waits: {busyWhat}.</p>;
-    if (demo) return <p>A Demo unit is chosen: press Check unit at the top to see what it answers.</p>;
-    return <p>Connect the SR-18's MIDI IN and OUT to your interface, choose the ports above, then Check unit.</p>;
+    if (demo) return <p>A Demo unit is chosen: press Check unit to see what it answers.</p>;
+    return <p>Connect the SR-18's MIDI IN and OUT to your interface, choose the ports, then Check unit.</p>;
   }
   if (check.phase === "running") return <p class="busy">Asking the unit… (try {check.attempt} of {TRIES})</p>;
   if (check.phase === "failed") return <p class="bad">The check stopped: {check.message}</p>;
@@ -655,11 +856,18 @@ function CheckView({
             {backupText(backup)}{" "}
             {!(backup?.done === 32 && backup.sums) && (
               <button class="link" onClick={goBackup}>
-                make one in step 3 →
+                make one in Backup &amp; restore →
               </button>
             )}
           </dd>
         </dl>
+        {goPanel && (
+          <div class="row">
+            <button class="primary" onClick={goPanel}>
+              Open the Panel →
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -692,7 +900,7 @@ function CheckView({
           <b>The cable is OK, so the unit runs stock firmware</b> (V1.01 or V1.02 answer nothing over MIDI). That is
           normal for an SR-18 that hasn't been updated:{" "}
           <button class="link" onClick={goFirmware}>
-            update it in step 2 →
+            put V2.07 on it in Firmware →
           </button>
         </p>
       ) : (
@@ -707,7 +915,7 @@ function CheckView({
         VERSION V1.02 (stock) or V2.07, then SOUNDROM.
       </p>
       <div class="row">
-        <button onClick={goFirmware}>It says V1.0x → go to step 2</button>
+        <button onClick={goFirmware}>It says V1.0x → Firmware</button>
         <button disabled={busy} onClick={recheck}>
           It says V2.07 → check again
         </button>

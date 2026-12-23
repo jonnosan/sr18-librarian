@@ -8,6 +8,7 @@ import { render } from "preact";
 import { App } from "../src/ui/App";
 import { isXr20 } from "../src/ui/product";
 import { productOf } from "../src/core/monitor";
+import { enterDemo, openTab, tab } from "./helpers";
 
 let root: HTMLElement;
 
@@ -32,13 +33,6 @@ async function until(cond: () => boolean, ms = 5000) {
   }
 }
 
-async function choose(id: string) {
-  const sel = root.querySelector("select") as HTMLSelectElement;
-  sel.value = id;
-  sel.dispatchEvent(new Event("change", { bubbles: true }));
-  await until(() => root.textContent!.includes("not checked")); // the effect has connected the Demo unit
-}
-
 function button(text: string): HTMLButtonElement {
   const b = [...root.querySelectorAll("button")].find((x) => x.textContent?.includes(text));
   if (!b) throw new Error(`no button "${text}" in: ${root.textContent}`);
@@ -46,78 +40,109 @@ function button(text: string): HTMLButtonElement {
 }
 
 describe("F1 page with the Demo units", () => {
-  it("without Web MIDI shows the stop message and starts on a Demo unit", async () => {
+  it("without Web MIDI: the start screen, the demo way first, the stop message", async () => {
     mount();
     await tick();
     expect(root.textContent).toContain("can't talk MIDI");
-    expect((root.querySelector("select") as HTMLSelectElement).value).toBe("demo-v207");
-    expect(root.textContent).toContain("2 Firmware");
+    const ways = [...root.querySelectorAll(".way h2")].map((h) => h.textContent);
+    expect(ways).toEqual(["No unit here", "Your SR-18 with V2.07", "Still on stock firmware"]);
+    expect(button("Connect").disabled).toBe(true);
+    expect(root.querySelector("nav.tabs-bar")).toBeNull();
     expect(root.textContent).toContain("built on jtx-remote");
   });
 
-  it("V2.07: the unit answers", async () => {
+  it("the demo way in: Demo unit A checked by itself, the Panel tab, the status line", async () => {
     mount();
-    await choose("demo-v207");
-    button("Check unit").click();
-    await until(() => root.textContent!.includes("answers on"));
-    expect(root.textContent).toContain("V2.07 ✓");
-    expect(root.querySelector('[title="monitor 1,77"]')).not.toBeNull();
+    await enterDemo(root);
+    expect(location.hash).toBe("#panel");
     expect(root.querySelector("header .status")!.textContent).toBe("SR-18 on V2.07 ✓");
+    expect(root.querySelector('[title="monitor 1,77"]')).not.toBeNull();
+    expect(root.querySelector("header .statusline")!.textContent).toContain("Demo unit A, simulated in this page");
+    expect(tab(root, "Panel").getAttribute("aria-current")).toBe("page");
+    expect([...root.querySelectorAll("nav.tabs-bar button")].map((b) => b.textContent)).toEqual([
+      "Panel", "Sounds", "Drum Sets", "Backup & restore", "Firmware", "MIDI log", "Help",
+    ]);
+    expect(root.textContent).not.toContain("1 Check");
   });
 
   it("V2.07 on an SR-18: the product is shown, no XR20 note", async () => {
     mount();
-    await choose("demo-v207");
-    button("Check unit").click();
-    await until(() => root.textContent!.includes("answers on"));
+    await enterDemo(root);
     expect(root.textContent).toContain("Alesis SR-18");
     expect(root.querySelector('[title="product byte 0; the reply carried the SR-18 header"]')).not.toBeNull();
     expect(root.textContent).not.toContain("Akai XR20: untested on a unit");
   });
 
-  it("an Akai XR20: detected, labelled untested, every step still offered", async () => {
+  it("an Akai XR20: detected, labelled untested, every tab still offered", async () => {
     mount();
-    await choose("demo-xr20");
-    button("Check unit").click();
-    await until(() => root.textContent!.includes("answers on"));
-    expect(root.textContent).toContain("✓ The XR20 answers on");
+    await enterDemo(root, "demo-xr20");
     expect(root.querySelector('[title="monitor 1,77"]')).not.toBeNull();
     expect(root.querySelector('[title="product byte 1; the reply carried the XR20 header"]')).not.toBeNull();
     expect(root.querySelector("header .status")!.textContent).toBe("XR20 on V2.07 ✓");
     expect(root.querySelector("header .status")!.getAttribute("title")).toContain("Akai XR20");
     expect(root.querySelector("main .note.xr20")!.textContent).toContain("Akai XR20: untested on a unit.");
     expect(root.textContent).not.toContain("Refused");
-    for (const step of ["2 Firmware", "3 ROM backup", "4 Banks", "Library", "Restore", "Recovery"]) {
-      expect(button(step).disabled).toBe(false);
-    }
+    for (const t of ["Sounds", "Drum Sets", "Backup & restore", "Firmware"]) expect(tab(root, t).disabled).toBe(false);
     // another unit forgets it
-    await choose("demo-v207");
+    await enterDemo(root, "demo-v207");
     expect(root.querySelector("main .note.xr20")).toBeNull();
   });
 
-  it("stock with THRU on: silence after 3 tries, then the cable test sees one echo", async () => {
+  it("the URL hash names the tab: a tab sets it, a hash change (back, reload) shows its tab, the title goes back to the start", async () => {
     mount();
-    await choose("demo-stock-thru");
-    button("Check unit").click();
+    await enterDemo(root);
+    await openTab(root, "Backup & restore");
+    expect(location.hash).toBe("#backup");
+    expect(root.textContent).toContain("ROM backup");
+    location.hash = "firmware";
+    window.dispatchEvent(new Event("hashchange"));
+    await until(() => tab(root, "Firmware").getAttribute("aria-current") === "page");
+    expect(root.textContent).toContain("Your stock update file");
+    button("SR-18 Librarian").click();
+    await until(() => !!root.querySelector(".start"));
+    expect(location.hash).toBe("");
+    // a reload on a tab opens that tab
+    render(null, root);
+    location.hash = "help";
+    render(<App />, root);
+    await tick();
+    expect(tab(root, "Help").getAttribute("aria-current")).toBe("page");
+  });
+
+  it("the firmware way in: the Firmware tab, at the stock file (a stock Demo unit without Web MIDI)", async () => {
+    mount();
+    await tick();
+    button("Put V2.07 on it").click();
+    await until(() => !!root.querySelector("header .status"));
+    expect(location.hash).toBe("#firmware");
+    expect(root.querySelector("#fw-file")).not.toBeNull();
+    expect(root.querySelector("header .statusline")!.textContent).toContain("Demo unit B");
+  });
+
+  it("stock with THRU on: silence after 3 tries, then the cable test sees one echo, and the way to Firmware", async () => {
+    mount();
+    await enterDemo(root, "demo-stock-thru");
     await until(() => root.textContent!.includes("came back"), 6000);
     expect(root.textContent).toContain("tried 3 times");
     expect(root.textContent).toContain("came back 1 time ✓");
     expect(root.textContent).toContain("The cable is OK, so the unit runs stock firmware");
     expect(root.textContent).toContain("hold SYSTEM SETUP");
+    button("put V2.07 on it in Firmware").click();
+    await until(() => tab(root, "Firmware").getAttribute("aria-current") === "page");
   });
 
   it("error reply", async () => {
     mount();
-    await choose("demo-error");
-    button("Check unit").click();
+    await enterDemo(root, "demo-error");
     await until(() => root.textContent!.includes("answered the check with an error"));
     expect(root.querySelector('[title="refused op 0"]')).not.toBeNull();
     expect(button("Check again").disabled).toBe(false);
   });
 
-  it("captures a user-memory dump from the demo unit", async () => {
+  it("captures a user-memory dump from the demo unit, in Backup & restore", async () => {
     mount();
-    await choose("demo-v207");
+    await enterDemo(root);
+    await openTab(root, "Backup & restore");
     button("Save your patterns & songs").click();
     await tick();
     button("Demo: send a dump").click();

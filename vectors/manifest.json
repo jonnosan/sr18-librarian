@@ -91,6 +91,7 @@
  "files": {
   "bank.json": "4a93a42c93d05e38e23c7f8fadaaea0e446efaadecd8656ead85851c32cd1e04",
   "codec.json": "8af500df7f3e8693aaf7d6d6f98150a53f0a91b7f25a088d040ade940f37fcc3",
+  "display.json": "a395eb2bf672befb876f14f2fc4a204f9f0d5c78152ee2f29524d19e40a7f476",
   "download.json": "f6c1eddd61b2176e99db975065c34ef68a324eebdb726f4ef6c28c66ac40d1ee",
   "dump.json": "bf9797b52b0156a509033ffe5ad552c442257bb73bef26b6ad479ee00ab696fc",
   "dumpstore.json": "45f8701f80da72e3de83bbf7cf378908de1ec48a2cda465a4472d60a1fcc6099",
@@ -111,9 +112,9 @@
   "wav_in.json": "57dae478f4951c90167b48707ca1e2ec42b86de657daebea52d179054db56d7d",
   "write_stub.json": "a888e703b80be2cb1b2bc1efa23d1480d800c4d9ddbd6a7cb35595db8bbc5103"
  },
- "generator": 7,
+ "generator": 8,
  "jtx_remote": {
-  "commit": "ed433be8966a244b9628e65a2daaeffc29a4bf1a",
+  "commit": "169280a178afc8618e786770f417112b2b732f69",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }

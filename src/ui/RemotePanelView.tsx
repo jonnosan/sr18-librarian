@@ -1,8 +1,10 @@
 /**
- * Remote panel: the unit's screen and run flag, read about three times a second, and its panel keys and dial, worked
- * from here. Needs V2.07. This view only joins the parts and says what they do:
+ * Panel: the unit's screen (its text, its fixed indicators), its lights and its run flag, read about three times a
+ * second, and its panel keys and dial, worked from here. Needs V2.07. This view only joins the parts and says what
+ * they do:
  *
- * - the drawing: PanelFace.tsx (no MIDI; key down, key up, dial turned by n);
+ * - the drawing: PanelFace.tsx (no MIDI; key down, key up, dial turned by n) and Lcd.tsx (the screen);
+ * - where the indicators and lights live: src/write/display.ts (read from the firmware, untested on a unit);
  * - the panel's description: panelLayout.ts (where everything sits, what may be sent, what may be held);
  * - the reads: panelPoll.ts (screen and run flag, under the unit's Web Lock taken only if free; paused while the
  *   tab is hidden, unless a key is held);
@@ -18,8 +20,22 @@ import { PanelFace, pendingText, type KeyState } from "./PanelFace";
 import type { Connection } from "./connection";
 import { PanelPoller, type PanelRead } from "./panelPoll";
 import { heldWhenPortWent, keysFor, type KeysState } from "./panelKeys";
-import { DIAL_KEYS, LATCHABLE, LATCH_HINT, LATCH_ONLY_NOTE, LATCH_TESTED, LATCH_UNTESTED, keyName } from "./panelLayout";
+import { DIAL_KEYS, LATCHABLE, PADS, LATCH_HINT, LATCH_ONLY_NOTE, LATCH_TESTED, LATCH_UNTESTED, keyName } from "./panelLayout";
 import { KEYS } from "../write/stub";
+import { Lcd, screenWords } from "./Lcd";
+import { shownTempo, type Lamp } from "../write/display";
+
+/** The keys with a light of their own, by the light's name (src/write/display.ts LED_NAMES). */
+const KEY_LIGHTS = new Map<number, string>([
+  [KEYS.FILL as number, "FILL"],
+  [KEYS.A as number, "A"],
+  [KEYS.B as number, "B"],
+  [KEYS.PLAY as number, "PLAY"],
+  [KEYS.MUTE as number, "MUTE"],
+]);
+/** What the page draws from the firmware read alone (not yet read on a unit), for its label. */
+export const DISPLAY_UNTESTED =
+  "The indicators and lights are read from where the firmware keeps them (found off line in its code); not yet read on a unit through this page";
 
 export { POLL_MS, POLL_GAP_MS } from "./panelPoll";
 export { FOLLOW_MS, panelFor } from "./panelKeys";
@@ -31,6 +47,8 @@ function hhmmss(d: Date): string {
 function hidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
+
+const PAD_CODES = PADS.map((p) => p.code);
 
 const NO_KEYS: KeysState = { held: new Set(), latched: new Set(), pending: 0, sending: null, note: null, log: [], latchMode: false, stuck: null };
 
@@ -53,6 +71,8 @@ export function RemotePanelView(props: {
   const [reached, setReached] = useState(false);
   const [keys, setKeys] = useState<KeysState>(NO_KEYS);
   const ctl = conn ? keysFor(conn) : null;
+  /** The tempo the screen last showed (field 3 shows the page number on other pages). */
+  const tempoSeen = useRef<number | null>(null);
   const ctlRef = useRef(ctl);
   ctlRef.current = ctl;
 
@@ -65,6 +85,7 @@ export function RemotePanelView(props: {
   // A new unit: start over. The key sender of the one before lets go of what it holds.
   useEffect(() => {
     setRead(null);
+    tempoSeen.current = null;
     setError(null);
     setHeld(false);
     setLive(true);
@@ -135,9 +156,9 @@ export function RemotePanelView(props: {
     const orphan = heldWhenPortWent();
     return (
       <section class="card">
-        <h2>Remote panel</h2>
+        <h2>Panel</h2>
         {orphan && <p class="bad">{orphan}</p>}
-        <p class="muted">Choose a unit at the top (or a Demo unit) first.</p>
+        <p class="muted">No unit is connected: choose one at the top (Change unit), or try the Demo unit.</p>
       </section>
     );
   }
@@ -163,13 +184,28 @@ export function RemotePanelView(props: {
     disabled: why,
     held: keys.held.has(k.code),
     latched: keys.latched.has(k.code),
+    light: lightOf(k.code),
   });
   const heading = reached && !error ? "connected · screen live" : props.status;
+  const disp = read?.display ?? null;
+  if (disp) {
+    const t = shownTempo(disp);
+    if (t !== null) tempoSeen.current = t;
+  }
+  const fresh = (live || holding) && !busy && !held && !error;
+  const lightOf = (code: number): Lamp | undefined => {
+    const name = KEY_LIGHTS.get(code);
+    if (name) return disp ? disp.leds[name] : undefined;
+    const pad = PAD_CODES.indexOf(code);
+    return pad >= 0 && disp ? disp.pads[pad] : undefined;
+  };
+  const beat = fresh && read?.running && tempoSeen.current ? 60000 / tempoSeen.current : null;
+  const words = screenWords(disp, read ? read.running : null);
   const latchedNames = [...keys.latched].map(keyName);
   return (
     <section class="card remote">
       <div class="row remote-head">
-        <h2>Remote panel</h2>
+        <h2>Panel</h2>
         <span class="muted">{heading}</span>
         <span class="run">
           <span class={`dot ${read ? (read.running ? "ok" : "none") : "none"}`} aria-hidden="true" />{" "}
@@ -190,14 +226,14 @@ export function RemotePanelView(props: {
       </div>
       <p class="muted small">
         The unit's own screen, keys and dial, from here. Screen: {state}.
-        {conn.kind === "demo" && " The Demo unit's screen only changes on PLAY and STOP: other keys are sent and listed under Last keys, but its screen stays as it is (MUTE held + DRUM, PERC or BASS does toggle its mute bytes)."}
+        {conn.kind === "demo" && " The Demo unit's screen is a simple model: it follows PLAY, STOP, PTN PLAY, the layer keys and the mutes (hold MUTE, then press DRUM: DRUMS flashes), and REC held arms its REC light. Other keys are sent and listed under Last keys, but change nothing on its screen."}
       </p>
       {error && (
         <div class="note bad">
           <p class="plain-text">
-            <b>This unit didn't answer the panel's screen read.</b> The Remote panel needs the V2.07 firmware: a unit on
-            stock 1.02 answers nothing over MIDI. Update it in step 2 (or, if it already runs V2.07, check the cables in
-            step 1), then turn Live on again.
+            <b>This unit didn't answer the panel's screen read.</b> The Panel needs the V2.07 firmware: a unit on
+            stock 1.02 answers nothing over MIDI. Put V2.07 on it in Firmware (or, if it already runs V2.07, check the
+            cables and press Check unit), then turn Live on again.
           </p>
           <details class="more">
             <summary>What the page saw</summary>
@@ -249,17 +285,26 @@ export function RemotePanelView(props: {
       </div>
 
       <PanelFace
-        screen={
-          <pre class={`lcd${(live || holding) && !busy && !held ? "" : " stale"}`} aria-label="The unit's screen" aria-live="off">
-            {screen}
-          </pre>
-        }
+        screen={<Lcd display={disp} screen={screen} stale={!fresh} />}
+        lights={disp ? { rec: disp.leds.REC, tempoBeatMs: beat } : undefined}
         keyState={keyState}
         dial={{ pending: keys.pending, disabled: why, untested: !TESTED_KEYS.has(DIAL_KEYS.inc) || !TESTED_KEYS.has(DIAL_KEYS.dec) }}
         onKeyDown={(code, o) => ctl.keyDown(code, o)}
         onKeyUp={(code) => ctl.keyUp(code)}
         onTurn={(n) => ctl.turn(n)}
       />
+      <p class="screen-words" aria-live="off">
+        {words ? (
+          <>
+            <b>On the unit:</b> {words}{" "}
+          </>
+        ) : (
+          <span class="muted">The screen's indicators and the lights show after the first read. </span>
+        )}
+        <span class="tag" title={DISPLAY_UNTESTED}>
+          untested
+        </span>
+      </p>
       <p class="muted small panel-legend">
         <span>
           <span class="legend-key" aria-hidden="true" /> dashed edge and dot: <span class="tag">untested</span> on a unit
@@ -267,6 +312,9 @@ export function RemotePanelView(props: {
         </span>
         <span>
           <span class="legend-key latched" aria-hidden="true" /> lit: held down
+        </span>
+        <span>
+          <span class="legend-led" aria-hidden="true" /> a key's light (FILL, A, B, PLAY, MUTE; a bar on a pad)
         </span>
         <span>RECORD SETUP is drawn but never sent.</span>
         {notYet && <span>Keys wait for the first screen read.</span>}
@@ -329,7 +377,20 @@ export function RemotePanelView(props: {
             If the MIDI port goes there is nothing to send to: the unit thinks the key is still held until it is
             restarted or the page reconnects, and on reconnecting the page puts the bytes back before anything else.
           </li>
-          <li>The REC and TEMPO lights are drawn but not read from the unit.</li>
+          <li>
+            The screen's indicators and the lights <span class="tag">untested</span>: each read takes the screen's two
+            indicator words with the text as it is on the glass now, the mask of what flashes, and the unit's 25 light
+            states, where the firmware keeps them (found off line, in its code). Which segment is which word on the
+            glass is inferred from the pages that light it; REVERB? and EQ/COMP? have no known text on the glass. The
+            layout of the indicators here is the page's own. Flashing runs on the page's own clock, about the unit's
+            rate (from the code, not measured): only DRUMS, PERC and BASS flash, when that layer is muted.
+          </li>
+          <li>
+            The REC light is the unit's own state (lit recording, flashing when armed or asking). The TEMPO light
+            pulses too briefly to catch at 3 reads a second, so the page pulses it once a beat at the tempo the screen
+            shows while the unit plays (inferred). Whether the pads light up on an SR-18 is not checked: the firmware
+            keeps a light for each, lit while stopped.
+          </li>
         </ul>
       </details>
     </section>

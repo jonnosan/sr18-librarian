@@ -52,5 +52,5 @@ export default defineConfig({
     // Preact is bundled: its notice travels with the code (the full licence is public/THIRD-PARTY-NOTICES.txt).
     rolldownOptions: { output: { postBanner: "/*! Bundles Preact (MIT licence, (c) 2015-present Jason Miller): THIRD-PARTY-NOTICES.txt */" } },
   },
-  test: { include: ["tests/**/*.test.{ts,tsx}"], environment: "node" },
+  test: { include: ["tests/**/*.test.{ts,tsx}"], environment: "node", setupFiles: ["tests/setup.ts"] },
 });

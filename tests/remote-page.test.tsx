@@ -15,6 +15,7 @@ import { PLAYING } from "../src/write/panel";
 import { PLAYING_TEXT, type SimSR18 } from "../src/sim/sim";
 import { LOCK_GRACE_MS, UNIT_LOCK, withUnitLock } from "../src/ui/guards";
 import { POLL_MS } from "../src/ui/RemotePanelView";
+import { enterDemo, openTab, tab } from "./helpers";
 
 let root: HTMLElement;
 
@@ -61,7 +62,8 @@ function keyBtn(code: number): HTMLButtonElement {
   return b as HTMLButtonElement;
 }
 
-const lcd = () => root.querySelector(".lcd")?.textContent ?? "";
+/** The screen's dot-matrix field 0 (8 characters), as drawn. */
+const lcd = () => root.querySelector('.lcd-dm[data-field="0"]')?.textContent ?? "";
 const text = () => root.textContent!;
 
 function setVisibility(v: "visible" | "hidden") {
@@ -97,22 +99,22 @@ function fakeLocks() {
 
 async function openRemote() {
   mount();
-  await until(() => text().includes("not checked"));
-  button("Remote panel").click();
+  await enterDemo(root);
+  await openTab(root, "Panel");
   await until(() => lcd().includes("Rock 1"));
 }
 
 describe("the Remote panel with the Demo unit", () => {
   it("is in the menu and shows the screen and the run flag, read live", async () => {
     await openRemote();
-    expect(lcd()).toBe("Rock 1".padEnd(24, " "));
+    expect(lcd()).toBe("Rock 1".padEnd(8, " "));
     expect(text()).toContain("stopped");
     expect(text()).toContain("read from the unit 3× a second");
     expect(text()).toContain("Keys change the unit exactly as its own panel does, including erasing and saving.");
     expect(text()).toContain("RECORD SETUP froze the unit twice, so it is never sent.");
     expect(text()).toContain("COUNT and START are the footswitch inputs");
     expect(text()).toContain("connected · screen live");
-    expect(text()).toContain("The Demo unit's screen only changes on PLAY and STOP");
+    expect(text()).toContain("The Demo unit's screen is a simple model");
     // the unit plays from its own panel: the page follows
     sim().setRunning(true);
     await until(() => lcd().startsWith(PLAYING_TEXT));
@@ -245,7 +247,7 @@ describe("the Remote panel with the Demo unit", () => {
       send(m);
     };
     await sleep(2000);
-    expect(peeks).toBeLessThanOrEqual(2 * Math.ceil(2000 / POLL_MS) + 2);
+    expect(peeks).toBeLessThanOrEqual(4 * Math.ceil(2000 / POLL_MS) + 4); // four peeks a read
     expect(peeks).toBeGreaterThan(4);
   });
 
@@ -321,11 +323,8 @@ describe("the Remote panel is drawn as the unit's own panel", () => {
 
   it("a stock unit: a plain message, and the keys stay off", async () => {
     mount();
-    await until(() => text().includes("not checked"));
-    const sel = root.querySelector("select") as HTMLSelectElement;
-    sel.value = "demo-stock";
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-    button("Remote panel").click();
+    await enterDemo(root, "demo-stock");
+    await openTab(root, "Panel");
     await until(() => text().includes("This unit didn't answer the panel's screen read."), 10000);
     expect(text()).toContain("needs the V2.07 firmware");
     expect(text()).not.toContain("connected · screen live");
@@ -337,20 +336,20 @@ describe("the Remote panel is drawn as the unit's own panel", () => {
 describe("sound-ROM reads refuse a playing unit", () => {
   it("the Library's live read: refused with the way to STOP, then works once stopped", async () => {
     mount();
-    await until(() => text().includes("not checked"));
+    await enterDemo(root);
     sim().setRunning(true);
-    button("Library").click();
+    await openTab(root, "Sounds");
     await until(() => text().includes("read the lists from the unit itself"));
     button("read the lists from the unit itself").click();
-    await until(() => text().includes(PLAYING.replace("Remote panel", "")) || text().includes("is playing"));
+    await until(() => text().includes(PLAYING.replace("the Panel", "")) || text().includes("is playing"));
     expect(root.querySelector(".playing")!.textContent).toContain(PLAYING);
     expect(text()).not.toContain("outside");
     // the link goes to the Remote panel, where STOP stops it
-    [...root.querySelectorAll(".playing button")].find((b) => b.textContent === "Remote panel")!.dispatchEvent(new Event("click", { bubbles: true }));
+    [...root.querySelectorAll(".playing button")].find((b) => b.textContent === "the Panel")!.dispatchEvent(new Event("click", { bubbles: true }));
     await until(() => !!root.querySelector(".lcd") && lcd().startsWith(PLAYING_TEXT));
     keyBtn(KEYS.STOP!).click();
     await until(() => text().includes("the unit stopped"));
-    button("Library").click();
+    await openTab(root, "Sounds");
     await until(() => text().includes("read the lists from the unit itself"));
     button("read the lists from the unit itself").click();
     await until(() => text().includes("Samples 14"));
@@ -366,10 +365,10 @@ describe("sound-ROM reads refuse a playing unit", () => {
       await store.put(binName(b), bank);
     }
     mount(stores);
-    await until(() => text().includes("not checked"));
+    await enterDemo(root);
     const s = sim();
     s.setRunning(true);
-    button("3 ROM backup").click();
+    await openTab(root, "Backup & restore");
     await until(() => text().includes("Start the backup") || text().includes("Resume the backup"));
     button("the backup").click();
     await until(() => !!root.querySelector(".playing"));
@@ -405,7 +404,7 @@ describe("sound-ROM reads refuse a playing unit", () => {
       await store.put(binName(b), bank);
     }
     mount(stores);
-    await until(() => text().includes("not checked"));
+    await enterDemo(root);
     const s = sim();
     // The unit as it was found: while it plays, every latch write is followed by the music's own bank (here bank
     // 5), so the reads and the unit's hash of them both see bank 5 and agree.
@@ -415,7 +414,7 @@ describe("sound-ROM reads refuse a playing unit", () => {
       pokeOp(pl);
       if (s.running()) s.relatch(5);
     };
-    button("3 ROM backup").click();
+    await openTab(root, "Backup & restore");
     await until(() => text().includes("Start the backup") || text().includes("Resume the backup"));
     button("the backup").click();
     await until(() => [...root.querySelectorAll(".bank.part, .bank.current")].length > 0, 20000);
@@ -431,7 +430,7 @@ describe("sound-ROM reads refuse a playing unit", () => {
 
   it("the Library's live list read: a unit that starts playing mid-read is refused, not misread", async () => {
     mount();
-    await until(() => text().includes("not checked"));
+    await enterDemo(root);
     const s = sim();
     const sAny = s as any;
     const pokeOp = sAny.pokeOp.bind(s);
@@ -443,7 +442,7 @@ describe("sound-ROM reads refuse a playing unit", () => {
         s.relatch(7);
       }
     };
-    button("Library").click();
+    await openTab(root, "Sounds");
     await until(() => text().includes("read the lists from the unit itself"));
     button("read the lists from the unit itself").click();
     await until(() => !!root.querySelector(".playing"), 20000);
@@ -454,8 +453,8 @@ describe("sound-ROM reads refuse a playing unit", () => {
 
   it("a live Library's samples and TSV are refused while the unit plays", async () => {
     mount();
-    await until(() => text().includes("not checked"));
-    button("Library").click();
+    await enterDemo(root);
+    await openTab(root, "Sounds");
     await until(() => text().includes("read the lists from the unit itself"));
     button("read the lists from the unit itself").click();
     await until(() => text().includes("Samples 14"));
@@ -477,5 +476,57 @@ describe("sound-ROM reads refuse a playing unit", () => {
     await until(() => !!root.querySelector(".playing"));
     await sleep(50);
     expect(peeks() - at).toBe(1);
+  });
+});
+
+function shiftClick(b: HTMLElement) {
+  b.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+}
+
+describe("the Panel's screen indicators and lights, from the Demo unit's model", () => {
+  const seg = (label: string) => [...root.querySelectorAll(".lcd .seg")].find((e) => e.textContent === label) as HTMLElement | undefined;
+
+  it("the pattern page: the fields, the lit indicators, the faint ones, the lights and the words beside them", async () => {
+    await openRemote();
+    await until(() => !!root.querySelector('.lcd-7seg[data-field="3"]')?.textContent?.includes("120"));
+    expect(root.querySelector('.lcd-7seg[data-field="2"]')!.textContent).toBe("00");
+    expect(seg("PATTERN")!.className).toContain("on");
+    expect(seg("SONG")!.className).toContain("off");
+    expect(seg("DRUMS")!.className).toContain("on");
+    expect(seg("1/16")!.className).toContain("on");
+    expect(text()).toContain("On the unit: PATTERN · pattern 00 · tempo 120 · DRUMS lit (drums selected) · quantize 1/16 · swing OFF");
+    expect(keyBtn(KEYS.A!).querySelector(".keyled")!.className).toContain("lit");
+    expect(keyBtn(KEYS.PLAY!).querySelector(".keyled")!.className).not.toContain("lit");
+    expect(keyBtn(KEYS.PAD1!).className).toContain("light-on"); // stopped: every pad lit (the firmware's rule)
+    expect(root.querySelector(".screen-words .tag")!.getAttribute("title")).toContain("not yet read on a unit");
+  });
+
+  it("MUTE held + DRUM: DRUMS flashes and the MUTE light flashes; PLAY: its light, the TEMPO light pulses at the tempo", async () => {
+    await openRemote();
+    const s = sim();
+    shiftClick(keyBtn(KEYS.MUTE!));
+    await until(() => keyBtn(KEYS.MUTE!).classList.contains("latched"));
+    keyBtn(KEYS.DRUM!).click();
+    await until(() => seg("DRUMS")?.className.includes("blink") ?? false);
+    expect(s.ram[0x42ef00]).toBe(1);
+    expect(text()).toContain("DRUMS flashing (drums muted)");
+    await until(() => keyBtn(KEYS.MUTE!).querySelector(".keyled")!.className.includes("flash"));
+    button("Release all").click();
+    sim().setRunning(true);
+    await until(() => keyBtn(KEYS.PLAY!).querySelector(".keyled")!.className.includes("lit"));
+    const tempo = [...root.querySelectorAll(".led")].find((l) => l.textContent === "TEMPO")!;
+    await until(() => tempo.querySelector(".lamp")!.className.includes("pulse"));
+    expect((tempo.querySelector(".lamp") as HTMLElement).style.getPropertyValue("--beat")).toBe("500ms");
+    expect(keyBtn(KEYS.PAD1!).className).not.toContain("light-on");
+    sim().setRunning(false);
+  });
+
+  it("REC armed on the Demo unit: the REC light flashes", async () => {
+    await openRemote();
+    sim().recReady = true;
+    sim().setRunning(false);
+    const rec = [...root.querySelectorAll(".led")].find((l) => l.textContent === "REC")!;
+    await until(() => rec.querySelector(".lamp")!.className.includes("flash"));
+    expect(rec.getAttribute("title")).toContain("flashing, as the unit said");
   });
 });

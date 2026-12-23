@@ -13,7 +13,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "preact";
 import { App } from "../src/ui/App";
-import { choosePorts } from "./helpers";
+import { choosePorts, enterDemo, openTab, tab } from "./helpers";
 import { DEMO_LABEL, demoConnection, demoRom, resetDemos } from "../src/ui/connection";
 import { DEMO_EDIT_AT } from "../src/ui/StockCheck";
 import { BANK_BYTES, MemoryStores, SUMS, binName } from "../src/rom/dumpstore";
@@ -53,10 +53,7 @@ function main(): HTMLElement {
 }
 
 async function choose(id: string) {
-  const sel = root.querySelector("select") as HTMLSelectElement;
-  sel.value = id;
-  sel.dispatchEvent(new Event("change", { bubbles: true }));
-  await until(() => root.textContent!.includes("not checked"));
+  await enterDemo(root, id);
 }
 
 async function pickFile(name: string, bytes: Uint8Array) {
@@ -88,7 +85,7 @@ describe("step 2 with the Demo unit", () => {
     await choose("demo-stock");
     const sim = demoConnection("demo-stock").sim!;
     expect(sim.os).toBe("1.02");
-    button("2 Firmware").click();
+    await openTab(root, "Firmware");
     await until(() => root.textContent!.includes("Your stock update file"));
     button("Demo: use the Demo unit's made-up stock file").click();
     await until(() => root.textContent!.includes("4 edits applied"));
@@ -101,10 +98,9 @@ describe("step 2 with the Demo unit", () => {
     // from here until the stream is over nothing else may talk to the unit: no header check, no unit change
     const header = root.querySelector("header") as HTMLElement;
     await until(() => button("Check unit", header).disabled);
-    expect((root.querySelector("select") as HTMLSelectElement).disabled).toBe(true);
-    button("1 Check").click();
+    expect(button("Change unit").disabled).toBe(true);
     expect(root.textContent).toContain("Hold REC and switch it on"); // the flow stays mounted (hidden)
-    button("2 Firmware").click();
+    await openTab(root, "Firmware");
     await flash("V2.07");
     expect(sim.downloadBytes).toBe(1706 * 192 + 80);
     expect(sim.downloadState).toBe("ready");
@@ -114,7 +110,7 @@ describe("step 2 with the Demo unit", () => {
     expect(sim.os).toBe("V2.07");
     // the header shows what the check found, and step 3 is offered next
     await until(() => root.querySelector("header .status")!.textContent === "SR-18 on V2.07 ✓");
-    button("step 3 ROM backup →");
+    button("ROM backup in Backup & restore →");
     // the revert part shows only once it is asked for
     expect(root.textContent).not.toContain("Check the sound ROM is factory");
     await revert();
@@ -134,7 +130,7 @@ describe("step 2 with the Demo unit", () => {
   it("refuses a file that is neither firmware", async () => {
     mount();
     await choose("demo-v207");
-    button("2 Firmware").click();
+    await openTab(root, "Firmware");
     await until(() => root.textContent!.includes("Your stock update file"));
     await pickFile("song.syx", new Uint8Array([0xf0, 0x00, 0x00, 0x0e, 0x2d, 0x03, 0x01, 0xf7]));
     await until(() => root.textContent!.includes("Refused"));
@@ -160,16 +156,10 @@ describe("step 2 with the Demo unit", () => {
     };
     (navigator as any).requestMIDIAccess = async () => access;
     mount();
-    const sel = root.querySelector("select") as HTMLSelectElement;
-    if (sel.value !== "midi") {
-      sel.value = "midi";
-      sel.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-    await until(() => root.textContent!.includes("Allow MIDI access"));
-    button("Allow MIDI access").click();
+    await until(() => !!root.querySelector(".start"));
+    button("Connect").click(); // asks for MIDI access, then offers the ports
     await choosePorts(root, "in1", "out1");
-    await until(() => root.textContent!.includes("not checked"));
-    button("2 Firmware").click();
+    button("Put V2.07 on it").click();
     await until(() => root.textContent!.includes("Your stock update file"));
     expect(root.textContent).not.toContain("Demo: use the Demo unit's made-up stock file");
     await pickFile("ld32-app-1.02.syx", demoStockFile());
@@ -216,16 +206,10 @@ describe("Recovery on a real unit", () => {
     const stores = new MemoryStores();
     await demoBackup(stores, "My SR-18");
     mount(stores);
-    const sel = root.querySelector("select") as HTMLSelectElement;
-    if (sel.value !== "midi") {
-      sel.value = "midi";
-      sel.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-    await until(() => root.textContent!.includes("Allow MIDI access"));
-    button("Allow MIDI access").click();
+    await until(() => !!root.querySelector(".start"));
+    button("Connect").click(); // asks for MIDI access, then offers the ports
     await choosePorts(root, "in1", "out1");
-    await until(() => root.textContent!.includes("not checked"));
-    button("Recovery").click();
+    button("Put V2.07 on it").click();
     await until(() => root.textContent!.includes("Complete: SHA256SUMS: 32 file(s) verified"));
     button("Build", main()).click();
     await until(() => root.textContent!.includes("the Demo unit's backup (made-up sounds)"));
@@ -238,7 +222,7 @@ describe("Recovery with the Demo unit", () => {
   it("refuses without a complete ROM backup", async () => {
     mount();
     await choose("demo-v207");
-    button("Recovery").click();
+    await openTab(root, "Firmware");
     await until(() => root.textContent!.includes("No ROM backup in this browser yet"));
     expect(button("Build", main()).disabled).toBe(true);
     expect(root.textContent).toContain("untested");
@@ -256,7 +240,7 @@ describe("Recovery with the Demo unit", () => {
     await store.put(SUMS, new TextEncoder().encode(await sumsText(store)));
     mount(stores);
     await choose("demo-v207");
-    button("Recovery").click();
+    await openTab(root, "Firmware");
     await until(() => root.textContent!.includes("Complete: SHA256SUMS: 32 file(s) verified"));
     const sector = main().querySelector("select[aria-label=Sector]") as HTMLSelectElement;
     expect(sector.options.length).toBe(252);
@@ -281,7 +265,7 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     resetDemos();
     mount(stores);
     await choose(unitId);
-    button("2 Firmware").click();
+    await openTab(root, "Firmware");
     await until(() => root.textContent!.includes("Your stock update file"));
     button("Demo: use the Demo unit's made-up stock file").click();
     await revert();
@@ -395,8 +379,8 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     mount(stores);
     await choose("demo-xr20");
     button("Check unit").click();
-    await until(() => root.textContent!.includes("The XR20 answers on"));
-    button("2 Firmware").click();
+    await until(() => root.querySelector("header .status")!.textContent === "XR20 on V2.07 ✓");
+    await openTab(root, "Firmware");
     await until(() => root.textContent!.includes("Your stock update file"));
     expect(main().textContent).toContain("Whether the XR20's own update file is the same is unconfirmed");
     button("Demo: use the Demo unit's made-up stock file").click();

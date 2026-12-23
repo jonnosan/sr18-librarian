@@ -235,9 +235,9 @@ export function FirmwareView(props: {
 
   return (
     <section class="card">
-      <h2>2. Firmware</h2>
+      <h2>Firmware</h2>
       <p>
-        V2.07 is Alesis' 1.02 firmware with our SysEx memory monitor added: every other step of this page needs it.
+        V2.07 is Alesis' 1.02 firmware with our SysEx memory monitor added: everything else on this page needs it.
         This page builds it from <b>your own copy</b> of Alesis' 1.02 update file, here in the browser, and checks every
         byte by SHA-256. Nothing is uploaded.
       </p>
@@ -265,7 +265,7 @@ export function FirmwareView(props: {
         </label>
       </fieldset>
 
-      <h3>1. Your stock update file</h3>
+      <h3 id="fw-file">1. Your stock update file</h3>
       <p class="muted">
         Alesis' ld32-app-1.02.syx (in the SR-18 1.02 update zip from Alesis).
       </p>
@@ -462,7 +462,7 @@ function CheckResult({ check, want, goBackup }: { check: Check; want: Target["wh
           <p>
             Next:{" "}
             <button class="link" onClick={goBackup}>
-              step 3 ROM backup →
+              ROM backup in Backup & restore →
             </button>
           </p>
         )}

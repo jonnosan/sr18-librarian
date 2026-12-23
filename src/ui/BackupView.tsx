@@ -115,7 +115,7 @@ export function BackupView(props: {
       // Pinged under the lock: another tab driving the unit would otherwise see this ping's reply among its own.
       const ping = await conn.unit.pingState().catch(() => ({ state: "silent" as const }));
       if (ping.state !== "ok") {
-        return { phase: "stopped", message: "The unit does not answer as V2.07. Check it in step 1 first (the backup needs the V2.07 monitor)." };
+        return { phase: "stopped", message: "The unit does not answer as V2.07. Press Check unit first (the backup needs the V2.07 monitor)." };
       }
       // A playing unit re-latches the flash bank under the reads, and under the unit's own hash of them (so a sector
       // read and hashed while it plays can match and still be the wrong bank): checked here, before each bank, and
@@ -217,7 +217,7 @@ export function BackupView(props: {
         setNote(
           res.ok
             ? `✓ Imported: ${res.note}.`
-            : `✗ Not imported: ${res.why.replace(/ Carry on in step 3: it resumes where it stopped\./, " Choose a folder with all 32 banks, or make the backup here.")}`,
+            : `✗ Not imported: ${res.why.replace(/ Carry on in Backup & restore: it resumes where it stopped\./, " Choose a folder with all 32 banks, or make the backup here.")}`,
         );
       await persistStorage();
     } catch (e) {
@@ -307,7 +307,7 @@ export function BackupView(props: {
 
   return (
     <section class="card">
-      <h2>3. ROM backup</h2>
+      <h2>ROM backup</h2>
       <p>
         A copy of the unit's sound ROM (its built-in sounds): 32 MB in 32 banks, about 6 h over MIDI (about 11.5 min
         a bank). It is kept in this browser and can be downloaded. Every write to the unit needs it, as the way back.
@@ -436,7 +436,7 @@ export function BackupView(props: {
             <p>
               Next:{" "}
               <button class="link" onClick={props.goBanks}>
-                step 4 Banks →
+                Drum Sets →
               </button>
             </p>
           )}

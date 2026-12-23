@@ -14,6 +14,8 @@
  * decided in panelKeys.ts; where everything sits and what it is called, in panelLayout.ts.
  */
 import type { ComponentChildren } from "preact";
+import type { Lamp } from "../write/display";
+import { lampClass } from "./Lcd";
 import { useRef, useState } from "preact/hooks";
 import {
   DIAL,
@@ -49,6 +51,17 @@ export interface KeyState {
   held?: boolean;
   /** Held by a latch (drawn lit, aria-pressed). */
   latched?: boolean;
+  /** The key's own light, as the unit last said (undefined: the key has none, or it isn't read). */
+  light?: Lamp;
+}
+
+/** The REC and TEMPO lights beside the screen. TEMPO pulses once a beat (`beatMs`) while the unit plays. */
+export interface Lights {
+  rec?: Lamp;
+  /** The TEMPO light: pulsing at this beat length, or off (null). */
+  tempoBeatMs?: number | null;
+  /** Why a light isn't drawn from the unit, for its tooltip (null: it is). */
+  note?: string | null;
 }
 
 /** The dial as the page shows it: steps waiting to be sent, and whether it can be turned. */
@@ -270,6 +283,8 @@ export function PanelFace(props: {
   /** Each key's state: disabled (with the reason), untested, held, latched. */
   keyState: (k: { code: number }) => KeyState;
   dial: DialState;
+  /** The REC and TEMPO lights (absent: drawn off, not read). */
+  lights?: Lights;
 } & PanelEvents) {
   const top = group("top");
   const left = group("left");
@@ -300,6 +315,7 @@ export function PanelFace(props: {
     },
   });
   const stateClass = (s: KeyState) => `${s.untested ? " untested" : ""}${s.latched ? " latched" : s.held ? " down" : ""}`;
+  const lightWord = (l: Lamp | undefined) => (l === undefined ? "" : l === "blink" ? "its light flashing" : l === "on" ? "its light on" : "its light off");
   const button = (k: PanelKey, g: PanelGroup) => {
     const s = props.keyState(k);
     const refused = k.refused;
@@ -307,7 +323,7 @@ export function PanelFace(props: {
     const why = refused ?? (typeof s.disabled === "string" ? s.disabled : undefined);
     const title = refused
       ? refused
-      : [k.name + (k.sub ? ` ${k.sub}` : ""), s.untested ? "untested on a unit" : "tried on a unit", s.latched ? "held: press again to let go" : "", k.hint, why]
+      : [k.name + (k.sub ? ` ${k.sub}` : ""), lightWord(s.light), s.untested ? "untested on a unit" : "tried on a unit", s.latched ? "held: press again to let go" : "", k.hint, why]
           .filter(Boolean)
           .join(" · ");
     return (
@@ -323,6 +339,7 @@ export function PanelFace(props: {
         aria-pressed={s.latched ? "true" : undefined}
         {...handlers(k.code, disabled)}
       >
+        {s.light !== undefined && <span class={`keyled${lampClass(s.light)}`} aria-hidden="true" />}
         <KeyLabel k={k} />
       </button>
     );
@@ -336,17 +353,29 @@ export function PanelFace(props: {
           <div class="lcdbox" style={at(top, LCD_BOX)}>
             {props.screen}
           </div>
-          {LEDS.map((l) => (
-              <span
-                key={l.id}
-                class="led"
-                style={at(top, [l.cx - 3, l.cy - 1.4, l.cx + 3, l.cy + 4])}
-                title={`${l.label} light (not read from the unit)`}
-              >
-                <span class="lamp" aria-hidden="true" />
+          {LEDS.map((l) => {
+            const li = props.lights;
+            const tempo = l.id === "tempo";
+            const beat = tempo ? li?.tempoBeatMs : null;
+            const cls = tempo ? (beat ? " pulse" : "") : lampClass(li?.rec);
+            const what = !li
+              ? "not read from the unit"
+              : tempo
+                ? beat
+                  ? `pulsing once a beat (${Math.round(60000 / beat)} BPM), drawn from the tempo and the run flag`
+                  : "off: drawn from the tempo and the run flag"
+                : li.rec === "blink"
+                  ? "flashing, as the unit said"
+                  : li.rec === "on"
+                    ? "on, as the unit said"
+                    : "off, as the unit said";
+            return (
+              <span key={l.id} class="led" style={at(top, [l.cx - 3, l.cy - 1.4, l.cx + 3, l.cy + 4])} title={`${l.label} light: ${what}${li?.note ? ` (${li.note})` : ""}`}>
+                <span class={`lamp${cls}`} aria-hidden="true" style={beat ? { "--beat": `${beat}ms` } : undefined} />
                 <span class="ledl">{l.label}</span>
               </span>
-            ))}
+            );
+          })}
           <div class="dial" style={{ ...at(top, [DIAL.cx - DIAL.d / 2, 5.6, DIAL.cx + DIAL.d / 2, 37.5]), ...dialSize }}>
             <Dial dial={props.dial} onTurn={props.onTurn} />
             <span class="diall">
@@ -369,12 +398,12 @@ export function PanelFace(props: {
               <button
                 key={p.code}
                 type="button"
-                class={`key padkey${stateClass(s)}`}
+                class={`key padkey${stateClass(s)}${s.light === "on" ? " light-on" : s.light === "blink" ? " light-flash" : ""}`}
                 data-code={p.code}
                 style={style}
                 disabled={!!s.disabled}
                 aria-label={label}
-                title={[label, s.untested ? "untested on a unit" : "tried on a unit", typeof s.disabled === "string" ? s.disabled : ""]
+                title={[label, lightWord(s.light), s.untested ? "untested on a unit" : "tried on a unit", typeof s.disabled === "string" ? s.disabled : ""]
                   .filter(Boolean)
                   .join(" · ")}
                 {...handlers(p.code, !!s.disabled)}

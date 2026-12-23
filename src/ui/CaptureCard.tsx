@@ -1,6 +1,7 @@
 /**
  * Capturing a user-memory backup: the page listens while the SR-18 sends SEND OUT MIDI from its own panel (System
- * Setup page 17). Step 1 offers it on its own; step 4's gate offers it before a Drum Set replaces the user memory.
+ * Setup page 17). Backup & restore offers it on its own; the Drum Sets gate offers it before a Drum Set replaces the
+ * user memory.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import { DumpCatcher, dumpSyx, type CapturedDump } from "../core/capture";
@@ -27,7 +28,7 @@ export function CaptureCard({
   conn: Connection;
   /** Told when a whole dump (or a part one) has come in. */
   onCaptured?: (d: CapturedDump) => void;
-  /** Inside another card (step 4's gate): no card of its own, no heading. */
+  /** Inside another card (the Drum Sets gate): no card of its own, no heading. */
   compact?: boolean;
 }) {
   const [listening, setListening] = useState(false);
@@ -71,7 +72,7 @@ export function CaptureCard({
       {!compact && (
         <>
           <h2>
-            Optional: save your patterns &amp; songs (user memory) <Untested />
+            User-memory backup: your patterns, songs and Drum Sets <Untested />
           </h2>
           <p>
             The SR-18 can send all its user patterns, songs and Drum Sets out of its MIDI OUT. This page listens and

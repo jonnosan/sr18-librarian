@@ -108,7 +108,7 @@ export function RecoveryView(props: {
         // The Demo unit's backup is made-up sound data: never write it into a real unit, whatever it is labelled.
         const demoToc = demoRom().subarray(SOUND_ROM_AT, SOUND_ROM_AT + SECTOR);
         if ((await sha256Hex(await reader.read(SOUND_ROM_AT, SECTOR))) === (await sha256Hex(demoToc))) {
-          setNote("Not built: this is the Demo unit's backup (made-up sounds), not a real SR-18's. Choose your unit's own backup in step 3.");
+          setNote("Not built: this is the Demo unit's backup (made-up sounds), not a real SR-18's. Choose your unit's own backup in Backup & restore.");
           return;
         }
       }
@@ -176,7 +176,7 @@ export function RecoveryView(props: {
           {safety === null ? "checking…" : <span class={ok ? "ok" : "bad"}>{ok ? "✓ " : "✗ "}{safetyText(safety)}</span>}{" "}
           {safety && !ok && props.goBackup && (
             <button class="link" onClick={props.goBackup}>
-              → step 3
+              → Backup &amp; restore
             </button>
           )}
         </dd>
@@ -214,7 +214,7 @@ export function RecoveryView(props: {
         <p class="small">✓ This is the sector the stopped write named: build it, then send it.</p>
       ) : (
         <p class="muted small">
-          Choose the sector the stopped write named (step 4 says which, and its Recovery link chooses it for you).
+          Choose the sector the stopped write named (Drum Sets says which, and its Recovery link chooses it for you).
         </p>
       )}
       {busy && <p class="busy">Building…</p>}

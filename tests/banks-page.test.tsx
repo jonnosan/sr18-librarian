@@ -13,7 +13,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "preact";
 import { App } from "../src/ui/App";
-import { choosePorts } from "./helpers";
+import { choosePorts, enterDemo, openTab, tab } from "./helpers";
 import { DEMO_LABEL, demoConnection, demoDump, demoRom, resetDemos } from "../src/ui/connection";
 import { BANK_BYTES, MemoryStores, SUMS, binName } from "../src/rom/dumpstore";
 import { sumsText } from "../src/rom/sums";
@@ -106,10 +106,7 @@ async function backedUp(stores = new MemoryStores(), label = DEMO_LABEL): Promis
 }
 
 async function choose(id: string) {
-  const sel = root.querySelector("select") as HTMLSelectElement;
-  sel.value = id;
-  sel.dispatchEvent(new Event("change", { bubbles: true }));
-  await until(() => text().includes("not checked"));
+  await enterDemo(root, id);
 }
 
 const PADS = () => [wav("a_kick.wav", 3000), wav("b_hat.wav", 1200, 22050, 1, 16, 3), wav("c_vox.wav", 2000, 44100, 2)];
@@ -117,7 +114,7 @@ const PADS = () => [wav("a_kick.wav", 3000), wav("b_hat.wav", 1200, 22050, 1, 16
 async function toBanks(stores: MemoryStores, files = PADS()) {
   mount(stores);
   await choose("demo-v207");
-  button("4 Banks").click();
+  await openTab(root, "Drum Sets");
   await until(() => text().includes("4a. Pads"));
   if (files.length) pick("Add WAVs", files);
 }
@@ -209,7 +206,7 @@ describe("step 4 with the Demo unit", () => {
     root.remove();
     mount(stores);
     await choose("demo-v207");
-    button("4 Banks").click();
+    await openTab(root, "Drum Sets");
     await until(() => text().includes("A write stopped part-way"));
     expect(text()).toContain("Run it again below");
     expect(text()).not.toContain("4b. Plan");
@@ -342,6 +339,10 @@ describe("step 4 refusals", () => {
     expect(text()).toContain("ERASE typed");
 
     await choose("demo-stock");
+    await openTab(root, "Drum Sets");
+    await until(() => text().includes("4a. Pads"));
+    pick("Add WAVs", PADS());
+    await until(() => text().includes("3 samples,"));
     await until(() => !text().includes("✓ V2.07, stopped")); // the new unit's view
     button("Check the unit is ready to write").click();
     await until(() => text().includes("The unit does not answer"), 30000);
@@ -376,20 +377,19 @@ describe("a real unit and the Demo unit's backup", () => {
     const stores = new MemoryStores();
     await backedUp(stores, "My SR-18");
     mount(stores);
-    const sel = root.querySelector("select") as HTMLSelectElement;
-    sel.value = "midi";
-    sel.dispatchEvent(new Event("change", { bubbles: true }));
-    await until(() => text().includes("Allow MIDI access"));
-    button("Allow MIDI access").click();
+    await until(() => !!root.querySelector(".start"));
+    button("Connect").click();
     await choosePorts(root, "in1", "out1");
-    await until(() => text().includes("not checked"));
-    button("4 Banks").click();
+    await until(() => text().includes("Go on to the tabs without a check"));
+    button("Go on to the tabs without a check").click();
+    await until(() => !!root.querySelector("nav.tabs-bar"));
+    await openTab(root, "Drum Sets");
     await until(() => text().includes("4a. Pads"));
     pick("Add WAVs", PADS());
     await until(() => text().includes("3 samples,"));
     button("Check the unit is ready to write").click();
     await until(() => text().includes("this is the Demo unit's backup (made-up sounds)"));
-    button("Restore").click();
+    await openTab(root, "Backup & restore");
     await until(() => text().includes("Compare with my backup") && text().includes("Complete:"));
     button("Compare with my backup").click();
     await until(() => (text().match(/the Demo unit's backup \(made-up sounds\)/g) ?? []).length >= 1 && text().includes("Nothing written: this is"));
@@ -411,7 +411,7 @@ describe("Restore with the Demo unit", () => {
   it("a user-memory .syx: checked, written back and mounted after a power-cycle; anything else refused", async () => {
     mount(new MemoryStores());
     await choose("demo-v207");
-    button("Restore").click();
+    await openTab(root, "Backup & restore");
     await until(() => text().includes("Restore my patterns & songs"));
     pick("User-memory backup file", [syxFile("junk.syx", new Uint8Array([0xf0, 1, 2, 3, 0xf7]))]);
     await until(() => text().includes("junk.syx isn't a saved copy of an SR-18's patterns & songs"));
@@ -439,7 +439,7 @@ describe("Restore with the Demo unit", () => {
     const sim = demoConnection("demo-v207").sim!;
     expect(sim.nor.read(0x80000, 0x1c0000)).not.toEqual(demoRom().subarray(0x80000, 0x240000));
 
-    button("Restore").click();
+    await openTab(root, "Backup & restore");
     await until(() => text().includes("Compare with my backup") && text().includes("Complete:"));
     button("Compare with my backup").click();
     await until(() => /\d+ sectors? differs? from your backup/.test(text()), 60000);

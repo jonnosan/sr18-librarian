@@ -146,7 +146,7 @@ export async function isDemoBackup(read: Reader): Promise<boolean> {
 }
 
 export const DEMO_BACKUP_REFUSED =
-  "Nothing written: this is the Demo unit's backup (made-up sounds), not a real SR-18's. Choose your unit's own backup in step 3.";
+  "Nothing written: this is the Demo unit's backup (made-up sounds), not a real SR-18's. Choose your unit's own backup in Backup & restore.";
 
 // -- the unit, before a write ---------------------------------------------------------------------------------
 
@@ -176,7 +176,7 @@ export async function checkUnit(
     return {
       ok: false, monitor: false, running: null, toc: null,
       note: ping.state === "silent"
-        ? "The unit does not answer: it needs V2.07 (step 2), and the cables both ways (step 1)."
+        ? "The unit does not answer: it needs V2.07 (Firmware), and the cables both ways (Check unit)."
         : "The unit answered with an error: switch it off and on, then check again.",
     };
   }
