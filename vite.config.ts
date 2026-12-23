@@ -44,6 +44,13 @@ export default defineConfig({
   plugins: [csp()],
   define: { __PAGE_VERSION__: JSON.stringify(pageVersion()) },
   oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
-  build: { target: "es2022", sourcemap: false, assetsInlineLimit: 0, modulePreload: { polyfill: false } },
+  build: {
+    target: "es2022",
+    sourcemap: false,
+    assetsInlineLimit: 0,
+    modulePreload: { polyfill: false },
+    // Preact is bundled: its notice travels with the code (the full licence is public/THIRD-PARTY-NOTICES.txt).
+    rolldownOptions: { output: { postBanner: "/*! Bundles Preact (MIT licence, (c) 2015-present Jason Miller): THIRD-PARTY-NOTICES.txt */" } },
+  },
   test: { include: ["tests/**/*.test.{ts,tsx}"], environment: "node" },
 });

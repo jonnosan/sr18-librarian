@@ -8,7 +8,9 @@
  * Outcomes: all match (the send is enabled); some differ (listed; put back through Restore first, then check again:
  * the send stays locked, with no override, even with no backup in the browser); an unknown sound ROM (most differ:
  * compare with this unit's own backup if the browser has it, else a typed override); the unit silent (already stock,
- * the cables, or Download Ready already: a tick to send anyway).
+ * the cables, or Download Ready already: a tick to send anyway). A unit this page has written or found changed
+ * (romMarks.ts) gets neither the override nor the tick until a check finds it all factory, and the unit is held (the
+ * step's Web Lock) from the check until the send, so nothing else can write it in between.
  *
  * The Demo unit is checked against its own made-up factory set, so every outcome can be tried: a Demo button
  * changes a byte of one sector, and another compares it with SOUNDROM V1.06d instead (which it isn't).
@@ -23,7 +25,8 @@ import { DEFAULT_STUB, NOR_END, SECTOR, SOUNDROM_LO, running } from "../write/st
 import { PLAYING } from "../write/panel";
 import { DEMO_BACKUP_REFUSED, isDemoBackup } from "./bankflow";
 import { demoRom, type Connection } from "./connection";
-import { withUnitLock, yieldToPage } from "./guards";
+import { yieldToPage, type UnitLock } from "./guards";
+import { markSoundsChanged, soundsChangedAt } from "./romMarks";
 import { Bar, Untested, hx7 } from "./WriteParts";
 import { XR20_FACTORY, XR20_UNTESTED, isXr20, type Found } from "./product";
 
@@ -59,6 +62,11 @@ export function StockCheck(props: {
   onGate: (g: StockGate) => void;
   onRunning?: (on: boolean) => void;
   goRestore?: () => void;
+  /**
+   * The step's hold on the unit (its Web Lock): taken for the check and kept once it has a result, until the stock
+   * send has run or the step is left, so no other tab or step can write the sound ROM between the check and the send.
+   */
+  lock: UnitLock;
 }) {
   const { conn } = props;
   const demo = conn.kind === "demo";
@@ -110,13 +118,16 @@ export function StockCheck(props: {
   // Typed override: only for a sound ROM the page doesn't know (most sectors differ) and no backup of this unit to
   // compare with, so it can't tell edits from another version. Some sectors that differ from a known set are edits:
   // no override, whatever the browser holds. They must be put back first, while V2.07 runs (stock 1.02 can't).
-  const overrideAllowed = (run.r === "done" && run.rep.unknown && (run.own || backupOk !== true)) || run.r === "silent";
+  // A unit this page has written, or found changed, gets neither the override nor the silent unit's tick until a
+  // check finds it all factory (romMarks.ts): otherwise "check again in Download Ready" would get round the check.
+  const changedAt = soundsChangedAt(conn, props.label);
+  const overrideAllowed = !changedAt && ((run.r === "done" && run.rep.unknown && (run.own || backupOk !== true)) || run.r === "silent");
   const gate: StockGate =
     run.r === "done" && run.rep.matches
       ? { ok: true, how: "factory" }
       : run.r === "done" && overrideAllowed && typed.trim().toUpperCase() === OVERRIDE_WORD
         ? { ok: true, how: "override" }
-        : run.r === "silent" && ticked
+        : run.r === "silent" && overrideAllowed && ticked
           ? { ok: true, how: "silent" }
           : { ok: false };
   useEffect(() => props.onGate(gate), [gate.ok, gate.ok && gate.how]);
@@ -126,7 +137,7 @@ export function StockCheck(props: {
     setTicked(false);
     setLastOwn(own);
     setRun({ r: "pinging" });
-    const out = await withUnitLock(async () => {
+    const body = async (): Promise<Run> => {
       let set: FactorySet;
       if (own) {
         const store = props.stores.open(props.label);
@@ -154,9 +165,20 @@ export function StockCheck(props: {
         },
       });
       if (await running(conn.unit)) return { r: "failed", message: `${PLAYING}, then check again.` } as Run;
+      // Edits to a known set mark the unit; a check that finds it all factory is the only thing that clears it.
+      if (rep.matches) markSoundsChanged(conn, props.label, false);
+      else if (!rep.unknown) markSoundsChanged(conn, props.label, true);
       return { r: "done", rep, set, own } as Run;
-    }).catch((e) => ({ r: "failed", message: e instanceof Error ? e.message : String(e) }) as Run);
-    setRun(out === "busy" ? { r: "failed", message: "Something else is using the unit (on this page or in another tab). Let it finish first." } : out);
+    };
+    // The unit is held from the check until the stock send has run (or this step is left): another tab or step can't
+    // change the sound ROM after the check has passed.
+    if (!(await props.lock.take())) {
+      setRun({ r: "failed", message: "Something else is using the unit (on this page or in another tab). Let it finish first." });
+      return;
+    }
+    const out = await body().catch((e) => ({ r: "failed", message: e instanceof Error ? e.message : String(e) }) as Run);
+    if (out.r !== "done" && out.r !== "silent") props.lock.release();
+    setRun(out);
   }
 
   function demoEdit() {
@@ -221,12 +243,26 @@ export function StockCheck(props: {
             over MIDI), or it is in Download Ready already (switch it on normally and check again), or the cables or ports
             are wrong (step 1's cable self-test).
           </p>
-          <label class="check">
-            <input type="checkbox" checked={ticked} onChange={(e) => setTicked((e.target as HTMLInputElement).checked)} />
-            The unit already runs stock 1.02, or I accept sending stock 1.02 without the check: any changed samples stay
-            in the sound ROM until the unit runs V2.07 again.
-          </label>
+          {changedAt ? (
+            <p class="bad">
+              ✗ This page changed this unit's sound ROM, or a check found it changed ({new Date(changedAt).toLocaleString()}),
+              and no check has found it all factory since. So stock 1.02 stays locked: switch the unit on normally (not in
+              Download Ready), put the sounds back (Restore → Factory sound ROM) and check again.
+            </p>
+          ) : (
+            <label class="check">
+              <input type="checkbox" checked={ticked} onChange={(e) => setTicked((e.target as HTMLInputElement).checked)} />
+              The unit already runs stock 1.02, or I accept sending stock 1.02 without the check: any changed samples stay
+              in the sound ROM until the unit runs V2.07 again.
+            </label>
+          )}
         </>
+      )}
+      {run.r === "done" && run.rep.unknown && changedAt && (
+        <p class="bad">
+          ✗ This page changed this unit's sound ROM, or a check found it changed ({new Date(changedAt).toLocaleString()}),
+          so there is no typed way past the check: stock 1.02 stays locked until a check finds every sector factory.
+        </p>
       )}
       {run.r === "done" && overrideAllowed && (
         <div class="row">

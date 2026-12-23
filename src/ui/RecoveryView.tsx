@@ -11,6 +11,7 @@ import { safetyCopy, safetyText, sha256Hex, type Safety } from "../rom/sums";
 import { demoRom, type Connection } from "./connection";
 import { download } from "./download";
 import { UnitLock } from "./guards";
+import { markSoundsChanged } from "./romMarks";
 import { DemoScreen, LoaderSend, type SendOutcome } from "./LoaderSend";
 
 export const DEFAULT_SECTOR = 0x480000;
@@ -128,6 +129,8 @@ export function RecoveryView(props: {
       setNote("Something else is using the unit: a backup or a read on this page, or another tab of it. Let it finish (or close that tab) first.");
       return;
     }
+    // A recovery rewrites a sound-ROM sector: going back to stock waits for a check that finds it all factory.
+    if (conn) markSoundsChanged(conn, props.label);
     setStage({ s: "ready" });
   }
 

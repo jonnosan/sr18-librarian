@@ -24,6 +24,7 @@ import { DEFAULT_STUB, SECTOR, WriteError, loadWriter, running, type Stub } from
 import { DEMO_BACKUP_REFUSED, isDemoBackup, savedBuilds } from "./bankflow";
 import type { Connection } from "./connection";
 import { yieldToPage } from "./guards";
+import { markSoundsChanged } from "./romMarks";
 import { Bar, DemoAfterWrite, StubChoice, Untested, hx7, sectorEta, useWriteGuards } from "./WriteParts";
 
 export const FACTORY_JOURNAL = "factory-journal.json";
@@ -242,6 +243,8 @@ export function RestoreView(props: {
       await install.load().catch(() => null);
       const allow = [...new Set([...(journal?.partWritten() ?? []), ...(install.state?.finished ? [] : install.partWritten())])];
       const unitNow = conn.unit;
+      // Putting sectors back writes the sound ROM: going back to stock waits for a check that finds it all factory.
+      if (go) markSoundsChanged(conn, props.label);
       const bad = await factoryRom(conn.unit, reader.read, {
         go,
         stub,

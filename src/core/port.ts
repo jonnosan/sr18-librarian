@@ -261,12 +261,14 @@ export function listPorts(access: MIDIAccess): { inputs: PortChoice[]; outputs: 
 
 /**
  * The port to stay on after the list changed: the chosen id if it is there, else the one port with exactly the
- * chosen name (the same device back with a new id), else the chosen id still (shown as unplugged). Never another
- * port: the page never changes port by itself, and never picks one for the user.
+ * chosen name that has appeared since the chosen one was last listed (the same device back with a new id), else the
+ * chosen id still (shown as unplugged). `before` holds the ids listed while the chosen port was there: a port among
+ * them is another device that was there all along (a second interface with the same name), never taken for it.
+ * Never another port: the page never changes port by itself, and never picks one for the user.
  */
-export function samePort(list: PortChoice[], id: string, name: string): string {
+export function samePort(list: PortChoice[], id: string, name: string, before: ReadonlySet<string> = new Set()): string {
   if (!id || list.some((p) => p.id === id)) return id;
-  const named = list.filter((p) => p.name === name);
+  const named = list.filter((p) => p.name === name && !before.has(p.id));
   return named.length === 1 ? (named[0] as PortChoice).id : id;
 }
 

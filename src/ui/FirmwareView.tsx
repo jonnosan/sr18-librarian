@@ -173,6 +173,12 @@ export function FirmwareView(props: {
     // Stock only after the sound-ROM check (or its override): after stock 1.02 the sound ROM can't be put back. No
     // exception for a stopped send: LoaderSend resends a stopped stream itself, without coming through here.
     if (what === "stock 1.02" && !stockGate.ok) return;
+    // ...and only while the unit has been held since that check: once let go (a new file chosen, a send stopped and
+    // left), another tab or step may have written the sound ROM meanwhile.
+    if (what === "stock 1.02" && !lock.current.held) {
+      setFileNote("The check above no longer counts: the page let go of the unit since. Check the sound ROM again.");
+      return;
+    }
     const why = await refuseToSend(bytes, demo);
     if (why) {
       setFileNote(why);
@@ -395,6 +401,7 @@ export function FirmwareView(props: {
             onGate={setStockGate}
             onRunning={setCheckingRom}
             goRestore={props.goRestore}
+            lock={lock.current}
           />
           <div class="row">
             <button class={stockGate.ok ? "primary" : ""} disabled={!stockGate.ok || checkingRom} onClick={() => ready("stock 1.02")}>
@@ -408,6 +415,7 @@ export function FirmwareView(props: {
                 : "after the check above"}
             </span>
           </div>
+          {fileNote && <p class="bad">{fileNote}</p>}
         </>
       )}
 

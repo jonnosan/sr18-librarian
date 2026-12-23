@@ -80,6 +80,36 @@ export function keysFor(conn: Connection): PanelKeys {
   return k;
 }
 
+/**
+ * What the page last said when a port went with keys held ("the unit may still hold MUTE"): kept past the
+ * connection, so the Remote panel still says it while no port is there, and the next connection starts with it.
+ */
+let orphanNote: { text: string; bad: boolean } | null = null;
+export function heldWhenPortWent(): string | null {
+  return orphanNote?.text ?? null;
+}
+
+/**
+ * Every key sender that may hold a key. The tab closing lets go of them all at once (`releaseNow`), wherever the
+ * view is: a page that is being closed runs no more of its own code, so the key-ups can't wait their turn.
+ */
+const live = new Set<PanelKeys>();
+let unloadHooked = false;
+function hookUnload(): void {
+  if (unloadHooked || typeof window === "undefined") return;
+  unloadHooked = true;
+  // beforeunload: let go now; ask first only if a key couldn't be let go (another holder of the unit), so the owner
+  // can stay and press it. pagehide: the same, for a page closed without beforeunload.
+  window.addEventListener("beforeunload", (e) => {
+    let stuck = false;
+    for (const k of live) if (!k.releaseNow()) stuck = true;
+    if (stuck) e.preventDefault();
+  });
+  window.addEventListener("pagehide", () => {
+    for (const k of live) k.releaseNow();
+  });
+}
+
 export class PanelKeys {
   private held = new Set<number>();
   private latched = new Set<number>();
@@ -100,13 +130,28 @@ export class PanelKeys {
   /** The first dial step of a burst checks the writer is still in RAM; the rest don't. */
   private checked = false;
   private gone = false;
+  /** The key of the op on its way to the unit now (a down, an up, or a dial step's press), and its kind. */
+  private inflight: { code: number; kind: Op["kind"] | "step" } | null = null;
+  /** Downs on their way when the page let go at once (`releaseNow`): not counted as held when they land. */
+  private releasedInFlight = new Set<number>();
+  /** The last read found the unit's lock held by another tab or step. */
+  private elsewhere = false;
 
   constructor(
     readonly conn: Connection,
     private readonly opts: { followMs?: number; silentMs?: number } = {},
   ) {
     if (conn.signal.aborted) this.gone = true;
-    conn.signal.addEventListener("abort", () => this.portGone(), { once: true });
+    else {
+      conn.signal.addEventListener("abort", () => this.portGone(), { once: true });
+      live.add(this);
+      hookUnload();
+      // a port that went with keys held: the next connection still says so, once
+      if (orphanNote) {
+        this.note = orphanNote;
+        orphanNote = null;
+      }
+    }
   }
 
   state(): KeysState {
@@ -216,6 +261,51 @@ export class PanelKeys {
     if (this.active()) this.releaseAll("The Remote panel was left: the page let go of every held key.");
   }
 
+  /** What the last read found: another tab or step holds the unit (then nothing may be sent out of turn). */
+  setHeldElsewhere(on: boolean): void {
+    this.elsewhere = on;
+  }
+
+  /**
+   * The tab is closing: every held key's up, and that of the key on its way, sent at once (`Panel.keyUpAtOnce`),
+   * since a closing page runs no more of its own code. The dial's steps and the queue are dropped. Not while
+   * another step or tab has the unit (frames sent out of turn could land between its own): then false, so the
+   * browser asks first. True when nothing is left held.
+   */
+  releaseNow(): boolean {
+    const codes = new Set(this.held);
+    if (this.inflight) codes.add(this.inflight.code);
+    this.pending = 0;
+    this.queue = [];
+    if (!codes.size || this.gone) return true;
+    const names = [...codes].map(keyName).join(", ");
+    if (this.busy || this.elsewhere) {
+      this.say(`${names} couldn't be let go as the tab closed: another step or tab has the unit. Stay, and press Release all when it is done, or ${names} on the unit.`, true);
+      this.changed();
+      return false;
+    }
+    const p = panelFor(this.conn);
+    let stuck = false;
+    for (const c of codes) {
+      let sent = false;
+      try {
+        sent = p.keyUpAtOnce(c);
+      } catch {
+        sent = false;
+      }
+      if (!sent) {
+        stuck = this.held.has(c) || stuck;
+        continue;
+      }
+      this.held.delete(c);
+      this.latched.delete(c);
+      if (this.inflight?.kind === "down" && this.inflight.code === c) this.releasedInFlight.add(c);
+    }
+    this.say(stuck ? `${names} may still be held on the unit: press ${names} on the unit to let go.` : `The tab was closing: the page let go of ${names}.`, stuck);
+    this.changed();
+    return !stuck;
+  }
+
   // ---- the queue -------------------------------------------------------------------------------------------
   /** The page's next up for this key is not sent (its down didn't go), unless that up is queued already. */
   private skipNextUp(code: number): void {
@@ -229,12 +319,14 @@ export class PanelKeys {
   }
 
   private letGoAll(why: string | null): void {
-    const wasHeld = [...this.held, ...this.queue.filter((o) => o.kind === "down").map((o) => o.code)];
+    // a down on its way now is held as soon as it lands: its up is queued after it
+    const onItsWay = this.inflight?.kind === "down" ? this.inflight.code : null;
+    const wasHeld = [...this.held, ...this.queue.filter((o) => o.kind === "down").map((o) => o.code), ...(onItsWay === null ? [] : [onItsWay])];
     // downs not yet sent never go; ups for every key held
     this.queue = this.queue.filter((o) => o.kind === "up");
     for (const c of wasHeld) {
       const latch = this.latched.delete(c);
-      if (this.held.has(c) && !this.queue.some((o) => o.kind === "up" && o.code === c)) this.queue.push({ kind: "up", code: c, latch });
+      if ((this.held.has(c) || c === onItsWay) && !this.queue.some((o) => o.kind === "up" && o.code === c)) this.queue.push({ kind: "up", code: c, latch });
     }
     if (why && wasHeld.length) this.say(why);
     this.kick();
@@ -281,12 +373,18 @@ export class PanelKeys {
 
   private portGone(): void {
     this.gone = true;
-    const names = [...this.held].map(keyName);
+    live.delete(this);
+    const codes = new Set(this.held);
+    if (this.inflight?.kind === "down") codes.add(this.inflight.code);
+    const names = [...codes].map(keyName);
     this.queue = [];
     this.pending = 0;
     this.held.clear();
     this.latched.clear();
-    if (names.length) this.say(`The MIDI port went while ${names.join(", ")} ${names.length === 1 ? "was" : "were"} held: the unit may still hold ${names.length === 1 ? "it" : "them"}. Press ${names.join(", ")} on the unit to let go.`, true);
+    if (names.length) {
+      this.say(`The MIDI port went while ${names.join(", ")} ${names.length === 1 ? "was" : "were"} held: the unit may still hold ${names.length === 1 ? "it" : "them"}. Press ${names.join(", ")} on the unit to let go.`, true);
+      orphanNote = this.note;
+    }
     this.changed();
   }
 
@@ -331,6 +429,7 @@ export class PanelKeys {
       return;
     }
     this.sending = op.kind === "down" ? name : `${name} (let go)`;
+    this.inflight = { code: op.code, kind: op.kind };
     this.changed();
     const at = new Date();
     try {
@@ -352,6 +451,7 @@ export class PanelKeys {
       }
       this.heard();
       if (op.kind === "down") {
+        if (this.releasedInFlight.delete(op.code)) return; // let go at once (the tab closing) while on its way
         this.held.add(op.code);
         if (op.latch) this.addLog({ label: `${name} held`, at });
         this.arm();
@@ -376,6 +476,8 @@ export class PanelKeys {
       }
     } finally {
       this.sending = null;
+      this.inflight = null;
+      this.releasedInFlight.delete(op.code);
       this.changed();
     }
   }
@@ -407,7 +509,11 @@ export class PanelKeys {
     const up = this.pending > 0;
     const code = up ? DIAL_KEYS.inc : DIAL_KEYS.dec;
     const p = panelFor(this.conn);
+    // This step leaves the waiting count as it goes: a turn back meanwhile counts against the steps still waiting,
+    // not against this one, which is on its way whatever happens.
+    this.pending += up ? -1 : 1;
     this.sending = `dial ${up ? "INC" : "DEC"}`;
+    this.inflight = { code, kind: "step" };
     this.changed();
     try {
       const r = await this.locked(async () => {
@@ -421,12 +527,11 @@ export class PanelKeys {
         return;
       }
       this.heard();
-      // a step back meanwhile may have brought the count to 0 or past it
-      if (up && this.pending > 0) this.pending--;
-      else if (!up && this.pending < 0) this.pending++;
     } catch (e) {
       this.pending = 0;
       this.say(`The dial's steps were dropped: ${e instanceof Error ? e.message : String(e)}`, true);
+    } finally {
+      this.inflight = null;
     }
   }
 }

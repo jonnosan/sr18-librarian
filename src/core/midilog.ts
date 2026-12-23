@@ -55,6 +55,9 @@ export function hexOf(b: Uint8Array, show = HEX_BYTES): string {
   return b.length > n ? `${s} … (${b.length} bytes)` : s;
 }
 
+/** What a line weighs against the limit: its (last) message's length, and never nothing (an empty one is a line too). */
+const weightOf = (l: LogLine): number => Math.max(l.len, 1);
+
 class Ring {
   lines: LogLine[] = [];
   weight = 0;
@@ -64,20 +67,20 @@ class Ring {
 
   push(l: LogLine): void {
     this.lines.push(l);
-    this.weight += l.len;
+    this.weight += weightOf(l);
     this.trim();
   }
 
   /** A line's last message changed its weight. */
   reweigh(l: LogLine, oldLen: number): void {
-    this.weight += l.len - oldLen;
+    this.weight += weightOf(l) - Math.max(oldLen, 1);
     this.trim();
   }
 
   private trim(): void {
     while (this.weight > this.cap && this.lines.length > 1) {
       const l = this.lines.shift() as LogLine;
-      this.weight -= l.len;
+      this.weight -= weightOf(l);
       this.dropped.messages += l.count;
       this.dropped.bytes += l.bytes;
     }

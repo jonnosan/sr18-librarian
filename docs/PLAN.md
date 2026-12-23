@@ -267,13 +267,13 @@ means done and tried on the Demo unit only; nothing here has been run on a unit 
 | H5 | Limits | done |
 | H6 | Nothing happens? | done (general causes; B7's step-2 table is a gap) |
 | H7 | More | done; the manuals are linked through Alesis' current page and an archived copy of its old one |
-| H8 | Credits | done |
+| H8 | Credits | done: every package in package.json (checked by a test), Preact's licence shipped as `THIRD-PARTY-NOTICES.txt` |
 | H9 | Privacy | done |
 | L1 | Both ways, time, hex, meaning, "unknown" | done |
 | L2 | Polling and bulk folded, a switch for every message | done |
 | L3 | Size limit, clear, copy with page version, firmware build and browser | done; no download (Jonno) |
 | L4 | Taken at the port, installs included | done for Web MIDI and the Demo unit (no USB HID here) |
-| L5 | Blocks by size and progress, no contents; no serial numbers | done |
+| L5 | Blocks by size and progress, no contents; no serial numbers | done: sound-ROM, staging-buffer and unnamed reads and writes by address and length only |
 
 Gaps, in short: W1's third way in, W5's MIDI channel set, W6 on every view and the lights, W10's retry while
 connected, W11's one table, W12, B1-B4's text in step 2, B7, B8.

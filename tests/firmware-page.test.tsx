@@ -414,6 +414,57 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     expect(demoConnection("demo-xr20").sim!.product).toBe("xr20");
   }, 60000);
 
+  it("changed sounds, then checked again with the unit in Download Ready: no tick, stock stays locked", async () => {
+    const sim = await stockStep();
+    button("Demo: change one of the unit's sounds").click();
+    await settle();
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("Some of the unit's sounds are not the factory ones"));
+    sim.powerCycle("REC"); // Download Ready: the monitor is silent, as on stock 1.02
+    button("Check again").click();
+    await until(() => root.textContent!.includes("doesn't answer as V2.07"), 20000);
+    expect(root.textContent).toContain("This page changed this unit's sound ROM, or a check found it changed");
+    expect(root.textContent).not.toContain("I accept sending stock 1.02 without the check");
+    await settle();
+    expect(button("Send stock 1.02", main()).disabled).toBe(true);
+    // back on V2.07 with the sounds put back: a check that finds it factory clears the mark
+    sim.powerCycle();
+    button("Demo: put that sound back").click();
+    await settle();
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("All 252 sectors match"));
+    await until(sendable);
+  }, 40000);
+
+  it("changed sounds, then an unknown-ROM comparison: no typed override either", async () => {
+    await stockStep();
+    button("Demo: change one of the unit's sounds").click();
+    await settle();
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("Some of the unit's sounds are not the factory ones"));
+    (main().querySelectorAll("label.check input")[0] as HTMLInputElement).click(); // compare with SOUNDROM V1.06d
+    await settle();
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("isn't the SOUNDROM V1.06d set this page knows"));
+    expect(root.querySelector("input[aria-label='Type STOCK']")).toBeNull();
+    expect(root.textContent).toContain("there is no typed way past the check");
+    expect(button("Send stock 1.02", main()).disabled).toBe(true);
+  }, 40000);
+
+  it("a pass holds the unit until the send; once let go (a new file chosen) the send asks for a new check", async () => {
+    await stockStep();
+    button("Check the sound ROM").click();
+    await until(() => root.textContent!.includes("All 252 sectors match"));
+    await until(sendable);
+    // choosing the file again lets go of the unit; the result on screen no longer counts
+    button("Demo: use the Demo unit's made-up stock file").click();
+    await settle();
+    expect(root.textContent).toContain("All 252 sectors match"); // still on screen...
+    button("Send stock 1.02", main()).click(); // ...but it no longer counts
+    await until(() => root.textContent!.includes("The check above no longer counts"));
+    expect(root.textContent).not.toContain("Demo: switch off, hold REC");
+  }, 30000);
+
   it("a silent unit (already stock): sent only with the tick", async () => {
     await stockStep(new MemoryStores(), "demo-stock");
     button("Check the sound ROM").click();

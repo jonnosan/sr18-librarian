@@ -18,16 +18,20 @@ export const HELP_LINKS = {
   typescript: "https://www.typescriptlang.org/",
   vitest: "https://vitest.dev/",
   happyDom: "https://github.com/capricorn86/happy-dom",
+  typesNode: "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node",
+  /** Preact's licence, as the page ships it (public/THIRD-PARTY-NOTICES.txt). */
+  notices: "THIRD-PARTY-NOTICES.txt",
 };
 
 /** Every piece of other people's work the page rests on, with its licence and whether it ships in the page. */
 export const CREDITS: { name: string; href: string; licence: string; what: string }[] = [
   { name: "jtx-remote", href: HELP_LINKS.jtxRemote, licence: "MIT", what: "the SR-18 code this page is a port of (by Jonno)" },
-  { name: "Preact", href: HELP_LINKS.preact, licence: "MIT", what: "draws the page; the one library bundled into it" },
+  { name: "Preact", href: HELP_LINKS.preact, licence: "MIT", what: "draws the page; the one library bundled into it (© 2015-present Jason Miller)" },
   { name: "Vite", href: HELP_LINKS.vite, licence: "MIT", what: "builds the page (not shipped)" },
   { name: "TypeScript", href: HELP_LINKS.typescript, licence: "Apache-2.0", what: "the language it is written in (not shipped)" },
   { name: "Vitest", href: HELP_LINKS.vitest, licence: "MIT", what: "runs its tests (not shipped)" },
   { name: "happy-dom", href: HELP_LINKS.happyDom, licence: "MIT", what: "the browser its tests run in (not shipped)" },
+  { name: "@types/node", href: HELP_LINKS.typesNode, licence: "MIT", what: "type descriptions for its build and test scripts (not shipped)" },
 ];
 
 function Sec(props: { id: string; title: string; children: ComponentChildren }) {
@@ -298,7 +302,8 @@ export function HelpView(props: { goDemo?: () => void }) {
           here only to say which unit the page is for.
         </p>
         <p>
-          This page is free software under the <A href={HELP_LINKS.licence}>MIT licence</A>.
+          This page is free software under the <A href={HELP_LINKS.licence}>MIT licence</A>. Preact's licence, which
+          comes with it: <A href={HELP_LINKS.notices}>third-party notices</A>.
         </p>
       </Sec>
 

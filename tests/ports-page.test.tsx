@@ -222,6 +222,28 @@ describe("choosing the MIDI port", () => {
     expect(midi.sentTo("out3")).toEqual([]);
   }, 30000);
 
+  it("two interfaces with the same name: when the chosen one goes, the other is never taken for it", async () => {
+    const midi = new FakeMidi();
+    const a = device("USB MIDI", 1);
+    const b = device("USB MIDI", 2);
+    midi.plug(a);
+    midi.plug(b);
+    await start(midi);
+    await choosePorts(root, "in2", "out2");
+    await until(() => header() === "not checked");
+    midi.unplug(b); // the chosen one goes; its twin "in1"/"out1" is still there
+    await until(() => header() === "MIDI port unplugged");
+    await pause(200);
+    expect(select("in").value).toBe("in2");
+    expect(select("out").value).toBe("out2");
+    expect(midi.sentTo("out1")).toEqual([]);
+    const back = { ...device("USB MIDI", 5), sim: b.sim }; // the chosen one back with new ids: the one new port of that name
+    midi.plug(back);
+    await until(() => header() === "SR-18 on V2.07 ✓");
+    expect(select("in").value).toBe("in5");
+    expect(midi.sentTo("out1")).toEqual([]);
+  }, 30000);
+
   it("a stock unit coming back gets pings only, and the job that was running stopped", async () => {
     const midi = new FakeMidi();
     const b = device("Interface B", 2);

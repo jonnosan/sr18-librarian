@@ -12,7 +12,7 @@
  * Also here, for the page: `UnitPlaying`, the refusal of a read of the sound ROM while the unit plays (a playing
  * unit re-latches the flash bank, so a read would come back as whatever bank the music is using).
  */
-import { BROADCAST, FLASHWRITE, FW_CODE, KEYS, KEY_DOWN, KEY_NAMES, KEY_UP, OP_CALL, REFUSED_KEYS, RUNNING, SCREEN, WriteError, loadWriter, op, running, type StubHost } from "./stub";
+import { BROADCAST, FLASHWRITE, FW_CODE, FW_PARAMS, KEYS, KEY_DOWN, KEY_NAMES, KEY_UP, OP_CALL, REFUSED_KEYS, RUNNING, SCREEN, WriteError, loadWriter, op, running, u32s, type StubHost } from "./stub";
 
 export const SCREEN_BYTES = 24;
 
@@ -112,6 +112,18 @@ export class Panel {
     const code = Panel.codeOf(key);
     await this.ensure();
     await this.call(BROADCAST, KEY_UP, code);
+  }
+
+  /**
+   * The tab is closing: the key's key-up sent at once, the same two frames `keyUp` sends (the writer's parameters,
+   * then the call), without waiting for replies (`SR18.pokeAndCallAtOnce`). Only once the writer is loaded, with the
+   * same refusals. False when nothing could be sent.
+   */
+  keyUpAtOnce(key: string | number): boolean {
+    const code = Panel.codeOf(key);
+    const d = this.d as StubHost & { pokeAndCallAtOnce?: (addr: number, data: ArrayLike<number>, target: number) => boolean };
+    if (!this.loaded || typeof d.pokeAndCallAtOnce !== "function") return false;
+    return d.pokeAndCallAtOnce(FW_PARAMS, u32s(OP_CALL, BROADCAST, KEY_UP, code), FW_CODE);
   }
 }
 

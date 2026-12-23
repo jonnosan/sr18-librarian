@@ -119,6 +119,8 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const [inId, setInId] = useState("");
   const [outId, setOutId] = useState("");
   const chosen = useRef({ inName: "", outName: "" });
+  /** The ids listed while each chosen port was there (or before one was chosen): never taken for it when it goes. */
+  const listed = useRef({ in: new Set<string>(), out: new Set<string>() });
   const [conn, setConn] = useState<Connection | null>(null);
   const [check, setCheck] = useState<Check>({ phase: "idle" });
   /** Which product step 1 found on this connection (the app's product byte), or null before a check answers. */
@@ -152,8 +154,13 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
       const refresh = () => {
         const l = listPorts(a);
         setPorts(l);
-        setInId((cur) => samePort(l.inputs, cur, chosen.current.inName));
-        setOutId((cur) => samePort(l.outputs, cur, chosen.current.outName));
+        const follow = (side: "in" | "out", list: PortChoice[], name: string) => (cur: string) => {
+          const next = samePort(list, cur, name, listed.current[side]);
+          if (!next || list.some((p) => p.id === next)) listed.current[side] = new Set(list.map((p) => p.id));
+          return next;
+        };
+        setInId(follow("in", l.inputs, chosen.current.inName));
+        setOutId(follow("out", l.outputs, chosen.current.outName));
       };
       a.onstatechange = refresh;
       refresh();

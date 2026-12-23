@@ -17,7 +17,7 @@ import { SCREEN_BYTES } from "../write/panel";
 import { PanelFace, pendingText, type KeyState } from "./PanelFace";
 import type { Connection } from "./connection";
 import { PanelPoller, type PanelRead } from "./panelPoll";
-import { keysFor, type KeysState } from "./panelKeys";
+import { heldWhenPortWent, keysFor, type KeysState } from "./panelKeys";
 import { DIAL_KEYS, LATCH_ONLY_NOTE, LATCH_UNTESTED, keyName } from "./panelLayout";
 
 export { POLL_MS, POLL_GAP_MS } from "./panelPoll";
@@ -83,26 +83,14 @@ export function RemotePanelView(props: {
     };
   }, [ctl]);
 
-  // Escape lets go of everything; so do closing the tab and leaving the page.
+  // Escape lets go of everything. (Closing the tab lets go at once wherever the view is: panelKeys.ts.)
   useEffect(() => {
     if (!ctl) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && ctl.active()) ctl.releaseAll("Escape: the page let go of every held key and dropped the dial's steps.");
     };
-    const onLeave = (e: BeforeUnloadEvent) => {
-      if (!ctl.active()) return;
-      ctl.releaseAll("The tab is closing: the page let go of every held key.");
-      e.preventDefault(); // the browser asks first, which gives the key-ups time to go out
-    };
-    const onHide = () => ctl.active() && ctl.releaseAll("The page was left: held keys were let go.");
     document.addEventListener("keydown", onKey);
-    window.addEventListener("beforeunload", onLeave);
-    window.addEventListener("pagehide", onHide);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("beforeunload", onLeave);
-      window.removeEventListener("pagehide", onHide);
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [ctl]);
 
   // Another step of this page took the unit: held keys go first.
@@ -126,7 +114,10 @@ export function RemotePanelView(props: {
         setReached(true);
         ctlRef.current?.heard();
       },
-      onHeld: setHeld,
+      onHeld: (h) => {
+        ctlRef.current?.setHeldElsewhere(h); // at once: the tab closing asks it
+        setHeld(h);
+      },
       onWaiting: setWaiting,
       onError: (msg) => {
         setLive(false);
@@ -140,9 +131,11 @@ export function RemotePanelView(props: {
   }, [polling, conn]);
 
   if (!conn || !ctl) {
+    const orphan = heldWhenPortWent();
     return (
       <section class="card">
         <h2>Remote panel</h2>
+        {orphan && <p class="bad">{orphan}</p>}
         <p class="muted">Choose a unit at the top (or a Demo unit) first.</p>
       </section>
     );

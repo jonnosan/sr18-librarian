@@ -193,7 +193,7 @@ export const STUBS: Readonly<Record<"v1" | "v2", Stub>> = { v1: V1, v2: V2 };
 /** The default stub, one setting for the whole page: v1 until V9 (the absolute-offset stub) has run on a unit. */
 export const DEFAULT_STUB: Stub = V1;
 
-function u32s(...vs: number[]): number[] {
+export function u32s(...vs: number[]): number[] {
   const out: number[] = [];
   for (const v of vs) {
     const x = v >>> 0;

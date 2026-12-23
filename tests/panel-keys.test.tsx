@@ -14,6 +14,7 @@ import { KEYS, KEY_DOWN, KEY_UP } from "../src/write/stub";
 import { SimSR18 } from "../src/sim/sim";
 import { SR18 } from "../src/core/monitor";
 import { PanelKeys } from "../src/ui/panelKeys";
+import { Panel } from "../src/write/panel";
 import { DIAL_MAX_PENDING, LATCHABLE } from "../src/ui/panelLayout";
 import { UNIT_LOCK } from "../src/ui/guards";
 
@@ -195,9 +196,10 @@ describe("the latch", () => {
     await until(() => keyBtn(KEYS.MUTE!).classList.contains("latched"));
     const e = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(e);
-    expect(e.defaultPrevented).toBe(true); // the browser asks first, giving the up time to go out
-    await until(() => broadcasts(s).length === 4);
+    // A closing page runs no more of its own code: the up went out during the event itself, so no question.
+    expect(broadcasts(s).length).toBe(4);
     expect(broadcasts(s)[3]).toEqual(["up", KEYS.MUTE]);
+    expect(e.defaultPrevented).toBe(false);
     const e2 = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(e2);
     expect(e2.defaultPrevented).toBe(false); // nothing held: no question
@@ -319,7 +321,8 @@ describe("the key sender alone", () => {
     await idle(k);
     expect(broadcasts(s).filter(([w]) => w === "down").map(([, x]) => x)).toEqual([KEYS.INC, KEYS.INC, KEYS.INC]);
     k.turn(50);
-    expect(k.state().pending).toBe(DIAL_MAX_PENDING);
+    // at most DIAL_MAX_PENDING wait; the one on its way has left the count
+    expect(k.state().pending + (k.state().sending ? 1 : 0)).toBe(DIAL_MAX_PENDING);
     expect(k.state().note?.text).toContain(`at most ${DIAL_MAX_PENDING} steps wait`);
     k.releaseAll(null);
     expect(k.state().pending).toBe(0);
@@ -350,5 +353,126 @@ describe("the key sender alone", () => {
     k.turn(3);
     await idle(k);
     expect(broadcasts(s).length).toBe(n);
+  });
+});
+
+describe("letting go on every way out (review)", () => {
+  function conn(): { c: Connection; s: SimSR18; ctl: AbortController } {
+    const s = new SimSR18({ os: "V2.07", strict: false, realtime: true, record: true });
+    const ctl = new AbortController();
+    const c: Connection = { kind: "demo", port: s, unit: new SR18(s), sim: s, signal: ctl.signal, end: () => undefined };
+    return { c, s, ctl };
+  }
+  const idle = async (k: PanelKeys) => {
+    for (let i = 0; i < 300 && (k.state().sending || k.state().pending); i++) await sleep(20);
+    await sleep(30);
+  };
+  /** Slow the unit's answers, so a key is still on its way when the page lets go. */
+  function slowly(s: SimSR18, ms: number) {
+    const send = s.send.bind(s);
+    s.send = (m) => setTimeout(() => send(m), ms);
+  }
+
+  for (const [name, letGo] of [
+    ["Release all", (k: PanelKeys) => k.releaseAll(null)],
+    ["leaving the view", (k: PanelKeys) => k.dispose()],
+    ["another holder taking the unit", (k: PanelKeys) => k.lockLost("Another step or tab took the unit")],
+  ] as const) {
+    it(`${name} while MUTE's down is still on its way: its up follows it`, async () => {
+      const { c, s } = conn();
+      const k = new PanelKeys(c);
+      await new Panel(c.unit).load(); // the writer in place, so the down is quick to start
+      slowly(s, 15);
+      k.keyDown(KEYS.MUTE!, { latch: true });
+      expect(k.state().sending).toBe("MUTE");
+      letGo(k);
+      await idle(k);
+      expect(broadcasts(s)).toEqual([
+        ["down", KEYS.MUTE],
+        ["up", KEYS.MUTE],
+      ]);
+      expect(k.state().held.size + k.state().latched.size).toBe(0);
+    });
+  }
+
+  it("the tab closing while MUTE's down is on its way: the up goes at once, and MUTE isn't taken as held after", async () => {
+    const { c, s } = conn();
+    const k = new PanelKeys(c);
+    k.keyDown(KEYS.MUTE!, { latch: true });
+    await idle(k);
+    slowly(s, 15);
+    k.keyUp(KEYS.MUTE!); // ignored: latched
+    k.keyDown(KEYS.MUTE!); // pressed again: lets go ...
+    k.keyDown(KEYS.MUTE!, { latch: true }); // ... and held again, on its way behind
+    const sent: number[][] = [];
+    const send = s.send;
+    s.send = (m) => {
+      sent.push(Array.from(m));
+      send(m);
+    };
+    window.dispatchEvent(new Event("pagehide"));
+    // the two frames of a key-up went out during the event
+    expect(sent.length).toBeGreaterThanOrEqual(2);
+    await idle(k);
+    await sleep(100);
+    expect(k.state().held.size + k.state().latched.size).toBe(0);
+    expect(broadcasts(s).at(-1)).toEqual(["up", KEYS.MUTE]);
+  });
+
+  it("the tab closing while another tab holds the unit: nothing sent out of turn, and the browser asks first", async () => {
+    const { c, s } = conn();
+    const k = new PanelKeys(c);
+    k.keyDown(KEYS.MUTE!, { latch: true });
+    await idle(k);
+    k.setHeldElsewhere(true);
+    const n = s.transcript.length;
+    const e = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(s.transcript.length).toBe(n);
+    expect(k.state().note?.text).toContain("MUTE couldn't be let go as the tab closed");
+  });
+
+  it("the key-up sent at once is the same two frames as keyUp's", async () => {
+    const a = conn();
+    const b = conn();
+    const pa = new Panel(a.c.unit);
+    const pb = new Panel(b.c.unit);
+    await pa.load();
+    await pb.load();
+    const na = a.s.transcript.length;
+    const nb = b.s.transcript.length;
+    await pa.keyUp(KEYS.MUTE!);
+    expect(pb.keyUpAtOnce(KEYS.MUTE!)).toBe(true);
+    await sleep(50);
+    const outs = (s: SimSR18, from: number) => s.transcript.slice(from).filter(([d]) => d === "in").map(([, m]) => [...m]);
+    expect(outs(b.s, nb)).toEqual(outs(a.s, na));
+    expect(() => pb.keyUpAtOnce(KEYS.RECSET!)).toThrow(/refused/);
+  });
+
+  it("the port going with MUTE held: the Remote panel says so with no port, and the next connection starts with it", async () => {
+    const { c, ctl } = conn();
+    const k = new PanelKeys(c);
+    k.keyDown(KEYS.MUTE!, { latch: true });
+    await idle(k);
+    ctl.abort(new Error("unplugged"));
+    const { heldWhenPortWent } = await import("../src/ui/panelKeys");
+    expect(heldWhenPortWent()).toContain("the unit may still hold it");
+    const next = new PanelKeys(conn().c);
+    expect(next.state().note?.text).toContain("The MIDI port went while MUTE was held");
+    expect(heldWhenPortWent()).toBeNull();
+  });
+
+  it("a turn back past zero while a step is on its way: the steps sent add up to the turns", async () => {
+    const { c, s } = conn();
+    const k = new PanelKeys(c);
+    await new Panel(c.unit).load();
+    slowly(s, 10);
+    k.turn(5);
+    k.turn(-7);
+    await idle(k);
+    const downs = broadcasts(s).filter(([w]) => w === "down").map(([, x]) => x);
+    const net = downs.filter((x) => x === KEYS.INC).length - downs.filter((x) => x === KEYS.DEC).length;
+    expect(net).toBe(-2);
   });
 });

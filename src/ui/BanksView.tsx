@@ -49,6 +49,7 @@ import { CaptureCard, captureName } from "./CaptureCard";
 import type { Connection } from "./connection";
 import { download } from "./download";
 import { yieldToPage } from "./guards";
+import { markSoundsChanged } from "./romMarks";
 import { Bar, DemoAfterWrite, ReadyLine, StubChoice, Untested, hx7, sectorEta, useWriteGuards, type PadCheck } from "./WriteParts";
 
 /** What a write takes: a build's files and what the page says about it. */
@@ -453,6 +454,8 @@ export function BanksView(props: {
         const unitNow = conn.unit;
         const fj = new InstallJournal(store, FACTORY_JOURNAL_NAME);
         const factoryPart = (await fj.load().catch(() => null))?.finished ? [] : fj.partWritten();
+        // From the first erase the sound ROM is no longer factory: going back to stock waits for a check that says so.
+        markSoundsChanged(conn, props.label);
         await install(conn.unit, r.read, up, {
           stub,
           was: saved.filter((b) => b.sha !== sha).map((b) => b.up),

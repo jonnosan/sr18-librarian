@@ -186,8 +186,12 @@ export class MidiDecoder {
       if (where === "the screen") return { text: `peek reply: the screen reads "${printable(data, 24).replace(/·/g, " ").trimEnd()}"`, group };
       if (where === "the run flag") return { text: `peek reply: the run flag says ${data[0] ? "playing" : "stopped"}`, group };
       if (where === "the product byte") return { text: `peek reply: the product byte is ${data[0]} (${data[0] === 0 ? "SR-18" : data[0] === 1 ? "XR20" : "unknown"})` };
-      const text = group === "rom" ? "" : ` "${printable(data, 24)}"`;
-      return { text: `peek reply ${hx(a, 8)}, ${data.length} byte${data.length === 1 ? "" : "s"}${where ? ` (${where})` : ""}${text}`, group };
+      // What came back from the sound ROM, the staging buffer (the user memory and NOR copied there) or anywhere the
+      // page has no name for is contents: its address and length only, never its bytes or their text.
+      if (contentsAt(where)) {
+        return { text: `peek reply ${hx(a, 8)}, ${data.length} byte${data.length === 1 ? "" : "s"}${where ? ` (${where})` : ""}`, group, hidden: MON_HEAD };
+      }
+      return { text: `peek reply ${hx(a, 8)}, ${data.length} byte${data.length === 1 ? "" : "s"} (${where}) "${printable(data, 24)}"`, group };
     }
     if (op === POKE && pl.length >= 7) {
       const a = fromV7(pl.slice(0, 5));
@@ -203,7 +207,8 @@ export class MidiDecoder {
         const bank = ((data[0] as number) | ((data[1] as number) << 8)) >> 8;
         return { text: `poke the bank latch: show sound-ROM bank ${bank}`, group: "rom" };
       }
-      return { text: `poke ${hx(a, 8)}, ${n} byte${n === 1 ? "" : "s"}${where ? ` into ${where}` : ""}`, group: groupOf(where) };
+      // a file's or the firmware's bytes going into the staging buffer: address and length only
+      return { text: `poke ${hx(a, 8)}, ${n} byte${n === 1 ? "" : "s"}${where ? ` into ${where}` : ""}`, group: groupOf(where), hidden: contentsAt(where) ? MON_HEAD : undefined };
     }
     if (op === (POKE | REPLY) && pl.length >= 5) {
       const a = fromV7(pl.slice(0, 5));
@@ -229,6 +234,14 @@ export class MidiDecoder {
     }
     return { text: `monitor op ${hx(op, 2)}, ${dir === "out" ? "to" : "from"} the unit (unknown)` };
   }
+}
+
+/** A monitor peek reply's or poke's header: F0, the 4 header bytes, 08, the op, the address (5) and the length (2). */
+const MON_HEAD = 14;
+
+/** Places whose bytes are contents (sounds, the user memory, file blocks), never shown in the log. */
+function contentsAt(where: string): boolean {
+  return where === "" || where === "the sound-ROM window" || where === "the staging buffer";
 }
 
 function groupOf(where: string): Group | undefined {

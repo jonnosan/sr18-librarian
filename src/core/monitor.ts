@@ -395,6 +395,11 @@ export class SR18 {
   }
 
   private checkPoke(addr: number, length: number): void {
+    // The wire carries 35 bits of address in two's complement: a negative or fractional address would land where
+    // the ranges below never look. Whatever `guard` says, only a whole 32-bit address goes out.
+    if (!(Number.isInteger(addr) && addr >= 0 && addr <= 0xffffffff && Number.isInteger(length) && length >= 0)) {
+      throw new TransportRefused(`poke ${String(addr)} (+${String(length)}): not a 32-bit address and length. Refused.`);
+    }
     refuseCoreMmr(addr, length, "poke");
     if (inAppData(addr, length)) {
       const h = (r: readonly [number, number]) => `${hex(r[0])}-${hex(r[1])}`;
@@ -458,6 +463,30 @@ export class SR18 {
         );
       }
     }
+  }
+
+  /**
+   * For a page that is going away (the tab closing) only: one poke of at most 48 bytes, then a call, sent at once,
+   * without the request queue and without waiting for replies no one will read. Every check a poke gets still
+   * applies (the 32-bit address, the core MMRs, the app's data block, the allow-list, the 6-poke rule), and nothing
+   * goes to a real unit that hasn't answered as V2.07 or over an ended connection. The driver is left stale, so a
+   * page that stays after all reads past those two replies before its next request. False when nothing was sent.
+   */
+  pokeAndCallAtOnce(addr: number, data: ArrayLike<number>, target: number): boolean {
+    if (this.signal?.aborted) return false;
+    if (this.requireAnswer && !this.answered) return false;
+    const bytes = Uint8Array.from(data);
+    if (bytes.length === 0 || bytes.length > MON_MAX_POKE) {
+      throw new TransportRefused(`poke ${hex(addr)} (+${bytes.length}): 1 to ${MON_MAX_POKE} bytes at once. Refused.`);
+    }
+    this.checkPoke(addr, bytes.length);
+    this.checkCount(addr, bytes.length);
+    refuseCoreMmr(target, 1, "call");
+    this.send(POKE, [...v7(addr, 5), ...v7(bytes.length, 2), ...nibbles(bytes)]);
+    this.send(CALL, v7(target, 5));
+    this.pokesSinceCall = 0;
+    this.stale = true;
+    return true;
   }
 
   /** Its reply carries no address, so after any timeout `resync` runs first; a call is never sent again by itself. */
