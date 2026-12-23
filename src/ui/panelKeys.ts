@@ -489,7 +489,8 @@ export class PanelKeys {
 
   /**
    * After PLAY or STOP: read the run flag and say whether the unit followed. PLAY (19) on a playing unit pauses it
-   * (seen on a unit); PLAY on a stopped unit starting it, and STOP (20), are untested, and their notes say so.
+   * (seen on a unit), and it has started a stopped pattern and continued a stopped song; from a song's top it is
+   * untested, as is STOP (20), and their notes say so.
    */
   private async follow(code: number, line: KeyLogLine, pausing: boolean): Promise<void> {
     const want = code === KEYS.PLAY && !pausing;
@@ -501,7 +502,7 @@ export class PanelKeys {
     const untested = pausing
       ? ""
       : code === KEYS.PLAY
-        ? ` (code ${code} starting a stopped unit: untested)`
+        ? ` (code ${code} has started a stopped unit; a song from its top is untested)`
         : TESTED_KEYS.has(code) ? "" : ` (code ${code}, untested)`;
     if (run.running === want) {
       line.note = want ? "the unit is playing" : pausing ? "the unit paused" : "the unit stopped";
