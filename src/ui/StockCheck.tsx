@@ -235,7 +235,12 @@ export function StockCheck(props: {
         </div>
       )}
       <div class="row">
-        <button class={run.r === "idle" ? "primary" : ""} disabled={busy} onClick={() => check(lastOwn && run.r === "done")}>
+        <button
+          class={run.r === "idle" ? "primary" : ""}
+          disabled={busy}
+          data-against={demo && !demoV106D ? "demo" : SOUNDROM_V106D.name}
+          onClick={() => check(lastOwn && run.r === "done")}
+        >
           {run.r === "idle" ? "Check the sound ROM" : "Check again"}
         </button>
       </div>

@@ -364,8 +364,19 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     const v106d = () => main().querySelector("label.check input") as HTMLInputElement;
     if (!v106d().checked) v106d().click(); // set it, not toggle it: the page may already have it on
     await until(() => v106d().checked);
-    button("Check the sound ROM").click();
-    await until(() => root.textContent!.includes("Compare with this unit's backup in this browser"));
+    // wait for the page's own state (not only the box) to say V1.06d, and for it to stay so (CI raced here twice)
+    const checkBtn = () => button("Check the sound ROM");
+    await until(() => checkBtn().dataset.against === "SOUNDROM V1.06d");
+    await settle();
+    if (!v106d().checked) v106d().click();
+    await until(() => checkBtn().dataset.against === "SOUNDROM V1.06d");
+    checkBtn().click();
+    await until(
+      () =>
+        root.textContent!.includes("Compare with this unit's backup in this browser") ||
+        root.textContent!.includes("match the Demo unit's factory set"),
+    );
+    expect(root.textContent).not.toContain("match the Demo unit's factory set"); // compared with V1.06d, as ticked
     expect(root.querySelector("input[aria-label='Type STOCK']")).toBeNull(); // the backup first
     button("Compare with this unit's backup in this browser").click();
     await until(() => root.textContent!.includes("All 252 sectors match this unit's own backup in this browser"));
