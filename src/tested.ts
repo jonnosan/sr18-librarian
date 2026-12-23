@@ -443,6 +443,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "cable.thru-test",
     what: "The cable test: one harmless SysEx that the SR-18 echoes back while its MIDI THRU is on",
+    tested: {
+      date: "2026-12-23",
+      how: "its exact message sent to a unit: echoed once with MIDI THRU on, not at all with it off (THRU set from the page's keys)",
+    },
   },
   {
     id: "xr20",
@@ -476,10 +480,18 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "capture.send-out",
     what: "Capturing a user-memory backup (the unit's SEND OUT MIDI) in the browser",
+    tested: {
+      date: "2026-12-23",
+      how: "the page listened while the unit sent SEND OUT MIDI (SYSTEM SETUP page 17, REC): 730 packets, the count matching the end message",
+    },
   },
   {
     id: "capture.header-version",
-    what: "What a V2.07 unit names in a SEND OUT MIDI dump's header (seen only from V1.02: its firmware and boot versions)",
+    what: "What a unit names in a SEND OUT MIDI dump's header: the firmware's version, then the sound ROM's",
+    tested: {
+      date: "2026-12-23",
+      how: "a V2.07 unit's dump header names V2.07 and V1.06d: the firmware, then the sound ROM (V1.02 units name V1.02 and V1.06d)",
+    },
   },
   {
     id: "restore.user-memory",
@@ -547,7 +559,11 @@ const OTHER_CLAIMS: readonly Claim[] = [
   },
   {
     id: "lcd.field1-line",
-    what: "The screen's field 1 drawn on a second line under field 0 (not checked against the glass)",
+    what: "The screen's field 1 drawn on a second line under field 0",
+    tested: {
+      date: "2026-12-23",
+      how: "photographed on a unit in STEP EDIT: field 1 (VOL 4) on a second dot-matrix line under field 0 (001/00), with A and USER beside it",
+    },
   },
   {
     id: "pads.light",
@@ -567,7 +583,11 @@ const OTHER_CLAIMS: readonly Claim[] = [
   },
   {
     id: "page-keys.mapping",
-    what: "Which PAGE key is up and which is down (inferred from the manual)",
+    what: "Which PAGE key is up and which is down",
+    tested: {
+      date: "2026-12-23",
+      how: "the upper key (printed with an up triangle) pressed on a unit in SYSTEM SETUP: page 2 to 3, the same as code 26; 34 goes back",
+    },
   },
   {
     id: "dial.inc-dec",

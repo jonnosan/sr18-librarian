@@ -7,7 +7,8 @@
  *   at the unit's own size most labels would not fit.
  * - Codes are the firmware's key numbers (KEYS in src/write/stub.ts): all 48 are on the panel, one control each.
  * - The PAGE pair: the upper key (△ PAGE) is taken as code 26 (PAGE_RIGHT, "next") and the lower (▽ PAGE) as 34,
- *   from the manual's "page up / page right" wording and the firmware's names. Inferred, not tried on a unit.
+ *   from the manual's "page up / page right" wording and the firmware's names; tried on a unit 23 Dec 2026 (the upper key went to
+ *   the next page).
  * - Not keys: the VALUE / TEMPO dial (an encoder: here each step of it is one press of INC or DEC, `DIAL_KEYS`), the
  *   REC and TEMPO lights, the screen. The volume knob and the power switch are on the back.
  * - What may be sent is here too: `refused` keys are drawn and never sent (down or up), and only `LATCHABLE` keys can
@@ -39,7 +40,7 @@ export interface PanelKey {
   arrow?: "up" | "down";
   /** Drawn but never sent (RECORD SETUP). */
   refused?: string;
-  /** A note for the tooltip (the PAGE mapping is inferred). */
+  /** A note for the tooltip. */
   hint?: string;
 }
 
@@ -115,8 +116,8 @@ export const KEYS_ON_PANEL: PanelKey[] = [
   key("SAVE", "SAVE/\nCOPY", 62.6, 54.2, 6.3, 4.6),
   key("ERASE", "ERASE", 69.4, 54.2, 6.3, 4.6),
   key("EFFECTS", "EFFECTS", 76.3, 54.2, 6.3, 4.6),
-  key("PAGE_RIGHT", "PAGE", 87.0, 43.0, 6.6, 4.2, { arrow: "up", name: "PAGE up", hint: "which PAGE key is which is inferred" }),
-  key("PAGE_LEFT", "PAGE", 87.0, 49.1, 6.6, 4.2, { arrow: "down", name: "PAGE down", hint: "which PAGE key is which is inferred" }),
+  key("PAGE_RIGHT", "PAGE", 87.0, 43.0, 6.6, 4.2, { arrow: "up", name: "PAGE up", hint: "the next page" }),
+  key("PAGE_LEFT", "PAGE", 87.0, 49.1, 6.6, 4.2, { arrow: "down", name: "PAGE down", hint: "the page before" }),
   key("TAP", "TAP\nTEMPO", 87.0, 59.4, 7.4, 8.4),
 ];
 

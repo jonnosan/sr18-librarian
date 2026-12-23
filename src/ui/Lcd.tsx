@@ -64,7 +64,7 @@ function Note(props: { q: string | null }) {
  * The screen, laid out as the manual's display drawing: on the left the dot-matrix text over the mode words, then
  * QUANTIZE, SWING / DRUMS PERC and PATTERN PLAY / BASS OCTAVE along the bottom; on the right SONG PATTERN / PRESET USER
  * over the 2-digit number, DRUMSET EDITED, then PAGE TEMPO over the 3-digit number. Field 1 is drawn on a second
- * dot-matrix line under field 0 (where the drawing has room for it; not checked against the glass).
+ * dot-matrix line under field 0 (seen on a unit's glass, 23 Dec 2026).
  * `screen` (24 characters) is shown when there is no decoded read yet.
  */
 export function Lcd(props: { display: DisplayState | null; screen: string; stale: boolean }) {

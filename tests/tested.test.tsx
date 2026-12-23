@@ -97,6 +97,11 @@ describe("the claims", () => {
     expect(others.sort()).toEqual(
       [
         "stub.gap-place",
+        "cable.thru-test",
+        "page-keys.mapping",
+        "lcd.field1-line",
+        "capture.send-out",
+        "capture.header-version",
         "backup.sector-hash",
         "dial.inc-dec",
         "hihat.meanings",

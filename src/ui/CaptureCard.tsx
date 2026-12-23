@@ -107,8 +107,8 @@ export function CaptureCard({
           </p>
           {dump.versions.length > 0 && (
             <p>
-              Its header names {dump.versions.join(", ")} <Untested claim="capture.header-version" /> (on V1.02 these are the firmware and boot
-              versions).
+              Its header names {dump.versions.join(", ")} <Untested claim="capture.header-version" />: the firmware's version, then the
+              sound ROM's (SOUNDROM, as SYSTEM SETUP shows it at power-on).
             </p>
           )}
           <button onClick={() => download(captureName(dump), dumpSyx(dump))}>Download .syx</button>
