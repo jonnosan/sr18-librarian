@@ -20,7 +20,10 @@ import { ForeignDump, factoryRom } from "../write/install";
 import { InstallJournal } from "../write/journal";
 import { restore, restoreImage } from "../write/restore";
 import { WriteStopped } from "../write/sector";
-import { DEFAULT_STUB, SECTOR, WriteError, loadWriter, running, type Stub } from "../write/stub";
+import { DEFAULT_STUB, SECTOR, SOUNDROM_LO, WriteError, loadWriter, running, type Stub } from "../write/stub";
+import { hash16 } from "../write/hash";
+import { SOUNDROM_V106D } from "../rom/factory";
+import { demoFactorySet } from "./StockCheck";
 import { DEMO_BACKUP_REFUSED, isDemoBackup, savedBuilds } from "./bankflow";
 import type { Connection } from "./connection";
 import { yieldToPage } from "./guards";
@@ -83,7 +86,49 @@ type FactoryRun =
   | { phase: "writing"; k: number; of: number; sector: number; verified: number | null; eta: string }
   | { phase: "done"; count: number }
   | { phase: "stopped" | "failed"; message: string; part: number[] }
-  | { phase: "refused"; message: string; sectors?: number[] };
+  | { phase: "refused"; message: string; sectors?: number[]; bad?: number[]; stock?: number[] };
+
+/**
+ * Whether the page offers to put sectors back that the guard refused (jtx-remote's `--put-back N`, 23 Dec 2026). Only
+ * when every refused sector is one of the report's, the backup's bytes for every one of them are the factory sector
+ * itself (`stock`: checked against the factory table the page carries), and fewer than half of the sound ROM differs.
+ * So "putting back" can only ever write stock bytes, never another unit's bank: the use is a bank written some other
+ * way (jtx-remote, another browser) over a unit whose backup is factory.
+ */
+export function offerPutBackAnyway(bad: readonly number[], refused: readonly number[], stock: readonly number[], total = 252): boolean {
+  const inReport = new Set(bad);
+  const isStock = new Set(stock);
+  return refused.length > 0 && refused.every((s) => inReport.has(s) && isStock.has(s)) && 2 * bad.length < total;
+}
+
+/** Of `sectors`, those whose bytes in the backup are the factory sector (SOUNDROM V1.06d; the Demo unit's own set). */
+export async function stockInBackup(
+  read: (at: number, n: number) => Promise<Uint8Array>,
+  sectors: readonly number[],
+  demo: boolean,
+): Promise<number[]> {
+  const table = demo ? demoFactorySet() : SOUNDROM_V106D;
+  const out: number[] = [];
+  for (const s of sectors) {
+    const i = (s - SOUNDROM_LO) / SECTOR;
+    if (!Number.isInteger(i) || i < 0 || i >= table.hashes.length) continue;
+    if (hash16(await read(s, SECTOR)) === table.hashes[i]) out.push(s);
+  }
+  return out;
+}
+
+/** A stable number for an object (the stores, a unit): what a report or a refusal was made against. */
+const ids = new WeakMap<object, number>();
+let nextId = 1;
+function idOf(o: object | null | undefined): number {
+  if (!o) return 0;
+  let id = ids.get(o);
+  if (id === undefined) ids.set(o, (id = nextId++));
+  return id;
+}
+
+/** What the user types to put refused sectors back anyway. */
+export const putBackWord = (n: number) => `PUT BACK ${n}`;
 
 export function RestoreView(props: {
   conn: Connection | null;
@@ -105,6 +150,7 @@ export function RestoreView(props: {
   const [userOk, setUserOk] = useState(false);
   const [unplugged, setUnplugged] = useState(false);
   const [unpluggedRom, setUnpluggedRom] = useState(false);
+  const [anywayTyped, setAnywayTyped] = useState("");
   const [user, setUser] = useState<UserRun>({ phase: "idle" });
   const [safety, setSafety] = useState<Safety | null>(null);
   const [stub, setStub] = useState<Stub>(DEFAULT_STUB);
@@ -118,6 +164,19 @@ export function RestoreView(props: {
     props.onRunning?.(busy);
   }, [busy]);
   useEffect(() => () => props.onRunning?.(false), []);
+  // Another backup, a re-import or another unit: a report or a refusal (and the override it offers) no longer applies.
+  // A change made while a run is busy is applied when it ends (and the run itself drops a result made against the old
+  // key). A stop or a failure is kept: its part-written sectors belong to the unit's journal, not to a connection.
+  const backupKey = `${idOf(stores)}|${label}|${props.dumpsChanged}|${idOf(conn ? (conn.sim ?? conn.port) : null)}`;
+  const keyNow = useRef(backupKey);
+  keyNow.current = backupKey;
+  const keyApplied = useRef(backupKey);
+  useEffect(() => {
+    if (busy || keyApplied.current === backupKey) return;
+    keyApplied.current = backupKey;
+    setFactory((f) => (f.phase === "report" || f.phase === "refused" ? { phase: "idle" } : f));
+    setAnywayTyped("");
+  }, [backupKey, busy]);
 
   useEffect(() => {
     let live = true;
@@ -198,7 +257,13 @@ export function RestoreView(props: {
     }
   }
 
-  async function runFactory(go: boolean) {
+  /** `allowAnyway`: sectors the guard refused that the user has confirmed are this unit's to put back. */
+  async function runFactory(go: boolean, allowAnyway: readonly number[] = []) {
+    const startKey = keyNow.current;
+    /** A report or a refusal, kept only if the backup and the unit are still the ones this run used. */
+    const settle = (st: FactoryRun) => setFactory(keyNow.current === startKey ? st : { phase: "idle" });
+    // The sectors to put back, from the report (or, after a refusal, the report it was refused on).
+    const report = factory.phase === "report" ? factory.bad : factory.phase === "refused" ? (factory.bad ?? []) : [];
     if (!conn) return;
     stopRef.current = false;
     if (!(await guards.start())) {
@@ -217,6 +282,14 @@ export function RestoreView(props: {
         return;
       }
       const reader = await DumpReader.open(store);
+      if (allowAnyway.length) {
+        // The override writes only stock bytes: each allowed sector is checked again in the backup as it is now.
+        const stock = await stockInBackup(reader.read, allowAnyway, conn.kind === "demo");
+        if (stock.length !== allowAnyway.length) {
+          setFactory({ phase: "refused", message: "Nothing written: the backup's bytes for those sectors are not the factory ones (has the backup changed?). Compare again." });
+          return;
+        }
+      }
       if (conn.kind !== "demo" && (await isDemoBackup(reader.read))) {
         setFactory({ phase: "refused", message: DEMO_BACKUP_REFUSED });
         return;
@@ -232,7 +305,6 @@ export function RestoreView(props: {
       if (go) {
         // The journal names the sectors to put back and the backup's bytes for each, before the first erase.
         await loadWriter(conn.unit, stub);
-        const report = factory.phase === "report" ? factory.bad : [];
         images = await Promise.all(report.map(async (s) => [s, await reader.read(s, SECTOR)] as [number, Uint8Array]));
         journal = new InstallJournal(store, FACTORY_JOURNAL);
         await journal.begin(images, stub.version);
@@ -242,7 +314,9 @@ export function RestoreView(props: {
       // from the backup whatever a piece holds, instead of being taken for another unit's.
       const install = new InstallJournal(store);
       await install.load().catch(() => null);
-      const allow = [...new Set([...(journal?.partWritten() ?? []), ...(install.state?.finished ? [] : install.partWritten())])];
+      const allow = [
+        ...new Set([...(journal?.partWritten() ?? []), ...(install.state?.finished ? [] : install.partWritten()), ...allowAnyway]),
+      ];
       const unitNow = conn.unit;
       // Putting sectors back writes the sound ROM: going back to stock waits for a check that finds it all factory.
       if (go) markSoundsChanged(conn, props.label);
@@ -278,14 +352,24 @@ export function RestoreView(props: {
       if (go) {
         await journal?.finish();
         setFactory({ phase: "done", count: bad.length });
-      } else setFactory({ phase: "report", bad });
+      } else settle({ phase: "report", bad });
     } catch (e) {
       const part = journal?.partWritten() ?? [];
       if (e instanceof ForeignDump) {
-        setFactory({
+        let stock: number[] = [];
+        try {
+          stock = await stockInBackup((await DumpReader.open(store)).read, e.sectors, conn.kind === "demo");
+        } catch {
+          stock = [];
+        }
+        setUnpluggedRom(false); // a second write is a second confirmation
+        setAnywayTyped("");
+        settle({
           phase: "refused",
           sectors: e.sectors,
           message: `Nothing written: ${e.sectors.length} sector(s) differ from the backup and from every build this browser knows. The backup may be another unit's; putting them "back" from it would write its bytes into this unit.`,
+          bad: report,
+          stock,
         });
       } else if (e instanceof WriteStopped) setFactory({ phase: "stopped", message: "Stopped.", part });
       else setFactory({ phase: "failed", message: e instanceof Error ? e.message : String(e), part });
@@ -484,7 +568,47 @@ export function RestoreView(props: {
         {factory.phase === "refused" && (
           <>
             <p class="bad">✗ {factory.message}</p>
-            {factory.sectors && <p class="mono small">{factory.sectors.slice(0, 32).map(hx7).join(" ")}</p>}
+            {factory.sectors && !(factory.bad && offerPutBackAnyway(factory.bad, factory.sectors, factory.stock ?? [])) && (
+              <p class="mono small">
+                {factory.sectors.slice(0, 32).map(hx7).join(" ")}
+                {factory.sectors.length > 32 ? ` … and ${factory.sectors.length - 32} more` : ""}
+              </p>
+            )}
+            {factory.sectors && factory.bad && offerPutBackAnyway(factory.bad, factory.sectors, factory.stock ?? []) && (
+              <div class="anyway">
+                <p>
+                  Your backup holds the factory bytes for all {factory.sectors.length} of them (checked against the factory
+                  table), and {252 - factory.bad.length} of 252 sectors match it. If these hold a bank written some other way
+                  (jtx-remote, or another browser), they can be put back to factory anyway. What they hold now is not kept.
+                </p>
+                <p class="mono small">{factory.sectors.map(hx7).join(" ")}</p>
+                <label>
+                  Type <b>{putBackWord(factory.sectors.length)}</b>:{" "}
+                  <input
+                    aria-label="Type PUT BACK and the count"
+                    value={anywayTyped}
+                    disabled={busy}
+                    onInput={(e) => setAnywayTyped((e.target as HTMLInputElement).value)}
+                  />
+                </label>
+                <label class="check">
+                  <input type="checkbox" checked={unpluggedRom} disabled={busy} onChange={(e) => setUnpluggedRom((e.target as HTMLInputElement).checked)} />
+                  Every other MIDI source is unplugged from the SR-18, and it stays stopped
+                </label>
+                <div class="row">
+                  <button
+                    disabled={busy || !unpluggedRom || anywayTyped.trim() !== putBackWord(factory.sectors.length)}
+                    onClick={() => {
+                      const sectors = factory.phase === "refused" ? (factory.sectors ?? []) : [];
+                      setAnywayTyped("");
+                      void runFactory(true, sectors);
+                    }}
+                  >
+                    Put them back anyway
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
       </section>

@@ -20,7 +20,7 @@ import { sumsText } from "../src/rom/sums";
 import { wavBytes } from "../src/formats/wav";
 import { InstallJournal } from "../src/write/journal";
 import { RUNNING } from "../src/write/stub";
-import { FACTORY_JOURNAL } from "../src/ui/RestoreView";
+import { FACTORY_JOURNAL, offerPutBackAnyway, putBackWord } from "../src/ui/RestoreView";
 
 let root: HTMLElement;
 
@@ -453,4 +453,89 @@ describe("Restore with the Demo unit", () => {
     button("Compare with my backup").click();
     await until(() => text().includes("matches your backup: nothing to put back"), 60000);
   }, 180000);
+});
+
+describe("putting back sectors no known build explains (a bank written some other way)", () => {
+  it("the guard refuses; with most sectors matching, typing PUT BACK n puts exactly those back", async () => {
+    const stores = await backedUp();
+    mount(stores);
+    await choose("demo-v207");
+    const sim = demoConnection("demo-v207").sim!;
+    // as if jtx-remote had written a bank there: two sound-ROM sectors no build of this browser knows
+    sim.writeNor(0x1c0010, [0x00]);
+    sim.writeNor(0x2a0020, [0x11]);
+    await openTab(root, "Backup & restore");
+    await until(() => text().includes("Compare with my backup") && text().includes("Complete:"));
+    button("Compare with my backup").click();
+    await until(() => text().includes("2 sectors differ from your backup"), 60000);
+    tick("Every other MIDI source is unplugged from the SR-18, and it stays stopped");
+    await until(() => !button("Put back the factory sectors").disabled);
+    button("Put back the factory sectors").click();
+    await until(() => text().includes("from every build this browser knows"), 60000);
+    expect(sim.nor.read(0x1c0010, 1)[0]).toBe(0x00); // nothing written
+    expect(text()).toContain("Your backup holds the factory bytes for all 2 of them");
+    expect(text()).toContain("250 of 252 sectors match it");
+    const anyway = () => button("Put them back anyway");
+    expect(anyway().disabled).toBe(true);
+    type("Type PUT BACK and the count", "PUT BACK 1"); // the wrong count
+    await new Promise((r) => setTimeout(r, 50));
+    expect(anyway().disabled).toBe(true);
+    type("Type PUT BACK and the count", putBackWord(2));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(anyway().disabled).toBe(true); // the unplugged tick is asked for again, for this write
+    const boxes = [...root.querySelectorAll(".anyway label.check input")] as HTMLInputElement[];
+    boxes[0]!.checked = true;
+    boxes[0]!.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => !anyway().disabled);
+    anyway().click();
+    await until(() => text().includes("2 sectors put back. Power-cycle"), 60000);
+    // each sector as the backup has it (the Demo ROM, 0xFF past its end)
+    const backup = (at: number) => {
+      const out = new Uint8Array(0x20000).fill(0xff);
+      out.set(demoRom().subarray(at, at + 0x20000));
+      return out;
+    };
+    expect(sim.nor.read(0x1c0000, 0x20000)).toEqual(backup(0x1c0000));
+    expect(sim.nor.read(0x2a0000, 0x20000)).toEqual(backup(0x2a0000));
+    const j = await new InstallJournal(stores.open(DEMO_LABEL), FACTORY_JOURNAL).load();
+    expect(j?.finished).toBeTruthy();
+  }, 180000);
+
+  it("a backup whose bytes for a refused sector are not stock (another unit's bank): refused, no override", async () => {
+    const stores = await backedUp();
+    const store = stores.open(DEMO_LABEL);
+    // the backup's bank 1 carries a bank of its own at 0x1C0000 (as another unit's backup could)
+    const bank = await store.read(binName(1));
+    const other = new Uint8Array(bank);
+    other[0xc0010] = (other[0xc0010] ?? 0) ^ 0x5a;
+    await store.put(binName(1), other);
+    await store.put(SUMS, new TextEncoder().encode(await sumsText(store)));
+    mount(stores);
+    await choose("demo-v207");
+    const sim = demoConnection("demo-v207").sim!;
+    sim.writeNor(0x1c0010, [0x00]); // and this unit something else there
+    await openTab(root, "Backup & restore");
+    await until(() => text().includes("Compare with my backup") && text().includes("Complete:"));
+    button("Compare with my backup").click();
+    await until(() => text().includes("1 sector differs from your backup"), 60000);
+    tick("Every other MIDI source is unplugged from the SR-18, and it stays stopped");
+    await until(() => !button("Put back the factory sectors").disabled);
+    button("Put back the factory sectors").click();
+    await until(() => text().includes("from every build this browser knows"), 60000);
+    expect(text()).not.toContain("Put them back anyway");
+    expect(sim.nor.read(0x1c0010, 1)[0]).toBe(0x00);
+  }, 180000);
+
+  it("offered only for refused sectors the report lists, whose backup bytes are stock, with most of the ROM matching", () => {
+    const s = (n: number, from = 0x80000) => Array.from({ length: n }, (_, i) => from + i * 0x20000);
+    expect(offerPutBackAnyway(s(57), s(57), s(57))).toBe(true);
+    expect(offerPutBackAnyway(s(57), s(3), s(57))).toBe(true);
+    expect(offerPutBackAnyway(s(57), s(57), s(56))).toBe(false); // one sector's backup bytes are not the factory ones
+    expect(offerPutBackAnyway(s(57), s(57), [])).toBe(false);
+    expect(offerPutBackAnyway(s(125), s(125), s(125))).toBe(true);
+    expect(offerPutBackAnyway(s(126), s(126), s(126))).toBe(false); // half or more differ
+    expect(offerPutBackAnyway(s(5), [...s(5), 0x1fe0000], s(6))).toBe(false); // a refused sector the report didn't list
+    expect(offerPutBackAnyway(s(5), [], s(5))).toBe(false);
+    expect(putBackWord(57)).toBe("PUT BACK 57");
+  });
 });
