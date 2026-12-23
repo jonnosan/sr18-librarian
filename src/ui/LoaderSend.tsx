@@ -81,8 +81,12 @@ export function LoaderSend(props: {
       setNote("Another tab of this page is driving the unit. Close it, or finish there.");
       return;
     }
+    if (conn.signal.aborted) return setNote("The MIDI port was unplugged: plug it back in first.");
     const ctl = new AbortController();
     abort.current = ctl;
+    // The connection ending (its port unplugged) stops the stream too.
+    const onEnd = () => ctl.abort(conn.signal.reason);
+    conn.signal.addEventListener("abort", onEnd, { once: true });
     const awake = new KeepAwake();
     let done = 0;
     let lastPaint = 0;
@@ -129,9 +133,14 @@ export function LoaderSend(props: {
       else await streamDownload(out, syx, opts);
       props.onDone({ ok: true });
     } catch (e) {
-      const why = ctl.signal.aborted ? "Cancelled" : `Stopped: ${e instanceof Error ? e.message : String(e)}`;
+      const why = conn.signal.aborted
+        ? "Stopped: the MIDI port was unplugged"
+        : ctl.signal.aborted
+          ? "Cancelled"
+          : `Stopped: ${e instanceof Error ? e.message : String(e)}`;
       props.onDone({ ok: false, sent: done, total, message: why });
     } finally {
+      conn.signal.removeEventListener("abort", onEnd);
       document.removeEventListener("visibilitychange", onVisibility);
       document.title = title;
       awake.stop();

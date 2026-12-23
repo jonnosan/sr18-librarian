@@ -249,12 +249,24 @@ export async function openMidi(nav: Navigator = navigator): Promise<MIDIAccess> 
   return nav.requestMIDIAccess({ sysex: true });
 }
 
+/** The ports there now. A port the browser still lists as "disconnected" (Chrome keeps unplugged ones) is left out. */
 export function listPorts(access: MIDIAccess): { inputs: PortChoice[]; outputs: PortChoice[] } {
   const inputs: PortChoice[] = [];
   const outputs: PortChoice[] = [];
-  access.inputs.forEach((p) => inputs.push({ id: p.id, name: p.name ?? p.id }));
-  access.outputs.forEach((p) => outputs.push({ id: p.id, name: p.name ?? p.id }));
+  access.inputs.forEach((p) => p.state !== "disconnected" && inputs.push({ id: p.id, name: p.name ?? p.id }));
+  access.outputs.forEach((p) => p.state !== "disconnected" && outputs.push({ id: p.id, name: p.name ?? p.id }));
   return { inputs, outputs };
+}
+
+/**
+ * The port to stay on after the list changed: the chosen id if it is there, else the one port with exactly the
+ * chosen name (the same device back with a new id), else the chosen id still (shown as unplugged). Never another
+ * port: the page never changes port by itself, and never picks one for the user.
+ */
+export function samePort(list: PortChoice[], id: string, name: string): string {
+  if (!id || list.some((p) => p.id === id)) return id;
+  const named = list.filter((p) => p.name === name);
+  return named.length === 1 ? (named[0] as PortChoice).id : id;
 }
 
 export class WebMidiPort extends QueuePort implements Port {

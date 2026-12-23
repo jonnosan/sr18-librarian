@@ -73,6 +73,8 @@ export function RemotePanelView(props: {
   const [live, setLive] = useState(true);
   const [read, setRead] = useState<Read | null>(null);
   const [held, setHeld] = useState(false); // the last read found the unit's lock held elsewhere
+  /** A real unit that hasn't answered as V2.07 on this connection yet: nothing is read until it has. */
+  const [waiting, setWaiting] = useState(false);
   const [isHidden, setHidden] = useState(hidden());
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -108,7 +110,10 @@ export function RemotePanelView(props: {
     const tick = async () => {
       if (stopped) return;
       const t0 = performance.now();
-      if (!sendingRef.current) {
+      // Until the unit has answered a ping as V2.07, the page sends it nothing but pings (Check unit sends them).
+      const unanswered = conn.unit.requireAnswer && !conn.unit.answered;
+      setWaiting(unanswered);
+      if (!sendingRef.current && !unanswered) {
         try {
           const r = await withUnitLock(() => readPanel(conn.unit), 0);
           if (stopped) return;
@@ -238,6 +243,12 @@ export function RemotePanelView(props: {
             <span class="mono small">{error}</span>
           </details>
         </div>
+      )}
+      {waiting && !busy && (
+        <p class="warn">
+          The screen is read once the unit has answered as V2.07 on this connection: press Check unit at the top.
+          Until then the page sends it nothing but that check.
+        </p>
       )}
       {busy && <p class="warn">The unit is busy with another step of this page: the screen is not read and keys are not sent until it is done.</p>}
       {!busy && held && <p class="warn">Another step or another tab of this page holds the unit: the screen is not read until it lets go.</p>}

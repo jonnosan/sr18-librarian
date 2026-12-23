@@ -1,6 +1,6 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { PingState } from "../core/monitor";
-import { listPorts, midiSupport, openMidi, type PortChoice } from "../core/port";
+import { listPorts, midiSupport, openMidi, samePort, type PortChoice } from "../core/port";
 import { cableTest, type CableResult } from "../core/selftest";
 import { dumpSyx, type CapturedDump } from "../core/capture";
 import { DEMOS, DEMO_LABEL, demoConnection, midiConnection, type Connection } from "./connection";
@@ -41,7 +41,8 @@ function monitorText(s: PingState): string {
 }
 
 /** What the header says of the unit, in owners' words; `monitorText` goes in its tooltip. */
-export function headerText(s: PingState | null, found: Found | null, conn: boolean): string {
+export function headerText(s: PingState | null, found: Found | null, conn: boolean, unplugged = false): string {
+  if (unplugged) return "MIDI port unplugged";
   if (!s) return conn ? "not checked" : "no unit chosen";
   if (s.state === "ok") {
     const name = found?.ok && found.id.key === "xr20" ? "XR20" : found?.ok && found.id.key === null ? "unit" : "SR-18";
@@ -101,8 +102,11 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const [access, setAccess] = useState<MIDIAccess | null>(null);
   const [midiError, setMidiError] = useState<string | null>(null);
   const [ports, setPorts] = useState<{ inputs: PortChoice[]; outputs: PortChoice[] }>({ inputs: [], outputs: [] });
+  // The ports the user chose ("" until they do: the page never picks one), and their names, to find the same device
+  // again if it comes back with a new id.
   const [inId, setInId] = useState("");
   const [outId, setOutId] = useState("");
+  const chosen = useRef({ inName: "", outName: "" });
   const [conn, setConn] = useState<Connection | null>(null);
   const [check, setCheck] = useState<Check>({ phase: "idle" });
   /** Which product step 1 found on this connection (the app's product byte), or null before a check answers. */
@@ -131,11 +135,13 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     setMidiError(null);
     try {
       const a = await openMidi();
+      // A port coming or going never moves the page to another port: the chosen one stays chosen (shown as
+      // unplugged while it is gone) and is taken up again when it returns, by its id or else by its exact name.
       const refresh = () => {
         const l = listPorts(a);
         setPorts(l);
-        setInId((cur) => (l.inputs.some((p) => p.id === cur) ? cur : (l.inputs[0]?.id ?? "")));
-        setOutId((cur) => (l.outputs.some((p) => p.id === cur) ? cur : (l.outputs[0]?.id ?? "")));
+        setInId((cur) => samePort(l.inputs, cur, chosen.current.inName));
+        setOutId((cur) => samePort(l.outputs, cur, chosen.current.outName));
       };
       a.onstatechange = refresh;
       refresh();
@@ -149,7 +155,33 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     }
   }
 
-  // (re)connect when the choice changes
+  function pick(side: "in" | "out", id: string) {
+    const list = side === "in" ? ports.inputs : ports.outputs;
+    const name = list.find((p) => p.id === id)?.name ?? "";
+    if (side === "in") {
+      chosen.current.inName = name;
+      setInId(id);
+    } else {
+      chosen.current.outName = name;
+      setOutId(id);
+    }
+  }
+
+  /** A chosen port is gone (unplugged, or its interface switched off). */
+  const lostIn = !!inId && !ports.inputs.some((p) => p.id === inId);
+  const lostOut = !!outId && !ports.outputs.some((p) => p.id === outId);
+  const unplugged = source === REAL && !!access && (lostIn || lostOut);
+  /** Why the current connection ends, for whatever was using it. */
+  const endWhy = useRef("another MIDI port was chosen");
+  endWhy.current = unplugged ? "the MIDI port was unplugged" : "another MIDI port was chosen";
+  /** The port went and came back: check the unit again by itself (pings only). */
+  const rejoin = useRef(false);
+  useEffect(() => {
+    if (unplugged) rejoin.current = true;
+  }, [unplugged]);
+
+  // (re)connect when the choice changes, or the chosen port goes or comes back. The connection that ends stops
+  // every request and stream on it (polling, a backup, a write, a firmware send).
   useEffect(() => {
     let cancelled = false;
     let made: Connection | null = null;
@@ -158,13 +190,17 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     if (source !== REAL) {
       made = demoConnection(source);
       setConn(made);
-    } else if (access && inId && outId) {
+    } else if (access && inId && outId && !unplugged) {
       midiConnection(access, inId, outId).then(
         (c) => {
-          if (cancelled) c.port.close();
+          if (cancelled) c.end(endWhy.current);
           else {
             made = c;
             setConn(c);
+            if (rejoin.current) {
+              rejoin.current = false;
+              void runCheck(c, false);
+            }
           }
         },
         (e) => setMidiError(e instanceof Error ? e.message : String(e)),
@@ -172,9 +208,9 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     } else setConn(null);
     return () => {
       cancelled = true;
-      if (made?.kind === "midi") made.port.close();
+      if (made?.kind === "midi") made.end(endWhy.current);
     };
-  }, [source, access, inId, outId]);
+  }, [source, access, inId, outId, unplugged]);
 
   /** A capture is kept for this session and in the unit's folder in this browser (Restore lists it there). */
   function keepCapture(d: CapturedDump) {
@@ -182,35 +218,45 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     if (d.complete) void stores.open(label).put(captureName(d), dumpSyx(d)).catch(() => undefined);
   }
 
-  async function runCheck() {
+  /**
+   * Check unit: up to TRIES pings, then the product byte if it answered as V2.07, or the cable test if it was
+   * silent. `withCable` false (the check made by itself when a port comes back): pings only, then the product byte.
+   */
+  async function runCheck(target?: Connection, withCable = true) {
     // Never while a firmware update or a recovery holds the unit: a ping (and the cable test) to the boot loader
     // between its blocks could hang it part-way.
-    if (!conn || busy) return;
+    const c = target ?? conn;
+    if (!c || busy) return;
+    const gone = () => c.signal.aborted; // the port went meanwhile: what this run found no longer counts
     try {
       let result: PingState = { state: "silent" };
       let tries = 0;
       for (tries = 1; tries <= TRIES; tries++) {
         setCheck({ phase: "running", attempt: tries });
-        result = await conn.unit.pingState();
+        result = await c.unit.pingState();
+        if (gone()) return;
         if (result.state !== "silent") break;
       }
       tries = Math.min(tries, TRIES);
-      const done: Check = { phase: "done", result, tries, port: conn.port.label };
+      const done: Check = { phase: "done", result, tries, port: c.port.label };
       if (result.state === "ok") {
         // Which product: one read-only peek of the app's product byte. Never a refusal: an XR20 gets every step.
-        const f: Found = await conn.unit.identify().then(
+        const f: Found = await c.unit.identify().then(
           (id) => ({ ok: true as const, id }),
           (e) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }),
         );
+        if (gone()) return;
         setFound(f);
         return setCheck({ ...done, found: f });
       }
       setFound(null);
-      if (result.state !== "silent") return setCheck(done);
+      if (result.state !== "silent" || !withCable) return setCheck(done);
       setCheck({ ...done, cable: "running" });
-      const cable = await conn.unit.exclusive(() => cableTest(conn.port));
+      const cable = await c.unit.exclusive(() => cableTest(c.port));
+      if (gone()) return;
       setCheck({ ...done, cable });
     } catch (e) {
+      if (gone()) return; // the port went: the page says so already
       setCheck({ phase: "failed", message: e instanceof Error ? e.message : String(e) });
     }
   }
@@ -232,7 +278,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   }
 
   const status = check.phase === "done" ? check.result : null;
-  const header = headerText(status, found, !!conn);
+  const header = headerText(status, found, !!conn, unplugged);
 
   return (
     <div class="page">
@@ -265,8 +311,9 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
             <>
               <label>
                 MIDI in{" "}
-                <select value={inId} disabled={busy} onChange={(e) => setInId((e.target as HTMLSelectElement).value)}>
-                  {ports.inputs.length === 0 && <option value="">(no inputs)</option>}
+                <select value={inId} disabled={busy} aria-label="MIDI in" onChange={(e) => pick("in", (e.target as HTMLSelectElement).value)}>
+                  {!inId && <option value="">{ports.inputs.length ? "choose…" : "(no inputs)"}</option>}
+                  {lostIn && <option value={inId}>{chosen.current.inName || inId} (unplugged)</option>}
                   {ports.inputs.map((p) => (
                     <option value={p.id} key={p.id}>
                       {p.name}
@@ -276,8 +323,9 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               </label>
               <label>
                 MIDI out{" "}
-                <select value={outId} disabled={busy} onChange={(e) => setOutId((e.target as HTMLSelectElement).value)}>
-                  {ports.outputs.length === 0 && <option value="">(no outputs)</option>}
+                <select value={outId} disabled={busy} aria-label="MIDI out" onChange={(e) => pick("out", (e.target as HTMLSelectElement).value)}>
+                  {!outId && <option value="">{ports.outputs.length ? "choose…" : "(no outputs)"}</option>}
+                  {lostOut && <option value={outId}>{chosen.current.outName || outId} (unplugged)</option>}
                   {ports.outputs.map((p) => (
                     <option value={p.id} key={p.id}>
                       {p.name}
@@ -287,7 +335,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
               </label>
             </>
           )}
-          <button class="primary" disabled={!conn || check.phase === "running" || busy} title={busyTitle} onClick={runCheck}>
+          <button class="primary" disabled={!conn || check.phase === "running" || busy} title={busyTitle} onClick={() => runCheck()}>
             Check unit
           </button>
         </div>
@@ -330,6 +378,14 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
       <main>
         {!support.ok && <BrowserStop reason={support.reason} />}
         {midiError && <p class="note bad">{midiError}</p>}
+        {unplugged && (
+          <p class="note bad" role="alert">
+            <b>The MIDI port is unplugged</b> ({[lostIn && `in: ${chosen.current.inName || inId}`, lostOut && `out: ${chosen.current.outName || outId}`].filter(Boolean).join(", ")}).
+            Everything that was using the unit has stopped. Plug it back in: the page goes back to the same port by
+            itself and checks the unit again (it sends only the check until the unit answers as V2.07). It never
+            switches to another port: choose one above if you want to.
+          </p>
+        )}
         <Xr20Note found={found} />
         {source !== REAL && (
           <p class="note">
@@ -363,7 +419,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
                 backup={backup}
                 goBackup={() => setView("backup")}
                 goFirmware={() => setView("firmware")}
-                recheck={runCheck}
+                recheck={() => runCheck()}
                 busy={busy}
               />
             </section>

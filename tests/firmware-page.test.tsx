@@ -13,6 +13,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "preact";
 import { App } from "../src/ui/App";
+import { choosePorts } from "./helpers";
 import { DEMO_LABEL, demoConnection, demoRom, resetDemos } from "../src/ui/connection";
 import { DEMO_EDIT_AT } from "../src/ui/StockCheck";
 import { BANK_BYTES, MemoryStores, SUMS, binName } from "../src/rom/dumpstore";
@@ -166,6 +167,7 @@ describe("step 2 with the Demo unit", () => {
     }
     await until(() => root.textContent!.includes("Allow MIDI access"));
     button("Allow MIDI access").click();
+    await choosePorts(root, "in1", "out1");
     await until(() => root.textContent!.includes("not checked"));
     button("2 Firmware").click();
     await until(() => root.textContent!.includes("Your stock update file"));
@@ -221,6 +223,7 @@ describe("Recovery on a real unit", () => {
     }
     await until(() => root.textContent!.includes("Allow MIDI access"));
     button("Allow MIDI access").click();
+    await choosePorts(root, "in1", "out1");
     await until(() => root.textContent!.includes("not checked"));
     button("Recovery").click();
     await until(() => root.textContent!.includes("Complete: SHA256SUMS: 32 file(s) verified"));

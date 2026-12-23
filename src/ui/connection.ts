@@ -39,6 +39,13 @@ export interface Connection {
   port: Port;
   unit: SR18;
   sim?: SimSR18;
+  /**
+   * Aborted when the connection ends (its MIDI port unplugged, or another port chosen): every request on `unit`
+   * and every stream to the port stops with it. A Demo unit's never ends.
+   */
+  signal: AbortSignal;
+  /** End it: abort `signal` with `why`, and let go of the port (a Demo unit's: nothing). */
+  end(why?: string): void;
 }
 
 const sims = new Map<string, SimSR18>();
@@ -54,12 +61,27 @@ export function demoConnection(id: string): Connection {
     sim.garble(DEMO_GARBLE); // one byte garbled on the way, once: the backup reads that sector again
     sims.set(kind.id, sim);
   }
-  return { kind: "demo", port: sim, unit: new SR18(sim), sim, label: DEMO_LABEL };
+  return { kind: "demo", port: sim, unit: new SR18(sim), sim, label: DEMO_LABEL, signal: new AbortController().signal, end: () => undefined };
 }
 
+/**
+ * A real unit on the ports chosen. Its driver sends nothing but a ping until a ping has answered as V2.07
+ * (`requireAnswer`), and stops everything when the connection ends.
+ */
 export async function midiConnection(access: MIDIAccess, inId: string, outId: string): Promise<Connection> {
   const port = await WebMidiPort.open(access, inId, outId);
-  return { kind: "midi", port, unit: new SR18(port) };
+  const ctl = new AbortController();
+  const unit = new SR18(port, { signal: ctl.signal, requireAnswer: true });
+  return {
+    kind: "midi",
+    port,
+    unit,
+    signal: ctl.signal,
+    end(why = "the connection to the unit ended") {
+      if (!ctl.signal.aborted) ctl.abort(new Error(why));
+      port.close();
+    },
+  };
 }
 
 /** Every Demo unit keeps its ROM backup in this folder. */

@@ -13,6 +13,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "preact";
 import { App } from "../src/ui/App";
+import { choosePorts } from "./helpers";
 import { DEMO_LABEL, demoConnection, demoDump, demoRom, resetDemos } from "../src/ui/connection";
 import { BANK_BYTES, MemoryStores, SUMS, binName } from "../src/rom/dumpstore";
 import { sumsText } from "../src/rom/sums";
@@ -380,6 +381,7 @@ describe("a real unit and the Demo unit's backup", () => {
     sel.dispatchEvent(new Event("change", { bubbles: true }));
     await until(() => text().includes("Allow MIDI access"));
     button("Allow MIDI access").click();
+    await choosePorts(root, "in1", "out1");
     await until(() => text().includes("not checked"));
     button("4 Banks").click();
     await until(() => text().includes("4a. Pads"));

@@ -246,3 +246,39 @@ describe("cable self-test against the Demo unit", () => {
     expect((await cableTest(loop, { wait: now })).verdict).toBe("loop");
   });
 });
+
+describe("a real unit's connection: pings only until it answers, nothing after it ends", () => {
+  it("requireAnswer: every request but a ping is held back until a ping answers as V2.07", async () => {
+    const sim = new SimSR18({ record: true });
+    const d = new SR18(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200, requireAnswer: true });
+    await expect(d.peek(SCREEN, 4)).rejects.toThrow(TransportRefused);
+    await expect(d.poke(BUF, [1])).rejects.toThrow(/Press Check unit first/);
+    await expect(d.call(FW_CODE)).rejects.toThrow(TransportRefused);
+    await expect(d.identify()).rejects.toThrow(TransportRefused);
+    await expect(d.readFlash(0, 4)).rejects.toThrow(TransportRefused);
+    expect(sim.transcript).toEqual([]);
+    expect((await d.pingState()).state).toBe("ok");
+    expect(d.answered).toBe(true);
+    expect((await d.peek(SCREEN, 4)).length).toBe(4);
+  });
+
+  it("a ping that isn't answered closes the gate again", async () => {
+    const sim = new SimSR18({ os: "1.02" });
+    const d = new SR18(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200, requireAnswer: true });
+    expect((await d.pingState()).state).toBe("silent");
+    expect(d.answered).toBe(false);
+    await expect(d.peek(SCREEN, 4)).rejects.toThrow(TransportRefused);
+  });
+
+  it("an ended connection (its signal aborted) sends nothing more", async () => {
+    const sim = new SimSR18({ record: true });
+    const ctl = new AbortController();
+    const d = new SR18(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200, signal: ctl.signal });
+    await d.peek(SCREEN, 4);
+    const n = sim.transcript.length;
+    ctl.abort(new Error("the MIDI port was unplugged"));
+    await expect(d.peek(SCREEN, 4)).rejects.toThrow(/unplugged/);
+    await expect(d.pingState()).rejects.toThrow(/unplugged/);
+    expect(sim.transcript.length).toBe(n);
+  });
+});

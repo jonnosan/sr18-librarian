@@ -176,3 +176,19 @@ describe("midiSupport", () => {
   it("no Web MIDI", () => expect(midiSupport(nav("Something/1.0", false), true)).toEqual({ ok: false, reason: "no-webmidi" }));
   it("not a secure context", () => expect(midiSupport(nav(CHROME, true), false)).toEqual({ ok: false, reason: "insecure" }));
 });
+
+describe("samePort: the page never moves to another port by itself", () => {
+  const l = [
+    { id: "a", name: "Interface A" },
+    { id: "b2", name: "Interface B" },
+  ];
+  it("keeps the chosen id, takes it up again by exact name, else stays on the vanished id", async () => {
+    const { samePort } = await import("../src/core/port");
+    expect(samePort(l, "a", "Interface A")).toBe("a");
+    expect(samePort(l, "b1", "Interface B")).toBe("b2"); // the same device back with a new id
+    expect(samePort(l, "c", "Interface C")).toBe("c"); // gone: not replaced by the first port
+    expect(samePort(l, "", "")).toBe(""); // nothing chosen: nothing picked
+    expect(samePort([...l, { id: "b3", name: "Interface B" }], "b1", "Interface B")).toBe("b1"); // two of that name: ambiguous
+    expect(samePort(l, "b1", "interface b")).toBe("b1"); // exact names only
+  });
+});

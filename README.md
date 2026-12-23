@@ -20,7 +20,7 @@ Not made or endorsed by Alesis.
 
 | ID | Feature | Status |
 |---|---|---|
-| W1 | **Check unit.** Ping the V2.07 monitor, up to 3 times. The answer is one of three: answers (with the monitor's version), error reply, or silence | done; tested against the simulator only |
+| W1 | **Check unit.** Ping the V2.07 monitor, up to 3 times. The answer is one of three: answers (with the monitor's version), error reply, or silence. The page never picks a MIDI port (you choose the in and the out) and never moves to another by itself: if the chosen port goes, the header says unplugged and everything using the unit stops; when it comes back (the same id, else exactly the same name) the page reconnects to it and checks the unit again. A real unit gets nothing but pings until it has answered as V2.07 on that connection | done; tested against the simulator only |
 | W2 | **Cable self-test**, run after silence. The page sends one harmless SysEx and counts how often it comes back. With MIDI THRU on, once means the cables are OK; more than once means a loop | **untested** on a unit |
 | W3 | **Panel fallback.** How to read the version on the unit itself (hold SYSTEM SETUP at power-on) | done |
 | W4 | **User-memory capture.** The page listens while the unit sends SEND OUT MIDI from System Setup page 17. It keeps the dump in the tab and offers it as a `.syx` file | **untested** on a unit through the browser |

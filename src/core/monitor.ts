@@ -126,7 +126,16 @@ export interface SR18Options {
   signal?: AbortSignal;
   /** Enforce the allow-list and the 6-poke rule (default true). Off only for tests that replay the Python. */
   guard?: boolean;
+  /**
+   * Send nothing but a ping until a ping has answered as V2.07 (`answered`): a real unit just connected or
+   * reconnected may not be ours, or not be an SR-18 at all. Default false (the Demo units and the tests).
+   */
+  requireAnswer?: boolean;
 }
+
+/** What a request says when `requireAnswer` holds it back. */
+export const NOT_ANSWERED =
+  "The unit hasn't answered as V2.07 since it was connected, so the page sends it nothing but a check. Press Check unit first.";
 
 function hex(n: number): string {
   return "0x" + n.toString(16).padStart(8, "0");
@@ -146,6 +155,9 @@ export class SR18 {
   readonly now: () => number;
   signal: AbortSignal | undefined;
   readonly guard: boolean;
+  readonly requireAnswer: boolean;
+  /** The last ping answered as V2.07 (ok). With `requireAnswer`, nothing but a ping is sent until it has. */
+  answered = false;
   /** Data pokes since the last call (the stub's own code and the latch excluded). */
   pokesSinceCall = 0;
   /** The header of the last reply taken ("sr18" / "xr20"). */
@@ -160,6 +172,7 @@ export class SR18 {
     this.now = opts.now ?? (() => performance.now());
     this.signal = opts.signal;
     this.guard = opts.guard ?? true;
+    this.requireAnswer = opts.requireAnswer ?? false;
   }
 
   /** Run `fn` with the unit to itself: the next request waits until this one is done. */
@@ -169,8 +182,18 @@ export class SR18 {
     return run;
   }
 
+  /** `exclusive`, for any request but a ping: held back (`NOT_ANSWERED`) until a ping has answered, if so asked. */
+  private request<T>(fn: () => Promise<T>): Promise<T> {
+    return this.exclusive(async () => {
+      if (this.requireAnswer && !this.answered) throw new TransportRefused(NOT_ANSWERED);
+      return fn();
+    });
+  }
+
   // -- transport
   private send(op: number, payload: ArrayLike<number> = []): void {
+    // An ended connection (its port unplugged) sends nothing more.
+    if (this.signal?.aborted) throw abortError(this.signal);
     this.port.send(frame(op, payload));
   }
 
@@ -208,6 +231,7 @@ export class SR18 {
       this.port.drain();
       this.send(PING);
       let p: number[] | null;
+      this.answered = false;
       try {
         p = await this.awaitReply(PING | REPLY, timeoutMs);
       } catch (e) {
@@ -215,7 +239,9 @@ export class SR18 {
         throw e;
       }
       if (p === null) return { state: "silent" };
-      return p.length >= 2 ? { state: "ok", ver: p[0] as number, sig: p[1] as number } : { state: "error", op: null };
+      if (p.length < 2) return { state: "error", op: null };
+      this.answered = true;
+      return { state: "ok", ver: p[0] as number, sig: p[1] as number };
     });
   }
 
@@ -226,7 +252,7 @@ export class SR18 {
   }
 
   peek(addr: number, length: number): Promise<Bytes> {
-    return this.exclusive(() => this.peekNow(addr, length));
+    return this.request(() => this.peekNow(addr, length));
   }
 
   /**
@@ -234,7 +260,7 @@ export class SR18 {
    * and a header that disagree give a warning, never a refusal; an XR20 is allowed everything, untested.
    */
   identify(): Promise<Identity> {
-    return this.exclusive(async () => {
+    return this.request(async () => {
       const b = (await this.peekNow(PRODUCT_BYTE, 1))[0] as number;
       const [key, product] = productOf(b);
       const header = this.lastHeader;
@@ -249,17 +275,17 @@ export class SR18 {
   }
 
   poke(addr: number, data: ArrayLike<number>): Promise<void> {
-    return this.exclusive(() => this.pokeNow(addr, data));
+    return this.request(() => this.pokeNow(addr, data));
   }
 
   /** Run the routine at `target`; its d0 (unsigned). */
   call(target: number): Promise<number> {
-    return this.exclusive(() => this.callNow(target));
+    return this.request(() => this.callNow(target));
   }
 
   /** Make NOR `bank` (0..31) visible in the 0x20000000 window. Writes the latch only; the NOR is not touched. */
   selectBank(bank: number): Promise<void> {
-    return this.exclusive(() => this.selectBankNow(bank));
+    return this.request(() => this.selectBankNow(bank));
   }
 
   /**
@@ -271,7 +297,7 @@ export class SR18 {
     length: number,
     opts: { restore?: boolean; progress?: (done: number, total: number) => void } = {},
   ): Promise<Bytes> {
-    return this.exclusive(() => this.readFlashNow(flashOff, length, opts.restore ?? true, opts.progress));
+    return this.request(() => this.readFlashNow(flashOff, length, opts.restore ?? true, opts.progress));
   }
 
   readBank(bank: number, progress?: (done: number, total: number) => void): Promise<Bytes> {
