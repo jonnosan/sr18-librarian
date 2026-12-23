@@ -3,7 +3,7 @@
  * at the panel), 0xFF over the rest, read back and hashed; the unit mounts it at the next power-on. Port of
  * jtx-remote `sr18_writer.restore_image` and `restore`; vectors/restore.json holds the checks and the frames to
  * the Python's. `restoreImage` also checks a captured SEND OUT MIDI backup before it is written back (untested on
- * a unit: V11).
+ * a unit: V11, claim `restore.user-memory` in src/tested.ts).
  */
 import { END, DATA, HEADER, checkImage, command, dumpBlocks, endCount } from "../formats/sr18file";
 import { hash16 } from "./hash";

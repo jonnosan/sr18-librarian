@@ -8,13 +8,13 @@
  * (`APP_DATA`, 0x425270-0x42E6E2, and its mirror 2 MB up): that is assert text but also the menu pages' `switch` jump
  * tables. Until 23 Dec 2026 v1 sat at 0x425D00 and its params at 0x426000, in that block, so opening a menu page
  * (RECORD SETUP, most of SYSTEM SETUP) with v1 loaded jumped into the stub's bytes and froze the unit (read from the
- * code; the hang matched; the stubs' current place is untested on a unit). Nothing of ours is poked into APP_DATA.
+ * code; the hang matched; the stubs' current place is untested on a unit: claim `stub.gap-place` in src/tested.ts). Nothing of ours is poked into APP_DATA.
  *
  * - **FLASHWRITE (v1)**, 656 bytes at 0x1FD000, the default: it has written every sector so far. Its NOR offsets are
  *   relative to the bank the host latched just before the call. Playing a sample re-latches the bank, so a note
  *   between the latch poke and the call moves an erase or a program to another bank: keep the sequencer stopped
  *   and every other MIDI source unplugged.
- * - **FLASHWRITE_V2**, 1016 bytes at 0x1FC000, **UNTESTED ON A UNIT**: absolute NOR offsets; per op (and per 32-byte
+ * - **FLASHWRITE_V2**, 1016 bytes at 0x1FC000, **UNTESTED ON A UNIT** (claim `stub.v2`): absolute NOR offsets; per op (and per 32-byte
  *   page) it masks interrupts, waits for the sample DMA to stop, writes the latch itself, and puts it back to what
  *   the app's mapper believes. It refuses (touching nothing) any erase, program or copy below 0x80000, past 32 MB or
  *   across a 1 MB bank, and answers a version op (0x7E -> V2_SIG; v1 answers 0).
@@ -145,7 +145,8 @@ export const CONTINUE = 0x0001534e;
  * The panel's keys (jtx-remote `KEYS`): the firmware's own key numbers, one name per code. 49 and 50 (START, COUNT)
  * are footswitch inputs, not keys, so they are not here. 19 is PLAY (the PLAY (PAUSE) key) and 20 STOP, as the boot
  * loader's key table names them: on a unit 19 pressed while playing pauses it, and it has started a stopped unit (a
- * pattern after a fresh boot, and a stopped song, which it continued; a song from its top is untested); 20 is untested. Only TESTED_KEYS have been seen to work on a unit; RECSET (9, RECORD SETUP) is refused.
+ * pattern after a fresh boot, and a stopped song, which it continued; a song from its top is untested: claim `play.song-from-top`); 20 is untested. Only TESTED_KEYS have been seen to work on a
+ * unit (each key's claim is in src/tested.ts); RECSET (9, RECORD SETUP) is refused.
  */
 export const KEYS: Readonly<Record<string, number>> = {
   PRESET: 1, SONG: 2, NUM1: 3, NUM2: 4, NUM3: 5, NUM4: 6, NUM5: 7, DEC: 8, RECSET: 9, DRUMSET: 10,
@@ -156,7 +157,8 @@ export const KEYS: Readonly<Record<string, number>> = {
   REC: 41, TAP: 42, DRUM: 43, PERC: 44, BASS: 45, PATPLAY: 46, ROLL: 47, MUTE: 48,
 };
 export const KEY_NAMES: ReadonlyMap<number, string> = new Map(Object.entries(KEYS).map(([k, v]) => [v, k]));
-export const TESTED_KEYS: ReadonlySet<number> = new Set([2, 10, 17, 18, 19, 24, 25, 41]);
+/** Keys tried on a unit: derived from the `key:N` claims in src/tested.ts (mark them tested there). */
+export { TESTED_KEYS } from "../tested";
 
 // -- the stub's ops over the monitor (jtx-remote sr18_writer.py: load_writer, op, nor_hash, ram_hash, ensure_writer)
 export const BANK = 0x100000; // one NOR bank, as the writer names it

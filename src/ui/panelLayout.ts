@@ -198,20 +198,18 @@ export function groupAt(x: number, y: number): PanelGroup {
  * Keys that may be held down from the page (latched: their idle bit stays cleared until let go, so the unit sees a
  * real held key). A key held this way is a modifier: MUTE + DRUM / PERC / BASS toggles that layer's mute, TAP +
  * the dial edits the tempo, ROLL + pads note-repeats, ERASE + pads erases, REC + PLAY records, SONG + PLAY plays the
- * song, FILL held keeps the fill (read from the firmware). Only MUTE has been held on a unit (`LATCH_TESTED`).
+ * song, FILL held keeps the fill (read from the firmware). Which have been held on a unit: `LATCH_TESTED`, from src/tested.ts.
  */
 export const LATCHABLE: ReadonlySet<number> = new Set(
   ["MUTE", "TAP", "ROLL", "ERASE", "REC", "SONG", "FILL"].map((k) => KEYS[k] as number),
 );
-/** Held from the page on a unit: MUTE (23 Dec 2026, with DRUM: the drum mute toggled). */
-export const LATCH_TESTED: ReadonlySet<number> = new Set([KEYS.MUTE as number]);
+/** Held from the page on a unit: derived from the `latch:N` claims in src/tested.ts (MUTE, 23 Dec 2026). */
+export { LATCH_TESTED } from "../tested";
 /** What the page says when a key that can't be held was pressed with the latch. */
 export const LATCH_ONLY_NOTE = "Only MUTE, TAP, ROLL, ERASE, REC, SONG and FILL can be held from the page.";
 /** What holding is for, for the hold bar. */
 export const LATCH_HINT =
   "A held key is a modifier: hold MUTE, then press DRUM, PERC or BASS to mute that layer; hold TAP and turn the dial to change the tempo.";
-/** The untested part of holding keys, for its label. */
-export const LATCH_UNTESTED = "held keys other than MUTE: untested on a unit";
 
 /** The VALUE / TEMPO dial's steps: each one press of INC (a step clockwise) or DEC (anticlockwise). */
 export const DIAL_KEYS = { inc: KEYS.INC as number, dec: KEYS.DEC as number } as const;

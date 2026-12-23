@@ -3,7 +3,7 @@
  * the revert the sound ROM can't be checked or rewritten over MIDI: a bank's samples would stay there for good (until
  * the unit runs V2.07 again). So before the stock send is offered, the unit (answering as V2.07) hashes each of its
  * 252 sound-ROM sectors and the page compares them with the factory hashes it carries (`checkFactory` against
- * SOUNDROM_V106D: one unit's SOUNDROM V1.06d dump; other versions untested). No ROM backup is needed for that.
+ * SOUNDROM_V106D: one unit's SOUNDROM V1.06d dump; other versions untested: claim `soundrom.other-versions`). No ROM backup is needed for that.
  *
  * Outcomes: all match (the send is enabled); some differ (listed; put back through Restore first, then check again:
  * the send stays locked, with no override, even with no backup in the browser); an unknown sound ROM (most differ:
@@ -27,8 +27,9 @@ import { DEMO_BACKUP_REFUSED, isDemoBackup } from "./bankflow";
 import { demoRom, type Connection } from "./connection";
 import { yieldToPage, type UnitLock } from "./guards";
 import { markSoundsChanged, soundsChangedAt } from "./romMarks";
-import { Bar, Untested, hx7 } from "./WriteParts";
-import { XR20_FACTORY, XR20_UNTESTED, isXr20, type Found } from "./product";
+import { Bar, hx7 } from "./WriteParts";
+import { IfUntested, Untested } from "./Untested";
+import { XR20_FACTORY, Xr20Lead, isXr20, type Found } from "./product";
 
 const SECTORS = (NOR_END - SOUNDROM_LO) / SECTOR;
 /** What has to be typed to send stock over a sound ROM the page can't vouch for. */
@@ -211,11 +212,15 @@ export function StockCheck(props: {
       <p class="muted small">
         The unit must be switched on normally and answer as V2.07 (not in Download Ready), and stay stopped. It hashes
         each of its {SECTORS} sound-ROM sectors and the page compares them with the factory hashes it carries:{" "}
-        {SOUNDROM_V106D.name}, from one unit's dump. Other sound-ROM versions are untested. No ROM backup is needed.
+        {SOUNDROM_V106D.name}, from one unit's dump.{" "}
+        <IfUntested claim="soundrom.other-versions">
+          Other sound-ROM versions are <Untested claim="soundrom.other-versions" />.{" "}
+        </IfUntested>
+        No ROM backup is needed.
       </p>
       {isXr20(props.found ?? null) && (
         <p class="note xr20">
-          <b>{XR20_UNTESTED}</b> {XR20_FACTORY}
+          <Xr20Lead /> {XR20_FACTORY}
         </p>
       )}
       {demo && (

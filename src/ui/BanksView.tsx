@@ -50,7 +50,8 @@ import type { Connection } from "./connection";
 import { download } from "./download";
 import { yieldToPage } from "./guards";
 import { markSoundsChanged } from "./romMarks";
-import { Bar, DemoAfterWrite, ReadyLine, StubChoice, Untested, hx7, sectorEta, useWriteGuards, type PadCheck } from "./WriteParts";
+import { Bar, DemoAfterWrite, ReadyLine, StubChoice, hx7, sectorEta, useWriteGuards, type PadCheck } from "./WriteParts";
+import { IfUntested, Untested } from "./Untested";
 
 /** What a write takes: a build's files and what the page says about it. */
 interface Job {
@@ -684,9 +685,9 @@ export function BanksView(props: {
               ? `All files are ${entries[0].info.rate / 1000} kHz ${entries[0].info.channels === 1 ? "mono" : "stereo"} 16-bit: they go in as they are.`
               : `${entries.filter((e) => !e.problem && !untestedFormat(e)).length} of ${entries.length} file${entries.length === 1 ? "" : "s"} need nothing.`}{" "}
             {entries.some(untestedFormat) && (
-              <>
-                Stereo, or a rate other than 22050 Hz: <Untested />.{" "}
-              </>
+              <IfUntested claim="bank.stereo-or-rate">
+                Stereo, or a rate other than 22050 Hz: <Untested claim="bank.stereo-or-rate" />.{" "}
+              </IfUntested>
             )}
             {convertible.length > 0 && (
               <button disabled={locked || converting.length > 0} onClick={() => convert(convertible)}>
@@ -762,7 +763,7 @@ export function BanksView(props: {
                 </span>
               ) : (
                 <div>
-                  <span class="muted">none captured in this session.</span> <Untested />
+                  <span class="muted">none captured in this session.</span> <Untested claim="capture.send-out" />
                   {conn && <CaptureCard conn={conn} onCaptured={props.onCaptured} compact />}
                   <label class="check">
                     <input type="checkbox" checked={skipBackup} disabled={active} onChange={(e) => setSkipBackup((e.target as HTMLInputElement).checked)} />
@@ -849,8 +850,12 @@ export function BanksView(props: {
               <p>
                 The new samples only sound after a power-cycle: there is no remote reload yet. User pattern{" "}
                 {String(run.job.kit).padStart(2, "0")} and user song {String(run.job.kit).padStart(2, "0")} (empty, one
-                bar) select the Drum Set too. A sample written from the browser playing after a power-cycle is{" "}
-                <Untested /> on a unit.
+                bar) select the Drum Set too.
+                <IfUntested claim="bank.plays-after-power-cycle">
+                  {" "}
+                  A sample written from the browser playing after a power-cycle is{" "}
+                  <Untested claim="bank.plays-after-power-cycle" /> on a unit.
+                </IfUntested>
               </p>
               <p>
                 This write replaced all user memory: the unit's own patterns, songs and Drum Sets are gone from it.{" "}
@@ -1021,7 +1026,7 @@ function PadRow(props: {
             converted in your browser
           </span>
         )}
-        {!e.converted && untestedFormat(e) && <Untested />}
+        {!e.converted && untestedFormat(e) && <Untested claim="bank.stereo-or-rate" />}
         {e.problem && (
           <span class="bad small">
             {" "}

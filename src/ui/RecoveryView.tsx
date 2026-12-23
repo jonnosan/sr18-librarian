@@ -13,12 +13,9 @@ import { download } from "./download";
 import { UnitLock } from "./guards";
 import { markSoundsChanged } from "./romMarks";
 import { DemoScreen, LoaderSend, type SendOutcome } from "./LoaderSend";
+import { Untested } from "./Untested";
 
 export const DEFAULT_SECTOR = 0x480000;
-
-function Untested() {
-  return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
-}
 
 function hx(n: number): string {
   return "0x" + n.toString(16).toUpperCase().padStart(7, "0");
@@ -164,7 +161,7 @@ export function RecoveryView(props: {
   return (
     <section class="card">
       <h2>
-        Recovery: rebuild one sound-ROM sector <Untested />
+        Recovery: rebuild one sound-ROM sector <Untested claim="recovery.browser" />
       </h2>
       <p>
         The unit says "assert" at boot after a write stopped part-way? The boot loader can rewrite one 128 KB sector

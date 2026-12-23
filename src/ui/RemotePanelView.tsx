@@ -4,7 +4,7 @@
  * they do:
  *
  * - the drawing: PanelFace.tsx (no MIDI; key down, key up, dial turned by n) and Lcd.tsx (the screen);
- * - where the indicators and lights live: src/write/display.ts (read from the firmware, untested on a unit);
+ * - where the indicators and lights live: src/write/display.ts (read from the firmware; claim `display.indicators`);
  * - the panel's description: panelLayout.ts (where everything sits, what may be sent, what may be held);
  * - the reads: panelPoll.ts (screen and run flag, under the unit's Web Lock taken only if free; paused while the
  *   tab is hidden, unless a key is held);
@@ -20,7 +20,9 @@ import { PanelFace, pendingText, type KeyState } from "./PanelFace";
 import type { Connection } from "./connection";
 import { PanelPoller, type PanelRead } from "./panelPoll";
 import { heldWhenPortWent, keysFor, type KeysState } from "./panelKeys";
-import { DIAL_KEYS, LATCHABLE, PADS, LATCH_HINT, LATCH_ONLY_NOTE, LATCH_TESTED, LATCH_UNTESTED, keyName } from "./panelLayout";
+import { LATCHABLE, PADS, LATCH_HINT, LATCH_ONLY_NOTE, keyName } from "./panelLayout";
+import { IfUntested, Untested, UntestedTag } from "./Untested";
+import { KEY_CLAIM_NAMES, isTested } from "../tested";
 import { KEYS } from "../write/stub";
 import { Lcd, screenWords } from "./Lcd";
 import { shownTempo, type Lamp } from "../write/display";
@@ -33,9 +35,6 @@ const KEY_LIGHTS = new Map<number, string>([
   [KEYS.PLAY as number, "PLAY"],
   [KEYS.MUTE as number, "MUTE"],
 ]);
-/** What the page draws from the firmware read alone (not yet read on a unit), for its label. */
-export const DISPLAY_UNTESTED =
-  "The indicators and lights are read from where the firmware keeps them (found off line in its code); not yet read on a unit through this page. Which word each indicator is on the glass is inferred (REVERB? and EQ/COMP? are guesses), and so is their layout here";
 
 export { POLL_MS, POLL_GAP_MS } from "./panelPoll";
 export { FOLLOW_MS, panelFor } from "./panelKeys";
@@ -49,6 +48,14 @@ function hidden(): boolean {
 }
 
 const PAD_CODES = PADS.map((p) => p.code);
+/** Whether any key's claim is still untested (the legend and the Details say so only then). */
+const anyKeyUntested = [...KEY_CLAIM_NAMES.keys()].some((c) => !TESTED_KEYS.has(c));
+/** The keys tried on a unit, by their printed names, PLAY (PAUSE) aside (its own sentence says what it did). */
+const testedKeyNames = [...TESTED_KEYS]
+  .filter((c) => c !== KEYS.PLAY)
+  .sort((x, y) => x - y)
+  .map(keyName)
+  .join(", ");
 
 const NO_KEYS: KeysState = { held: new Set(), latched: new Set(), pending: 0, sending: null, note: null, log: [], latchMode: false, stuck: null };
 
@@ -270,12 +277,10 @@ export function RemotePanelView(props: {
                 <span key={c}>
                   {i > 0 && ", "}
                   {keyName(c)}
-                  {!LATCH_TESTED.has(c) && (
-                    <>
-                      {" "}
-                      <span class="tag" title={LATCH_UNTESTED}>untested</span>
-                    </>
-                  )}
+                  <IfUntested claim={`latch:${c}`}>
+                    {" "}
+                    <Untested claim={`latch:${c}`} />
+                  </IfUntested>
                 </span>
               ))}{" "}
               down until you click it again. {LATCH_HINT}
@@ -288,7 +293,7 @@ export function RemotePanelView(props: {
         screen={<Lcd display={disp} screen={screen} stale={!fresh} />}
         lights={disp ? { rec: disp.leds.REC, tempoBeatMs: beat } : undefined}
         keyState={keyState}
-        dial={{ pending: keys.pending, disabled: why, untested: !TESTED_KEYS.has(DIAL_KEYS.inc) || !TESTED_KEYS.has(DIAL_KEYS.dec) }}
+        dial={{ pending: keys.pending, disabled: why, untested: !isTested("dial.inc-dec") }}
         onKeyDown={(code, o) => ctl.keyDown(code, o)}
         onKeyUp={(code) => ctl.keyUp(code)}
         onTurn={(n) => ctl.turn(n)}
@@ -301,15 +306,14 @@ export function RemotePanelView(props: {
         ) : (
           <span class="muted">The screen's indicators and the lights show after the first read. </span>
         )}
-        <span class="tag" title={DISPLAY_UNTESTED}>
-          untested
-        </span>
+        <Untested claim="display.indicators" />
       </p>
       <p class="muted small panel-legend">
-        <span>
-          <span class="legend-key" aria-hidden="true" /> dashed edge and dot: <span class="tag">untested</span> on a unit
-          so far
-        </span>
+        {anyKeyUntested && (
+          <span>
+            <span class="legend-key" aria-hidden="true" /> dashed edge and dot: <UntestedTag /> on a unit so far
+          </span>
+        )}
         <span>
           <span class="legend-key latched" aria-hidden="true" /> lit: held down
         </span>
@@ -342,8 +346,12 @@ export function RemotePanelView(props: {
       </p>
       <p class="note">
         Keys change the unit exactly as its own panel does, including erasing and saving. A key goes down when you
-        press it and up when you let go; a pad plays at one fixed level. The dial sends one INC or DEC press a step{" "}
-        <span class="tag">untested</span>: drag round it, use the mouse wheel or trackpad over it, or focus it and use
+        press it and up when you let go; a pad plays at one fixed level. The dial sends one INC or DEC press a step
+        <IfUntested claim="dial.inc-dec">
+          {" "}
+          <Untested claim="dial.inc-dec" />
+        </IfUntested>
+        : drag round it, use the mouse wheel or trackpad over it, or focus it and use
         the arrow keys. Steps wait their turn (shown on the dial) and are dropped on STOP, Release all, or when the unit
         goes.
       </p>
@@ -351,24 +359,39 @@ export function RemotePanelView(props: {
         <summary>Details</summary>
         <ul class="small">
           <li>
-            The screen is the unit's 24-character screen buffer as it is, other bytes shown as spaces. How the unit lays
-            out the characters past the 16th is <span class="tag">untested</span>.
+            The screen is the unit's 24-character screen buffer as it is, other bytes shown as spaces.
+            <IfUntested claim="display.chars-past-16">
+              {" "}
+              How the unit lays out the characters past the 16th is <Untested claim="display.chars-past-16" />.
+            </IfUntested>
           </li>
           <li>
             RECORD SETUP froze the unit twice, so it is never sent. COUNT and START are the footswitch inputs, not
             panel keys, so they are not drawn.
           </li>
           <li>
-            Every key's code comes from the firmware's own key table. PATTERN/SONG, DRUM SET, EFFECTS, ERASE, SAVE/COPY,
-            SYSTEM SETUP and REC have been tried on a unit, and PLAY (PAUSE) pauses a playing unit and has started a
-            stopped one (a song from its top is untested); the rest, STOP among them, are <span class="tag">untested</span>.
-            Which PAGE key is up and which is down is inferred from the manual.
+            Every key's code comes from the firmware's own key table. Tried on a unit: {testedKeyNames}.
+            {TESTED_KEYS.has(KEYS.PLAY as number) && " PLAY (PAUSE) pauses a playing unit and has started a stopped one."}
+            <IfUntested claim="play.song-from-top">
+              {" "}
+              PLAY starting a song from its top is <Untested claim="play.song-from-top" />.
+            </IfUntested>
+            {anyKeyUntested && (
+              <>
+                {" "}
+                The rest{TESTED_KEYS.has(KEYS.STOP as number) ? "" : ", STOP among them,"} are <UntestedTag />.
+              </>
+            )}
+            <IfUntested claim="page-keys.mapping"> Which PAGE key is up and which is down is inferred from the manual.</IfUntested>
           </li>
           <li>
             A key is pressed the way a finger presses it: the page clears its bit in the unit's idle key bytes (read
             first, put back from that read), and the unit's own key scan sees it held. No writer is loaded for keys.
-            Through this path MUTE held, and MUTE held while DRUM was pressed, were tried on a unit; every other key
-            is <span class="tag">untested</span> this way. INC, DEC and the PAGE keys repeat when held, so the page
+            Through this path MUTE held, and MUTE held while DRUM was pressed, were tried on a unit
+            <IfUntested claim="keys.idle-bytes">
+              ; every other key is <Untested claim="keys.idle-bytes" /> this way
+            </IfUntested>
+            . INC, DEC and the PAGE keys repeat when held, so the page
             always sends them as one short press.
           </li>
           <li>
@@ -378,7 +401,12 @@ export function RemotePanelView(props: {
             restarted or the page reconnects, and on reconnecting the page puts the bytes back before anything else.
           </li>
           <li>
-            The screen's indicators and the lights <span class="tag">untested</span>: each read takes the screen's two
+            The screen's indicators and the lights
+            <IfUntested claim="display.indicators">
+              {" "}
+              <Untested claim="display.indicators" />
+            </IfUntested>
+            : each read takes the screen's two
             indicator words with the text as it is on the glass now, the mask of what flashes, and the unit's 25 light
             states, where the firmware keeps them (found off line, in its code). Which segment is which word on the
             glass is inferred from the pages that light it; REVERB? and EQ/COMP? have no known text on the glass. The

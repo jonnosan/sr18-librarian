@@ -15,9 +15,10 @@
  *    level 0 (silent). A user Drum Set is a drum-kit file and a bass-program file with the same number.
  * 4. **The restore image** (`restore.syx`): the factory setup, the Drum Set and, unless `pattern` is false, a 1-bar
  *    empty pattern and a one-step song with the same number that select it. **It replaces every user pattern, song
- *    and Drum Set.** (`pattern: false`, the minimal image, is untested on a unit.)
+ *    and Drum Set.** (`pattern: false`, the minimal image, is untested on a unit: claim `bank.minimal-image`.)
  *
- * Untested on a unit: rates other than 22050 Hz, stereo WAVs, and the empty pads at level 0.
+ * Untested on a unit: rates other than 22050 Hz, stereo WAVs, and the empty pads at level 0 (claims
+ * `bank.stereo-or-rate`, `bank.empty-pad-level` in src/tested.ts).
  */
 import { DESC, FIXED_PITCH_BYTE, descriptor, pad as makePad, zone } from "../formats/keymap";
 import { pyJson, pyList, pyRepr } from "../formats/pyjson";

@@ -17,7 +17,8 @@ import { SimSR18 } from "../src/sim/sim";
 import { SR18 } from "../src/core/monitor";
 import { PanelKeys, panelFor } from "../src/ui/panelKeys";
 import { Panel } from "../src/write/panel";
-import { DIAL_MAX_PENDING, LATCHABLE, LATCH_HINT, LATCH_UNTESTED } from "../src/ui/panelLayout";
+import { DIAL_MAX_PENDING, LATCHABLE, LATCH_HINT } from "../src/ui/panelLayout";
+import { claim } from "../src/tested";
 import { UNIT_LOCK } from "../src/ui/guards";
 import { enterDemo, openTab, tab } from "./helpers";
 
@@ -126,7 +127,7 @@ describe("the latch", () => {
     const s = sim();
     expect([...LATCHABLE]).toEqual(["MUTE", "TAP", "ROLL", "ERASE", "REC", "SONG", "FILL"].map((k) => KEYS[k]));
     expect(text()).toContain(LATCH_HINT);
-    expect(root.querySelector(`.hold-bar .tag[title="${LATCH_UNTESTED}"]`)).not.toBeNull();
+    expect(root.querySelector(`.hold-bar .tag[title="Not yet tried on a unit: ${claim("latch:42")!.what}"]`)).not.toBeNull();
     expect(text()).toContain("holds MUTE, TAP TEMPO untested, ROLL untested");
     shiftClick(keyBtn(KEYS.MUTE!));
     await until(() => broadcasts(s).length === 1);

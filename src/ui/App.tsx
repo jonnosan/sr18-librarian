@@ -19,6 +19,7 @@ import { HelpView } from "./HelpView";
 import { CaptureCard, captureName } from "./CaptureCard";
 import { HEADER_NAMES } from "../core/monitor";
 import { Xr20Note, productText, type Found } from "./product";
+import { IfUntested, Untested } from "./Untested";
 
 const REAL = "midi";
 const TRIES = 3;
@@ -34,10 +35,6 @@ type Check =
   | { phase: "running"; attempt: number }
   | { phase: "done"; result: PingState; tries: number; port: string; cable?: CableResult | "running"; found?: Found }
   | { phase: "failed"; message: string };
-
-function Untested() {
-  return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
-}
 
 function monitorText(s: PingState): string {
   return s.state === "ok" ? `V2.07 monitor (${s.ver},${s.sig})` : s.state === "error" ? "error reply" : "no answer";
@@ -784,7 +781,7 @@ function StartView(props: {
       <h2>Still on stock firmware</h2>
       <p class="muted">
         V1.01 or V1.02 answers nothing over MIDI. The page builds V2.07 from Alesis' own 1.02 update file, in your
-        browser, and sends it to the unit. <span class="tag">untested on a unit</span>
+        browser, and sends it to the unit. <Untested claim="firmware.install-browser" />
       </p>
       <button class="primary big" disabled={props.busy} title={props.busyTitle} onClick={props.onFirmware}>
         Put V2.07 on it
@@ -850,7 +847,7 @@ function BrowserStop({ reason }: { reason: "no-webmidi" | "safari" | "insecure" 
   return (
     <div class="note bad stop" role="alert">
       <b>This browser can't talk MIDI.</b> {text} The Demo unit still works here. (Firefox has Web MIDI behind a
-      site permission: <Untested />.)
+      site permission<IfUntested claim="midi.permission">: <Untested claim="midi.permission" /></IfUntested>.)
     </div>
   );
 }
@@ -988,7 +985,7 @@ function ProductFacts({ found }: { found?: Found }) {
       {id.key === "xr20" && (
         <>
           {" "}
-          <Untested />
+          <Untested claim="xr20" />
         </>
       )}{" "}
       <span class="muted small" title={`product byte ${id.byte}; the reply carried the ${id.header ? HEADER_NAMES[id.header] : "?"} header`}>
@@ -1017,7 +1014,7 @@ function CableView({ cable }: { cable?: CableResult | "running" }) {
         : "No echo. With MIDI THRU off on the SR-18 that is expected and tells nothing; with it on, a cable is missing or in the wrong socket (SR-18 OUT to interface IN, interface OUT to SR-18 IN).";
   return (
     <p>
-      Cable test <Untested />: the page sent one message that the SR-18 echoes back when its MIDI THRU is on. {verdict}
+      Cable test <Untested claim="cable.thru-test" />: the page sent one message that the SR-18 echoes back when its MIDI THRU is on. {verdict}
     </p>
   );
 }

@@ -7,10 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { DumpCatcher, dumpSyx, type CapturedDump } from "../core/capture";
 import { demoDump, type Connection } from "./connection";
 import { download } from "./download";
-
-function Untested() {
-  return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
-}
+import { Untested } from "./Untested";
 
 export function stamp(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -72,7 +69,7 @@ export function CaptureCard({
       {!compact && (
         <>
           <h2>
-            User-memory backup: your patterns, songs and Drum Sets <Untested />
+            User-memory backup: your patterns, songs and Drum Sets <Untested claim="capture.send-out" />
           </h2>
           <p>
             The SR-18 can send all its user patterns, songs and Drum Sets out of its MIDI OUT. This page listens and
@@ -110,7 +107,7 @@ export function CaptureCard({
           </p>
           {dump.versions.length > 0 && (
             <p>
-              Its header names {dump.versions.join(", ")} <Untested /> (on V1.02 these are the firmware and boot
+              Its header names {dump.versions.join(", ")} <Untested claim="capture.header-version" /> (on V1.02 these are the firmware and boot
               versions).
             </p>
           )}

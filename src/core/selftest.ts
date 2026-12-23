@@ -4,7 +4,7 @@
  * The message uses manufacturer ID 0x7D (non-commercial), so no device acts on it. With the SR-18's MIDI THRU on
  * (or an interface routing in to out), what we send comes straight back: once means the cable loop is whole and
  * there is no feedback loop; more than once means a loop somewhere; none means THRU is off or a cable is missing.
- * Untested on a unit.
+ * Untested on a unit (claim `cable.thru-test` in src/tested.ts).
  */
 import type { Port } from "./port";
 import { sleep } from "./port";

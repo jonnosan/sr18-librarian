@@ -3,7 +3,7 @@
  * page listens: the `04` header, the `05` packets, the `06` end. The result is the .syx the unit's own restore
  * takes, kept in this tab's memory and offered for download. Nothing is sent to the unit.
  *
- * Untested on a unit through the browser. The format is from captures of a V1.02 unit; what a V2.07 unit puts in
+ * Untested on a unit through the browser (claims `capture.send-out`, `capture.header-version` in src/tested.ts). The format is from captures of a V1.02 unit; what a V2.07 unit puts in
  * the 04 header (its version strings) is not yet seen.
  */
 import { DATA, END, HEADER, command, endCount, packetOk, payload, unpackK1 } from "../formats/sr18file";

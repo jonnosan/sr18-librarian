@@ -3,7 +3,7 @@
  * - **My user-memory backup .syx**: a SEND OUT MIDI dump (captured in this session, kept in this browser, or a
  *   file chosen) checked as the unit's own restore would (`restoreImage`: header, packets, end count, a file system
  *   the unit keeps whole) and anything else refused, then written into the serial flash and read back (`restore`).
- *   Untested on a unit (V11).
+ *   Untested on a unit (V11; claim `restore.user-memory` in src/tested.ts).
  * - **Factory sound ROM**: `factoryRom` reports the sectors that differ from the ROM backup, then (on "go") puts
  *   them back, journalled; a stop is run again from the report. The foreign-dump guard refuses a backup that is not
  *   this unit's.
@@ -25,7 +25,8 @@ import { DEMO_BACKUP_REFUSED, isDemoBackup, savedBuilds } from "./bankflow";
 import type { Connection } from "./connection";
 import { yieldToPage } from "./guards";
 import { markSoundsChanged } from "./romMarks";
-import { Bar, DemoAfterWrite, StubChoice, Untested, hx7, sectorEta, useWriteGuards } from "./WriteParts";
+import { Bar, DemoAfterWrite, StubChoice, hx7, sectorEta, useWriteGuards } from "./WriteParts";
+import { Untested } from "./Untested";
 
 export const FACTORY_JOURNAL = "factory-journal.json";
 
@@ -303,7 +304,7 @@ export function RestoreView(props: {
     <>
       <section class="card">
         <h2>
-          Restore my patterns &amp; songs (user memory) <Untested />
+          Restore my patterns &amp; songs (user memory) <Untested claim="restore.user-memory" />
         </h2>
         <p>
           Writes a saved copy of the unit's user memory (a SEND OUT MIDI .syx) back into the unit, replacing every user

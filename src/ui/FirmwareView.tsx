@@ -22,7 +22,8 @@ import { UnitLock } from "./guards";
 import { DemoScreen, LoaderSend, type SendOutcome } from "./LoaderSend";
 import type { Stores } from "../rom/dumpstore";
 import { StockCheck, type StockGate } from "./StockCheck";
-import { XR20_FIRMWARE, XR20_UNTESTED, isXr20, type Found } from "./product";
+import { XR20_FIRMWARE, Xr20Lead, isXr20, type Found } from "./product";
+import { Untested } from "./Untested";
 
 type Target = { what: "V2.07" | "stock 1.02"; bytes: Uint8Array; name: string };
 
@@ -261,7 +262,7 @@ export function FirmwareView(props: {
             disabled={holding}
             onChange={() => setGoal("revert")}
           />{" "}
-          Go back to stock 1.02 <Untested />
+          Go back to stock 1.02 <Untested claim="firmware.revert" />
         </label>
       </fieldset>
 
@@ -271,7 +272,7 @@ export function FirmwareView(props: {
       </p>
       {isXr20(props.found ?? null) && (
         <p class="note xr20">
-          <b>{XR20_UNTESTED}</b> {XR20_FIRMWARE}
+          <Xr20Lead /> {XR20_FIRMWARE}
         </p>
       )}
       <div class="row">
@@ -421,10 +422,6 @@ export function FirmwareView(props: {
 
     </section>
   );
-}
-
-function Untested() {
-  return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
 }
 
 function CheckResult({ check, want, goBackup }: { check: Check; want: Target["what"]; goBackup?: () => void }) {

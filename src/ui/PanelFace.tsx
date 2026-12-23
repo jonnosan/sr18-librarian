@@ -16,6 +16,7 @@
 import type { ComponentChildren } from "preact";
 import type { Lamp } from "../write/display";
 import { lampClass } from "./Lcd";
+import { Untested } from "./Untested";
 import { useRef, useState } from "preact/hooks";
 import {
   DIAL,
@@ -379,7 +380,7 @@ export function PanelFace(props: {
           <div class="dial" style={{ ...at(top, [DIAL.cx - DIAL.d / 2, 5.6, DIAL.cx + DIAL.d / 2, 37.5]), ...dialSize }}>
             <Dial dial={props.dial} onTurn={props.onTurn} />
             <span class="diall">
-              VALUE / TEMPO{props.dial.untested && " "}{props.dial.untested && <span class="tag" title="INC and DEC have not been tried on a unit">untested</span>}
+              VALUE / TEMPO{props.dial.untested && " "}{props.dial.untested && <Untested claim="dial.inc-dec" />}
             </span>
           </div>
         </Group>

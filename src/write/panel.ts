@@ -3,7 +3,7 @@
  * same frames in the same order, which vectors/panel.json checks byte for byte.
  *
  * - The screen is one 24-byte peek of the screen buffer; printable ASCII is kept, anything else shown as a space.
- *   Only its first 16 characters have been read on a unit: the layout past them is untested.
+ *   Only its first 16 characters have been read on a unit: the layout past them is untested (claim `display.chars-past-16`).
  * - Running is one 1-byte peek of the run flag.
  * - A key goes through the app's idle key bytes (`keys.ts`, jtx-remote `sr18_keys`): its bit cleared, the firmware's
  *   own debounce makes the key-down with a real held bit, the byte put back makes the key-up. No writer, no call
@@ -136,7 +136,7 @@ export class Panel {
 /**
  * One poll of the panel, four peeks: the indicator words with the glass text (the screen as it is on the glass now,
  * 24 bytes unstripped, its fields at the firmware's offsets), the blink mask, the light states (`display.ts`: where
- * they live is read from the firmware, untested on a unit), then the run flag.
+ * they live is read from the firmware, untested on a unit: claim `display.indicators`), then the run flag.
  */
 export async function readPanel(d: StubHost): Promise<{ screen: string; running: boolean; display: DisplayState }> {
   const [a, b, c] = await readDisplayRaw(d);

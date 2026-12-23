@@ -12,12 +12,9 @@ import { timedOutput } from "./connection";
 import { KeepAwake, UnitLock, warnOnLeave } from "./guards";
 import { lagMeter } from "../core/port";
 import { duration } from "./BackupView";
+import { IfUntested, Untested } from "./Untested";
 
 export type SendOutcome = { ok: true } | { ok: false; sent: number; total: number; message: string };
-
-function Untested() {
-  return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
-}
 
 /** The unit's screen, for a Demo unit: what the real one would show. */
 export function DemoScreen({ conn }: { conn: Connection }) {
@@ -179,8 +176,11 @@ export function LoaderSend(props: {
             ) : (
               <>
                 The browser slowed this tab, so the gaps between messages grew by {(lagMs / 1000).toFixed(1)} s in all
-                (messages are never bunched). Whether the boot loader minds long gaps is <Untested />: keep the tab in
-                front until it is done.
+                (messages are never bunched).{" "}
+                <IfUntested claim="loader.long-gaps">
+                  Whether the boot loader minds long gaps is <Untested claim="loader.long-gaps" />.{" "}
+                </IfUntested>
+                Keep the tab in front until it is done.
               </>
             )}
           </p>
@@ -227,9 +227,11 @@ export function LoaderSend(props: {
         </span>
       </div>
       {props.kind === "recovery" && (
-        <p class="muted small">
-          A recovery from the browser is <Untested /> on a unit.
-        </p>
+        <IfUntested claim="recovery.browser">
+          <p class="muted small">
+            A recovery from the browser is <Untested claim="recovery.browser" /> on a unit.
+          </p>
+        </IfUntested>
       )}
       {note && <p class="bad">{note}</p>}
     </div>

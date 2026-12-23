@@ -14,6 +14,8 @@ import { KeepAwake, persistStorage, warnOnLeave, withUnitLock, yieldToPage } fro
 import { UnitPlaying, refuseIfPlaying } from "../write/panel";
 import { running as unitRunning } from "../write/stub";
 import { PlayingNote } from "./playing";
+import { IfUntested, Untested } from "./Untested";
+import { isTested } from "../tested";
 
 const TOTAL = NUM_BANKS * BANK_BYTES;
 const UNIT_RATE = 1.47 * 1024; // bytes a second over DIN MIDI, as measured with the CLI
@@ -46,10 +48,6 @@ export function duration(s: number): string {
 export function safeLabel(raw: string): string {
   const s = raw.replace(/[\\/:*?"<>|\x00-\x1f]+/g, "-").trim().slice(0, 60).trim();
   return !s || s === "." || s === ".." ? "My SR-18" : s;
-}
-
-function Untested() {
-  return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
 }
 
 export function BackupView(props: {
@@ -450,10 +448,17 @@ export function BackupView(props: {
           </button>
         </p>
       )}
-      <p class="muted">
-        The check of each sector against the unit's own hash is <Untested /> on a unit through the browser; so is the
-        rate over hours in a tab.
-      </p>
+      {(!isTested("backup.sector-hash") || !isTested("backup.rate-hours")) && (
+        <p class="muted">
+          <IfUntested claim="backup.sector-hash">
+            The check of each sector against the unit's own hash is <Untested claim="backup.sector-hash" /> on a unit
+            through the browser.{" "}
+          </IfUntested>
+          <IfUntested claim="backup.rate-hours">
+            The rate over hours in a tab is <Untested claim="backup.rate-hours" />.
+          </IfUntested>
+        </p>
+      )}
     </section>
   );
 }

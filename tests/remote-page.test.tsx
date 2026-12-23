@@ -499,7 +499,7 @@ describe("the Panel's screen indicators and lights, from the Demo unit's model",
     expect(keyBtn(KEYS.A!).querySelector(".keyled")!.className).toContain("lit");
     expect(keyBtn(KEYS.PLAY!).querySelector(".keyled")!.className).not.toContain("lit");
     expect(keyBtn(KEYS.PAD1!).className).toContain("light-on"); // stopped: every pad lit (the firmware's rule)
-    expect(root.querySelector(".screen-words .tag")!.getAttribute("title")).toContain("not yet read on a unit");
+    expect(root.querySelector(".screen-words .tag")!.getAttribute("title")).toContain("read from where the firmware keeps them");
   });
 
   it("MUTE held + DRUM: DRUMS flashes and the MUTE light flashes; PLAY: its light, the TEMPO light pulses at the tempo", async () => {

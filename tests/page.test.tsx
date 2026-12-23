@@ -70,7 +70,7 @@ describe("F1 page with the Demo units", () => {
     await enterDemo(root);
     expect(root.textContent).toContain("Alesis SR-18");
     expect(root.querySelector('[title="product byte 0; the reply carried the SR-18 header"]')).not.toBeNull();
-    expect(root.textContent).not.toContain("Akai XR20: untested on a unit");
+    expect(root.textContent).not.toContain("Akai XR20:");
   });
 
   it("an Akai XR20: detected, labelled untested, every tab still offered", async () => {
@@ -80,7 +80,7 @@ describe("F1 page with the Demo units", () => {
     expect(root.querySelector('[title="product byte 1; the reply carried the XR20 header"]')).not.toBeNull();
     expect(root.querySelector("header .status")!.textContent).toBe("XR20 on V2.07 ✓");
     expect(root.querySelector("header .status")!.getAttribute("title")).toContain("Akai XR20");
-    expect(root.querySelector("main .note.xr20")!.textContent).toContain("Akai XR20: untested on a unit.");
+    expect(root.querySelector("main .note.xr20")!.textContent).toContain("Akai XR20: untested Every step works on it");
     expect(root.textContent).not.toContain("Refused");
     for (const t of ["Sounds", "Drum Sets", "Backup & restore", "Firmware"]) expect(tab(root, t).disabled).toBe(false);
     // another unit forgets it

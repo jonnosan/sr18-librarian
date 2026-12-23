@@ -14,10 +14,8 @@ import { Program, KIT, fileKey, padName } from "../formats/sr18file";
 import { readWav } from "../formats/wavread";
 import { play } from "./LibraryView";
 import type { UnitReady } from "./bankflow";
+import { IfUntested, Untested } from "./Untested";
 
-export function Untested() {
-  return <span class="tag" title="Not yet tried on a real unit through the browser">untested</span>;
-}
 
 export const hx7 = (n: number): string => "0x" + n.toString(16).toUpperCase().padStart(7, "0");
 
@@ -36,8 +34,8 @@ export function StubChoice(props: { stub: Stub; setStub: (s: Stub) => void; disa
       <label>
         <input type="radio" name="stub" checked={props.stub === V2} onChange={() => props.setStub(STUBS.v2)} />
         <span>
-          <b>v2</b>, absolute offsets <Untested />: it selects the bank itself with interrupts off and refuses anything
-          below the sound ROM. Not yet run on a unit.
+          <b>v2</b>, absolute offsets <Untested claim="stub.v2" />: it selects the bank itself with interrupts off and
+          refuses anything below the sound ROM.<IfUntested claim="stub.v2"> Not yet run on a unit.</IfUntested>
         </span>
       </label>
     </fieldset>

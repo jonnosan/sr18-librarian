@@ -24,10 +24,11 @@
  *   unit next answers, on Release all, and by the tab closing or the port going, so a byte is never forgotten.
  * - **The dial.** Each step is one press of INC or DEC (`DIAL_KEYS`). Steps add up into one signed count (a step
  *   back cancels a step on), at most `DIAL_MAX_PENDING` either way; one press is sent only once the last has been
- *   answered, so a fast spin never piles up. INC and DEC are untested on a unit. While TAP is held they edit the tempo.
+ *   answered, so a fast spin never piles up. INC and DEC are untested on a unit (claim `dial.inc-dec`, src/tested.ts). While TAP is held they edit the tempo.
  */
 import { later } from "../core/timer";
 import { KEYS, TESTED_KEYS, running } from "../write/stub";
+import { isTested } from "../tested";
 import { Panel, readPanel } from "../write/panel";
 import { AUTO_REPEAT, IDLE, StuckKey, where, type Flipped } from "../write/keys";
 import type { Connection } from "./connection";
@@ -664,7 +665,7 @@ export class PanelKeys {
     const untested = pausing
       ? ""
       : code === KEYS.PLAY
-        ? ` (code ${code} has started a stopped unit; a song from its top is untested)`
+        ? isTested("play.song-from-top") ? "" : ` (code ${code} has started a stopped unit; a song from its top is untested)`
         : TESTED_KEYS.has(code) ? "" : ` (code ${code}, untested)`;
     if (run.running === want) {
       line.note = want ? "the unit is playing" : pausing ? "the unit paused" : "the unit stopped";

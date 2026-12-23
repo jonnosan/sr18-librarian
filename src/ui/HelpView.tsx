@@ -5,6 +5,8 @@
  */
 import type { ComponentChildren } from "preact";
 import type { Tab } from "./App";
+import { CLAIMS, LATCH_CLAIM_NAMES, LATCH_TESTED, isTested } from "../tested";
+import { IfUntested, Untested, UntestedTag } from "./Untested";
 
 export const HELP_LINKS = {
   me: "https://github.com/jonnosan",
@@ -52,7 +54,39 @@ function A(props: { href: string; children: ComponentChildren }) {
   );
 }
 
-const T = () => <span class="tag">untested</span>;
+/** Help's "Tried on a unit": every claim of src/tested.ts, the tried ones with when and how. */
+export function TriedList() {
+  const tried = CLAIMS.filter((c) => isTested(c.id));
+  const notYet = CLAIMS.filter((c) => !isTested(c.id));
+  return (
+    <>
+      <p>
+        Everything this page says about a real unit, and whether it has been tried on one. The Demo unit doesn't
+        count. {tried.length} of {CLAIMS.length} have been.
+      </p>
+      <h4>Tried</h4>
+      <ul class="tried">
+        {tried.map((c) => (
+          <li key={c.id} id={`claim-${c.id}`}>
+            {c.what}: {c.tested?.how} ({c.tested?.date}).
+          </li>
+        ))}
+      </ul>
+      <h4>Not yet tried</h4>
+      <ul class="not-tried">
+        {notYet.map((c) => (
+          <li key={c.id} id={`claim-${c.id}`}>
+            {c.what}.
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** The held keys tried on a unit, by name ("MUTE"). */
+const heldTried = [...LATCH_CLAIM_NAMES].filter(([c]) => LATCH_TESTED.has(c)).map(([, n]) => n);
+const heldUntested = [...LATCH_CLAIM_NAMES.keys()].some((c) => !LATCH_TESTED.has(c));
 
 export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: string) => void }) {
   /** A tab (and a place in it) named in the text: a link when the page can go there. */
@@ -74,6 +108,7 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
           ["v207", "What V2.07 adds"],
           ["firmware", "Firmware"],
           ["limits", "Limits"],
+          ["tried", "Tried on a unit"],
           ["nothing", "Nothing happens?"],
           ["more", "More"],
           ["credits", "Credits"],
@@ -107,7 +142,12 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
           picks a port for you, and never changes it by itself.
         </p>
         <p>
-          <b>Browser:</b> Chrome or Edge on a desktop or laptop computer. Firefox <T /> needs a site permission for MIDI.
+          <b>Browser:</b> Chrome or Edge on a desktop or laptop computer. Firefox
+          <IfUntested claim="midi.permission">
+            {" "}
+            <Untested claim="midi.permission" />
+          </IfUntested>{" "}
+          needs a site permission for MIDI.
           Safari (Mac, iPhone, iPad) has no Web MIDI: only the Demo unit works there.
         </p>
         <p>
@@ -137,7 +177,12 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
             press DRUM, PERC or BASS to mute that layer; hold TAP and turn the dial to change the tempo.
           </li>
           <li>
-            <b>The VALUE / TEMPO dial</b> <T />: drag round it, use the mouse wheel or trackpad over it, or click it and
+            <b>The VALUE / TEMPO dial</b>
+            <IfUntested claim="dial.inc-dec">
+              {" "}
+              <Untested claim="dial.inc-dec" />
+            </IfUntested>
+            : drag round it, use the mouse wheel or trackpad over it, or click it and
             use the arrow keys. Each step is one press of INC or DEC; steps wait their turn and the number on the dial
             shows how many are still to go.
           </li>
@@ -151,9 +196,10 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
           </li>
           <li>
             <b>
-              <T />
+              <UntestedTag />
             </b>{" "}
-            marks everything not yet tried on a real SR-18 through this page. The Demo unit doesn't count.
+            marks everything not yet tried on a real SR-18 through this page. The Demo unit doesn't count. Tried on a
+            unit, below, lists every claim the page makes.
           </li>
         </ul>
       </Sec>
@@ -182,17 +228,17 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
           <li>
             <b>Update to V2.07:</b> the <To t="firmware" at="fw-file">Firmware tab</To>. You choose Alesis' 1.02 update file; the page builds V2.07 from it in the
             browser and checks it. Then: switch the unit off, hold REC, switch it on (the screen says Download Ready),
-            and the page sends it, about 3 minutes. <T />
+            and the page sends it, about 3 minutes. <Untested claim="firmware.install-browser" />
           </li>
           <li>
             <b>Go back to stock 1.02:</b> the <To t="firmware" at="fw-goal">Firmware tab, "Go back to stock 1.02"</To>. The page first checks that the factory sounds
             are as they came: stock 1.02 can't put them back, so anything you changed must be put back first (
-            <To t="backup" at="restore">Backup &amp; restore → Factory sound ROM</To>). <T />
+            <To t="backup" at="restore">Backup &amp; restore → Factory sound ROM</To>). <Untested claim="firmware.revert" />
           </li>
           <li>
             <b>Recovery:</b> if the unit stops at start-up after a write that stopped part-way,{" "}
             <To t="firmware" at="recovery">Recovery, in the Firmware tab</To>, rewrites
-            the part of the sounds that broke, through Download Ready, from your ROM backup. <T />
+            the part of the sounds that broke, through Download Ready, from your ROM backup. <Untested claim="recovery.browser" />
           </li>
           <li>
             <b>This page:</b> version {typeof __PAGE_VERSION__ === "string" ? __PAGE_VERSION__ : "dev"}.
@@ -202,8 +248,27 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
 
       <Sec id="limits" title="Limits">
         <ul>
-          <li>The Panel's indicators and lights are read where the firmware keeps them, untested on a unit; the TEMPO light is drawn from the tempo, since its pulses are too short to read; whether the pads light up on an SR-18 is not checked.</li>
-          <li>Pads play at one fixed level from the page; only MUTE has been held on a unit (the other held keys are untested); RECORD SETUP is never sent (it froze a unit).</li>
+          <li>
+            The Panel's indicators and lights are read where the firmware keeps them
+            <IfUntested claim="display.indicators">
+              , <Untested claim="display.indicators" /> on a unit
+            </IfUntested>
+            ; the TEMPO light is drawn from the tempo, since its pulses are too short to read.
+            <IfUntested claim="pads.light">
+              {" "}
+              Whether the pads light up on an SR-18 is <Untested claim="pads.light" />.
+            </IfUntested>
+          </li>
+          <li>
+            Pads play at one fixed level from the page. Held down from the page on a unit:{" "}
+            {heldTried.length ? heldTried.join(", ") : "none yet"}
+            {heldUntested && (
+              <>
+                ; the other held keys are <UntestedTag />
+              </>
+            )}
+            . RECORD SETUP is never sent (it froze a unit).
+          </li>
           <li>
             After a key, the page can tell only whether the unit plays or not: it can't see what else the key did, except
             on the screen.
@@ -215,8 +280,18 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
             The page can't tell a unit on stock firmware from a missing cable unless the SR-18's MIDI THRU is on (step
             1's cable test uses it). It can't see other MIDI gear on the same cable.
           </li>
-          <li>The Akai XR20 (the same board) is recognised; everything on it is <T />.</li>
+          <li>
+            The Akai XR20 (the same board) is recognised
+            <IfUntested claim="xr20">
+              ; everything on it is <Untested claim="xr20" />
+            </IfUntested>
+            .
+          </li>
         </ul>
+      </Sec>
+
+      <Sec id="tried" title="Tried on a unit">
+        <TriedList />
       </Sec>
 
       <Sec id="nothing" title="Nothing happens?">

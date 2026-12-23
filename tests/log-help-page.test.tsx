@@ -132,7 +132,7 @@ describe("Help", () => {
     ([...root.querySelectorAll(".start button")].find((b) => b.textContent === "Help") as HTMLButtonElement).click();
     await until(() => !!root.querySelector(".help"));
     const heads = [...root.querySelectorAll(".help h3")].map((h) => h.textContent);
-    expect(heads).toEqual(["Start", "Controls", "What V2.07 adds", "Firmware", "Limits", "Nothing happens?", "More", "Credits", "Privacy"]);
+    expect(heads).toEqual(["Start", "Controls", "What V2.07 adds", "Firmware", "Limits", "Tried on a unit", "Nothing happens?", "More", "Credits", "Privacy"]);
     const t = root.querySelector(".help")!.textContent!;
     for (const s of [
       "Try the demo unit",
