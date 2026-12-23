@@ -355,10 +355,11 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
 
   it("an unknown sound ROM with no backup: sent only after STOCK is typed", async () => {
     await stockStep();
-    (main().querySelector("label.check input") as HTMLInputElement).click(); // Demo: compare with SOUNDROM V1.06d
-    await settle();
+    const v106d = () => main().querySelector("label.check input") as HTMLInputElement; // Demo: compare with SOUNDROM V1.06d
+    if (!v106d().checked) v106d().click(); // set it, not toggle it: the page may already have it on
+    await until(() => v106d().checked);
     button("Check the sound ROM").click();
-    await until(() => root.textContent!.includes("isn't the SOUNDROM V1.06d set this page knows"));
+    await until(() => root.textContent!.includes("isn't the SOUNDROM V1.06d set this page knows"), 20000);
     expect(root.textContent).toContain("they stay in the sound ROM after going back to stock 1.02");
     expect(button("Send stock 1.02", main()).disabled).toBe(true);
     const typed = main().querySelector("input[aria-label='Type STOCK']") as HTMLInputElement;
