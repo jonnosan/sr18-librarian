@@ -493,7 +493,8 @@ describe("the Panel's screen indicators and lights, from the Demo unit's model",
     expect(seg("PATTERN")!.className).toContain("on");
     expect(seg("SONG")!.className).toContain("off");
     expect(seg("DRUMS")!.className).toContain("on");
-    expect(seg("1/16")!.className).toContain("on");
+    expect(root.querySelector(".lcd-q")!.getAttribute("data-quantize")).toBe("1/16");
+    expect(root.querySelectorAll(".lcd-note .seg.on")).toHaveLength(3); // the note and two flags
     expect(text()).toContain("On the unit: PATTERN · pattern 00 · tempo 120 · DRUMS lit (drums selected) · quantize 1/16 · swing OFF");
     expect(keyBtn(KEYS.A!).querySelector(".keyled")!.className).toContain("lit");
     expect(keyBtn(KEYS.PLAY!).querySelector(".keyled")!.className).not.toContain("lit");

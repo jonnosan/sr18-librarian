@@ -368,35 +368,49 @@ label > select { flex: 0 1 auto; min-width: 0; text-overflow: ellipsis; }
 .pad .acts { white-space: normal; }
 
 /* The screen drawn from the unit's read (Lcd.tsx): dot-matrix text, 7-segment numbers, fixed indicators. */
-.lcdbox:has(.lcd) { padding: 3% 3.5%; align-items: stretch; }
+.lcdbox:has(.lcd) { padding: 2.5% 3%; align-items: stretch; }
 .lcd {
-  display: flex; flex-direction: column; justify-content: space-between; gap: 2px; width: 100%; min-width: 0;
-  color: var(--lcd-text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  container-type: inline-size; display: grid; grid-template-columns: 57fr 43fr; width: 100%; min-width: 0; align-self: center;
+  color: var(--lcd-text); font-family: Arial, Helvetica, system-ui, sans-serif; --rule: 1.5px solid currentColor;
 }
 .lcd.stale { color: var(--lcd-stale); }
-.lcd-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 0.7em; min-width: 0; }
-.lcd .seg { font-size: clamp(8px, 1.08cqi, 12px); font-weight: 700; letter-spacing: 0.03em; line-height: 1.15; white-space: nowrap; }
-.lcd .seg.off { opacity: 0.16; }
+.lcd .seg { font-size: clamp(6px, 2.6cqi, 12px); font-weight: 700; letter-spacing: 0.01em; line-height: 1.1; white-space: nowrap; }
+.lcd svg .seg { fill: currentColor; }
+.lcd .seg.off { opacity: 0.14; }
 .lcd .seg.blink { animation: lcd-blink 748ms steps(1, end) infinite; }
-@keyframes lcd-blink { 50% { opacity: 0.16; } }
-.lcd-main { align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 0.5em; }
+@keyframes lcd-blink { 50% { opacity: 0.14; } }
+.lcd-stack { display: inline-flex; flex-direction: column; line-height: 1; }
+.lcd-stack > span { display: inline-flex; gap: 0.3em; }
+.lcd-l { display: flex; flex-direction: column; min-width: 0; padding-right: 2cqi; }
 .lcd-dm {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; font-weight: 600;
-  font-size: clamp(12px, 2.25cqi, 24px); line-height: 1.1; padding: 0.05em 0.15em; border-radius: 2px;
-  background: color-mix(in srgb, var(--lcd-text) 7%, transparent);
+  font-size: clamp(11px, 7.6cqi, 40px); line-height: 1.05; letter-spacing: 0.02em;
 }
-.lcd-dm1 { font-size: clamp(10px, 1.7cqi, 18px); }
-.lcd-num { display: inline-flex; align-items: center; gap: 0.4em; margin-left: auto; }
-.lcd-pu { display: inline-flex; flex-direction: column; line-height: 1; }
+.lcd-l2 { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.4em; }
+.lcd-ab2 { margin-top: 0.3em; }
+.lcd-modes { display: flex; flex-direction: column; border-top: var(--rule); border-bottom: var(--rule); margin-top: 0.4cqi; padding: 0.3cqi 0; margin-right: -2cqi; }
+.lcd-mrow { display: flex; justify-content: space-between; gap: 0.5em; }
+.lcd-mrow2 { justify-content: space-around; padding-right: 4%; }
+.lcd-bot { display: grid; grid-template-columns: 22fr 44fr 40fr; grid-template-rows: auto auto; margin-right: -2cqi; }
+.lcd-bot > span { padding: 0.4cqi 0.8cqi; min-width: 0; }
+.lcd-q { grid-row: 1 / 3; border-right: var(--rule); display: flex; flex-direction: column; align-items: flex-start; padding-left: 0 !important; }
+.lcd-qv { display: flex; align-items: center; gap: 0.6cqi; }
+.lcd-note { width: 3.6cqi; height: auto; min-width: 8px; max-width: 20px; }
+.lcd-sw { display: flex; flex-direction: column; align-items: center; border-bottom: var(--rule); }
+.lcd-sw-v { display: flex; gap: 0.6em; }
+.lcd-pp { border-left: var(--rule); border-bottom: var(--rule); display: flex; align-items: center; }
+.lcd-dp { display: flex; gap: 0.3em; align-items: flex-start; border-right: var(--rule); }
+.lcd-bass { display: flex; flex-direction: column; }
+.lcd-bass > span { white-space: nowrap; }
+.lcd-r { display: flex; flex-direction: column; border-left: var(--rule); padding-left: 2cqi; min-width: 0; }
+.lcd-sp { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 0.1em 1em; }
+.lcd-n2 { display: flex; align-items: center; gap: 0.5em; border-bottom: var(--rule); padding-bottom: 0.4cqi; }
+.lcd-ed { border-bottom: var(--rule); padding: 0.5cqi 0; }
+.lcd-pt { display: flex; gap: 1.2em; margin-top: 0.4cqi; }
 .lcd-7seg {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; font-weight: 800;
-  font-size: clamp(14px, 2.6cqi, 28px); line-height: 1; font-style: italic; letter-spacing: 0.04em;
+  font-size: clamp(14px, 9cqi, 44px); line-height: 1; font-style: italic; letter-spacing: 0.04em;
 }
-.lcd-grp { display: inline-flex; gap: 0.35em; align-items: baseline; }
-.lcd-n3 { margin-left: auto; align-items: center; }
-.lcd-n3-labels { display: inline-flex; flex-direction: column; line-height: 1; }
-.lcd-cap { font-size: clamp(7px, 0.8cqi, 10px); opacity: 0.6; font-style: italic; }
-.lcd-val { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .screen-words { font-size: 1rem; margin: 6px 0; }
 .screen-words b { color: var(--text); }
 
@@ -419,13 +433,6 @@ label > select { flex: 0 1 auto; min-width: 0; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: reduce) {
   .lcd .seg.blink { animation-duration: 1.5s; }
   .lamp.flash, .sr18 .keyled.flash, .sr18 .padkey.light-flash { animation-duration: 1.5s; }
-}
-@container (max-width: 639px) {
-  .lcd .seg { font-size: clamp(8px, 2.6cqi, 11px); }
-  .lcd-dm { font-size: clamp(14px, 5.2cqi, 22px); }
-  .lcd-dm1 { font-size: clamp(11px, 3.8cqi, 17px); }
-  .lcd-7seg { font-size: clamp(16px, 6cqi, 26px); }
-  .lcd-cap { font-size: 8px; }
 }
 
 /* The start screen, the status line and the one tab bar (App.tsx). */

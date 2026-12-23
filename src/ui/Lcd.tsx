@@ -5,8 +5,8 @@
  * FILL). An indicator that is off is drawn faint, as on the glass; one that flashes flashes (the page's own blink
  * clock, about 0.37 s on and off, from the firmware's code; not measured).
  *
- * Where the indicators sit on the glass is the page's own arrangement, not the unit's: which bit is which word is
- * read from the firmware, the words themselves inferred. Drawing only: no MIDI here.
+ * Where the indicators sit follows the "display layout" drawing in the SR-18 reference manual; which bit lights which
+ * word is read from the firmware, the words themselves inferred. Drawing only: no MIDI here.
  */
 import type { ComponentChildren } from "preact";
 import { shownTempo, type DisplayState, type Lamp } from "../write/display";
@@ -38,96 +38,148 @@ function S(props: { s: Seg; children: ComponentChildren; title?: string; class?:
 
 const SWINGS = ["54%", "58%", "62%", "OFF"];
 
-/** The screen. `screen` (24 characters) is shown when there is no decoded read yet. */
+
+/** How many flags the quantize note has, by its value (the glass draws a note with up to three flags, and a 3 for triplets). */
+const FLAGS: Record<string, number> = { "1/4": 0, "1/8": 1, "1/16": 2, "1/32": 3 };
+
+/** The quantize note: head and stem lit for any value, one flag per halving below a quarter note. */
+function Note(props: { q: string | null }) {
+  const base = props.q && props.q !== "OFF" ? props.q.replace("T", "") : null;
+  const flags = base ? (FLAGS[base] ?? 0) : -1;
+  const o = (on: boolean) => (on ? "on" : "off");
+  return (
+    <svg class="lcd-note" viewBox="0 0 16 26" aria-hidden="true">
+      <g class={`seg ${o(flags >= 0)}`}>
+        <ellipse cx="6" cy="21.5" rx="5" ry="3.6" transform="rotate(-20 6 21.5)" />
+        <rect x="9.6" y="2" width="1.6" height="19" />
+      </g>
+      {[0, 1, 2].map((i) => (
+        <path key={i} class={`seg ${o(flags > i)}`} d={`M11.2 ${2 + i * 4.2} l4.4 3.2 v1.6 l-4.4 -3.2 z`} />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * The screen, laid out as the manual's display drawing: on the left the dot-matrix text over the mode words, then
+ * QUANTIZE, SWING / DRUMS PERC and PATTERN PLAY / BASS OCTAVE along the bottom; on the right SONG PATTERN / PRESET USER
+ * over the 2-digit number, DRUMSET EDITED, then PAGE TEMPO over the 3-digit number. Field 1 is drawn on a second
+ * dot-matrix line under field 0 (where the drawing has room for it; not checked against the glass).
+ * `screen` (24 characters) is shown when there is no decoded read yet.
+ */
 export function Lcd(props: { display: DisplayState | null; screen: string; stale: boolean }) {
   const d = props.display;
   const f0 = d ? d.field0 : props.screen.slice(0, 8);
   const f1 = d ? d.field1 : props.screen.slice(9, 15);
   const edited: Seg = seg(d, "DRUMSET_EDITED_3") !== "off" || seg(d, "DRUMSET_EDITED_27") !== "off" ? "on" : "off";
   const field3Label = seg(d, "TEMPO") !== "off" ? "TEMPO" : seg(d, "PAGE") !== "off" ? "PAGE" : "";
+  const q = d?.quantize ?? null;
   return (
     <div class={`lcd${props.stale ? " stale" : ""}`} aria-label="The unit's screen" aria-live="off">
-      <div class="lcd-row lcd-modes">
-        {MODES.map(([k, label]) => (
-          <S key={k} s={seg(d, k)}>
-            {label}
-          </S>
-        ))}
-        <S s={edited} title="DRUMSET EDITED: which of its two segments says which is not known">
-          EDITED
-        </S>
-      </div>
-      <div class="lcd-row lcd-main">
+      <div class="lcd-l">
         <span class="lcd-dm" data-field="0">
           {f0}
         </span>
-        <span class="lcd-dm lcd-dm1" data-field="1">
-          {f1}
+        <div class="lcd-l2">
+          <span class="lcd-dm" data-field="1">
+            {f1}
+          </span>
+          <span class="lcd-stack lcd-ab2" title="The pattern playing in song mode, or the one queued (inferred)">
+            <span>
+              <S s={seg(d, "A_2")}>A</S>
+              <S s={seg(d, "B_2")}>B</S>
+            </span>
+            <S s={seg(d, "FILL_2")}>FILL</S>
+            <S s={seg(d, "USER_2")}>USER</S>
+          </span>
+        </div>
+        <div class="lcd-modes">
+          <span class="lcd-mrow">
+            <S s={seg(d, "SETUP")}>SETUP</S>
+            <S s={seg(d, "SYSTEM")}>SYSTEM</S>
+            <S s={seg(d, "EQ_COMP")} title="COMP/EQ: which bit lights it is inferred">
+              COMP/EQ
+            </S>
+            <S s={seg(d, "REVERB")} title="REVERB: which bit lights it is inferred">
+              REVERB
+            </S>
+          </span>
+          <span class="lcd-mrow lcd-mrow2">
+            <S s={seg(d, "RECORD")}>RECORD</S>
+            <S s={seg(d, "DRUM_SET")}>DRUM SET</S>
+            <S s={seg(d, "STEP_EDIT")}>STEP EDIT</S>
+          </span>
+        </div>
+        <div class="lcd-bot">
+          <span class="lcd-q" data-quantize={q ?? ""} title={q ? `quantize ${q}` : undefined}>
+            <S s={seg(d, "QUANTIZE")}>QUANTIZE</S>
+            <span class="lcd-qv">
+              <Note q={q} />
+              <span class="lcd-stack">
+                <S s={q === "OFF" ? "on" : "off"}>OFF</S>
+                <S s={q?.endsWith("T") ? "on" : "off"}>3</S>
+              </span>
+            </span>
+          </span>
+          <span class="lcd-sw">
+            <span>
+              <S s={seg(d, "SWING")}>SWING</S> <S s={d?.swing === "OFF" ? "on" : "off"}>OFF</S>
+            </span>
+            <span class="lcd-sw-v">
+              {SWINGS.filter((v) => v !== "OFF").map((v) => (
+                <S key={v} s={d?.swing === v ? "on" : "off"}>
+                  {v}
+                </S>
+              ))}
+            </span>
+          </span>
+          <span class="lcd-pp">
+            <S s={seg(d, "PTN_PLAY")}>PATTERN PLAY</S>
+          </span>
+          <span class="lcd-dp">
+            <S s={seg(d, "DRUMS")}>DRUMS</S>
+            <S s={seg(d, "PERC")}>PERC</S>
+          </span>
+          <span class="lcd-bass">
+            <S s={seg(d, "BASS")}>BASS</S>
+            <span>
+              <S s={d?.octave === "-1" ? "on" : "off"}>-1</S> <S s={seg(d, "OCTAVE")}>OCTAVE</S>{" "}
+              <S s={d?.octave === "+1" ? "on" : "off"}>+1</S>
+            </span>
+          </span>
+        </div>
+      </div>
+      <div class="lcd-r">
+        <span class="lcd-sp">
+          <S s={seg(d, "SONG")}>SONG</S>
+          <S s={seg(d, "PATTERN")}>PATTERN</S>
+          <S s={seg(d, "PRESET")}>PRESET</S>
+          <S s={seg(d, "USER")}>USER</S>
         </span>
-        <span class="lcd-num">
+        <span class="lcd-n2">
           <span class="lcd-7seg n2" data-field="2">
             {d ? d.field2 : "  "}
           </span>
-          <span class="lcd-pu">
-            <S s={seg(d, "PRESET")}>PRESET</S>
-            <S s={seg(d, "USER")}>USER</S>
-          </span>
-          <span class="lcd-pu">
-            <S s={seg(d, "A")}>A</S>
-            <S s={seg(d, "B")}>B</S>
+          <span class="lcd-stack">
+            <span>
+              <S s={seg(d, "A")}>A</S>
+              <S s={seg(d, "B")}>B</S>
+            </span>
             <S s={seg(d, "FILL")}>FILL</S>
           </span>
         </span>
-      </div>
-      <div class="lcd-row lcd-status">
-        <span class="lcd-grp">
-          <S s={seg(d, "DRUMS")}>DRUMS</S>
-          <S s={seg(d, "PERC")}>PERC</S>
-          <S s={seg(d, "BASS")}>BASS</S>
-        </span>
-        <span class="lcd-grp">
-          <S s={seg(d, "OCTAVE")}>OCTAVE</S>
-          <S s={d?.octave === "-1" ? "on" : "off"}>−1</S>
-          <S s={d?.octave === "+1" ? "on" : "off"}>+1</S>
-        </span>
-        <span class="lcd-grp">
-          <S s={seg(d, "QUANTIZE")}>QUANTIZE</S>
-          <S s={d?.quantize ? "on" : "off"} class="lcd-val">
-            {d?.quantize ?? "1/16"}
+        <span class="lcd-ed">
+          <S s={edited} title="DRUMSET EDITED: which of its two segments says which is not known">
+            DRUMSET EDITED
           </S>
         </span>
-        <span class="lcd-grp">
-          <S s={seg(d, "SWING")}>SWING</S>
-          {SWINGS.map((v) => (
-            <S key={v} s={d?.swing === v ? "on" : "off"}>
-              {v}
-            </S>
-          ))}
+        <span class="lcd-pt">
+          <S s={seg(d, "PAGE")}>PAGE</S>
+          <S s={seg(d, "TEMPO")}>TEMPO</S>
         </span>
-        <span class="lcd-grp lcd-n3">
-          <span class="lcd-n3-labels">
-            <S s={seg(d, "TEMPO")}>TEMPO</S>
-            <S s={seg(d, "PAGE")}>PAGE</S>
-          </span>
-          <span class="lcd-7seg n3" data-field="3" title={field3Label ? `shows the ${field3Label === "TEMPO" ? "tempo" : "page number"}` : undefined}>
-            {d ? d.field3 : "   "}
-          </span>
+        <span class="lcd-7seg n3" data-field="3" title={field3Label ? `shows the ${field3Label === "TEMPO" ? "tempo" : "page number"}` : undefined}>
+          {d ? d.field3 : "   "}
         </span>
-      </div>
-      <div class="lcd-row lcd-extra">
-        <span class="lcd-grp" title="The queued or song-step pattern (the page's word; inferred)">
-          <span class="lcd-cap">next</span>
-          <S s={seg(d, "A_2")}>A</S>
-          <S s={seg(d, "B_2")}>B</S>
-          <S s={seg(d, "FILL_2")}>FILL</S>
-          <S s={seg(d, "USER_2")}>USER</S>
-        </span>
-        <S s={seg(d, "REVERB")} title="Its text on the glass is not known">
-          REVERB?
-        </S>
-        <S s={seg(d, "EQ_COMP")} title="Its text on the glass is not known">
-          EQ/COMP?
-        </S>
       </div>
     </div>
   );
