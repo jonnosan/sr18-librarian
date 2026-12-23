@@ -13,6 +13,8 @@ import { RecoveryView } from "./RecoveryView";
 import { BanksView } from "./BanksView";
 import { RestoreView } from "./RestoreView";
 import { RemotePanelView } from "./RemotePanelView";
+import { MidiLogView } from "./MidiLogView";
+import { HelpView } from "./HelpView";
 import { CaptureCard, captureName } from "./CaptureCard";
 import { HEADER_NAMES } from "../core/monitor";
 import { Xr20Note, productText, type Found } from "./product";
@@ -51,7 +53,17 @@ export function headerText(s: PingState | null, found: Found | null, conn: boole
   return s.state === "error" ? "answers with an error" : "no answer (stock firmware, or the cable)";
 }
 
-type View = "check" | "firmware" | "backup" | "banks" | "library" | "restore" | "recovery" | "remote";
+/** The firmware build as last checked, for the MIDI log's copy (no port names, no serial numbers). */
+export function firmwareText(s: PingState | null, found: Found | null, conn: Connection | null, unplugged = false): string {
+  if (!conn) return "no unit chosen";
+  const what = conn.kind === "demo" ? "Demo unit" : "real unit";
+  if (unplugged) return `${what}, MIDI port unplugged`;
+  if (!s) return `${what}, not checked`;
+  const product = found?.ok ? ` · ${found.id.product}` : "";
+  return `${what}, ${monitorText(s)}${product}`;
+}
+
+type View = "check" | "firmware" | "backup" | "banks" | "library" | "restore" | "recovery" | "remote" | "log" | "help";
 
 /** The Demo unit takes a firmware update or a recovery this many times faster than the MIDI line. */
 export const DEMO_LOADER_SPEED = 10;
@@ -370,6 +382,14 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
             ·{" "}
             <StepLink view="remote" current={view} go={setView}>
               Remote panel
+            </StepLink>{" "}
+            ·{" "}
+            <StepLink view="log" current={view} go={setView}>
+              MIDI log
+            </StepLink>{" "}
+            ·{" "}
+            <StepLink view="help" current={view} go={setView}>
+              Help
             </StepLink>
           </span>
         </nav>
@@ -521,11 +541,23 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
             status={header}
           />
         )}
+        {view === "log" && <MidiLogView firmware={firmwareText(status, found, conn, unplugged)} />}
+        {view === "help" && (
+          <HelpView
+            goDemo={() => {
+              if (!busy) setSource(DEMOS[0]?.id ?? source);
+              setView("check");
+            }}
+          />
+        )}
       </main>
 
       <footer>
         by <a href={LINKS.me}>Jonno</a> · built on <a href={LINKS.jtxRemote}>jtx-remote</a> ·{" "}
-        <a href={LINKS.findings}>how the SR-18 works</a> · <a href={LINKS.source}>source</a>
+        <a href={LINKS.findings}>how the SR-18 works</a> · <a href={LINKS.source}>source</a> ·{" "}
+        <button class="link" onClick={() => setView("help")}>
+          help and credits
+        </button>
         <br />
         No Alesis bytes are shipped with this page; your files stay in your browser. Not made or endorsed by Alesis.
       </footer>

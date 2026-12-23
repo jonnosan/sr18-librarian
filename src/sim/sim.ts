@@ -269,6 +269,7 @@ export class SimSR18 implements Port {
   private stored: Partial<Record<Layer, number>> = {};
   private readonly factory: Record<Layer, number> = { drums: 10, perc: 10, bass: 1 };
   private listeners = new Set<(m: Bytes) => void>();
+  private sentListeners = new Set<(m: Bytes) => void>();
 
   constructor(opts: SimOptions = {}) {
     this.osSetting = opts.os ?? "V2.07";
@@ -348,6 +349,7 @@ export class SimSR18 implements Port {
   send(msgIn: ArrayLike<number>): void {
     const msg = Uint8Array.from(msgIn);
     this.log("in", msg);
+    for (const fn of this.sentListeners) fn(msg);
     this.clock.advance((msg.length * 10) / BAUD);
     if (this.thru) this.emit(msg);
     if (this.wedged) return;
@@ -404,6 +406,12 @@ export class SimSR18 implements Port {
   listen(fn: (m: Bytes) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  /** Every message sent to the sim, as it arrives (the page's MIDI log); returns an unsubscribe. */
+  onSent(fn: (m: Bytes) => void): () => void {
+    this.sentListeners.add(fn);
+    return () => this.sentListeners.delete(fn);
   }
 
   close(): void {

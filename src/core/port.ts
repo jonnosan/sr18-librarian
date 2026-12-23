@@ -13,6 +13,7 @@
  */
 
 import { later } from "./timer";
+import { portTap, type MidiTap } from "./miditap";
 
 export type Bytes = Uint8Array;
 
@@ -277,12 +278,16 @@ export class WebMidiPort extends QueuePort implements Port {
   constructor(
     readonly input: MIDIInput,
     readonly output: MIDIOutput,
+    /** Where every message in and out is reported (the MIDI log). */
+    readonly tap: MidiTap = portTap,
   ) {
     super();
     this.label = input.name === output.name ? (input.name ?? "MIDI") : `${input.name} / ${output.name}`;
     this.reassembler = new MidiReassembler((m) => this.deliver(m));
     this.onMessage = (e) => {
-      if (e.data) this.reassembler.push(e.data);
+      if (!e.data) return;
+      this.tap.emit("in", e.data);
+      this.reassembler.push(e.data);
     };
     input.addEventListener("midimessage", this.onMessage as EventListener);
   }
@@ -296,7 +301,21 @@ export class WebMidiPort extends QueuePort implements Port {
   }
 
   send(msg: ArrayLike<number>): void {
-    this.output.send(Array.from(msg));
+    const m = Array.from(msg);
+    this.tap.emit("out", m);
+    this.output.send(m);
+  }
+
+  /** The output for timestamped sends (the paced streams), each message reported to the tap as it is handed over. */
+  timed(): TimedOutput {
+    const out = this.output;
+    return {
+      send: (data, ts) => {
+        this.tap.emit("out", data);
+        out.send(data, ts);
+      },
+      clear: typeof (out as { clear?: unknown }).clear === "function" ? () => (out as unknown as { clear(): void }).clear() : undefined,
+    };
   }
 
   close(): void {

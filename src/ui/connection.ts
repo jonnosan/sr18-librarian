@@ -6,6 +6,7 @@ import { SR18 } from "../core/monitor";
 import type { Port } from "../core/port";
 import { WebMidiPort, type TimedOutput } from "../core/port";
 import { later } from "../core/timer";
+import { portTap } from "../core/miditap";
 import { APP_AT, demoStockImage, demoV207Image } from "../loader/firmware";
 import { SETUP, allocate, fileKey, restoreMessages, setupFile } from "../formats/sr18file";
 import { buildRom, demoRomSpec } from "../rom/buildrom";
@@ -59,6 +60,9 @@ export function demoConnection(id: string): Connection {
     if (kind.stock) sim.writeNor(APP_AT, demoStockImage());
     sim.powerCycle(); // "auto": the app in the NOR decides whether the monitor answers
     sim.garble(DEMO_GARBLE); // one byte garbled on the way, once: the backup reads that sector again
+    // the MIDI log sees the Demo unit as it would a real port: what it is sent, and what it answers
+    sim.onSent((m) => portTap.emit("out", m));
+    sim.listen((m) => portTap.emit("in", m));
     sims.set(kind.id, sim);
   }
   return { kind: "demo", port: sim, unit: new SR18(sim), sim, label: DEMO_LABEL, signal: new AbortController().signal, end: () => undefined };
@@ -118,7 +122,7 @@ export function timedOutput(conn: Connection): TimedOutput {
       },
     };
   }
-  return (conn.port as WebMidiPort).output;
+  return (conn.port as WebMidiPort).timed();
 }
 
 /**
