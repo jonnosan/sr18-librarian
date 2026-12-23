@@ -5,9 +5,10 @@
  * 252 sound-ROM sectors and the page compares them with the factory hashes it carries (`checkFactory` against
  * SOUNDROM_V106D: one unit's SOUNDROM V1.06d dump; other versions untested). No ROM backup is needed for that.
  *
- * Outcomes: all match (the send is enabled); some differ (listed; put back through Restore first, then check again);
- * an unknown sound ROM (most differ: compare with this unit's own backup if the browser has it, else a typed
- * override); the unit silent (already stock, the cables, or Download Ready already: a tick to send anyway).
+ * Outcomes: all match (the send is enabled); some differ (listed; put back through Restore first, then check again:
+ * the send stays locked, with no override, even with no backup in the browser); an unknown sound ROM (most differ:
+ * compare with this unit's own backup if the browser has it, else a typed override); the unit silent (already stock,
+ * the cables, or Download Ready already: a tick to send anyway).
  *
  * The Demo unit is checked against its own made-up factory set, so every outcome can be tried: a Demo button
  * changes a byte of one sector, and another compares it with SOUNDROM V1.06d instead (which it isn't).
@@ -106,12 +107,10 @@ export function StockCheck(props: {
     };
   }, [props.stores, props.label, run.r]);
 
-  // Typed override: where the page can't vouch for the sound ROM and has no way to put it back from here (no
-  // complete backup of this unit in this browser), the owner decides.
-  const overrideAllowed =
-    (run.r === "done" && run.rep.unknown && (run.own || backupOk !== true)) ||
-    (run.r === "done" && !run.rep.matches && !run.rep.unknown && backupOk === false) ||
-    run.r === "silent";
+  // Typed override: only for a sound ROM the page doesn't know (most sectors differ) and no backup of this unit to
+  // compare with, so it can't tell edits from another version. Some sectors that differ from a known set are edits:
+  // no override, whatever the browser holds. They must be put back first, while V2.07 runs (stock 1.02 can't).
+  const overrideAllowed = (run.r === "done" && run.rep.unknown && (run.own || backupOk !== true)) || run.r === "silent";
   const gate: StockGate =
     run.r === "done" && run.rep.matches
       ? { ok: true, how: "factory" }
@@ -311,11 +310,17 @@ function Outcome(props: {
         so put them back first, while the unit runs V2.07.
       </p>
       {props.backupOk === false ? (
-        <p>
-          <b>There is no way to put them back from here:</b> it needs this unit's own complete ROM backup, and this
-          browser has none. {props.backupNote ?? ""} Going back to stock now leaves the changed sounds in place until
-          the unit runs V2.07 again; type {OVERRIDE_WORD} below if you accept that.
-        </p>
+        <>
+          <p>
+            <b>Putting them back needs this unit's own complete ROM backup</b> (step 3, made before the Drum Set was
+            written), and this browser has none. {props.backupNote ?? ""} If it is on another computer or in a folder,
+            import it in step 3, then use Restore → Factory sound ROM.
+          </p>
+          <p>
+            Going back to stock 1.02 stays locked until the sounds are back: stock 1.02 can't put them back, so the
+            unit would keep them. Until then the unit can stay on V2.07 (stock 1.02 with the memory monitor added).
+          </p>
+        </>
       ) : (
         <p>
           <button class="link" onClick={props.goRestore}>

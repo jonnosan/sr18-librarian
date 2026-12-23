@@ -312,19 +312,21 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     expect(button("Send stock 1.02", main()).disabled).toBe(true);
   }, 30000);
 
-  it("a changed sector with no backup: said plainly, and sent only after STOCK is typed", async () => {
+  it("a changed sector with no backup: said plainly, and stock stays locked with no override", async () => {
     await stockStep();
     button("Demo: change one of the unit's sounds").click();
     await settle();
     button("Check the sound ROM").click();
     await until(() => root.textContent!.includes("Some of the unit's sounds are not the factory ones"));
-    expect(root.textContent).toContain("There is no way to put them back from here");
+    expect(root.textContent).toContain("Putting them back needs this unit's own complete ROM backup");
     expect(root.textContent).toContain("No ROM backup in this browser yet.");
+    expect(root.textContent).toContain("Going back to stock 1.02 stays locked until the sounds are back");
+    // nothing to type and nothing to tick: the sound ROM goes back first (stock 1.02 can't put it back)
+    expect(root.querySelector("input[aria-label='Type STOCK']")).toBeNull();
+    expect(root.textContent).not.toContain("Type STOCK");
+    expect(root.textContent).not.toContain("I accept sending stock 1.02 without the check");
+    await settle();
     expect(button("Send stock 1.02", main()).disabled).toBe(true);
-    const typed = main().querySelector("input[aria-label='Type STOCK']") as HTMLInputElement;
-    typed.value = "STOCK";
-    typed.dispatchEvent(new Event("input", { bubbles: true }));
-    await until(sendable);
   }, 30000);
 
   it("a changed sector is listed, Restore offered, and nothing can be sent until it is back", async () => {
