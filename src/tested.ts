@@ -634,7 +634,11 @@ const OTHER_CLAIMS: readonly Claim[] = [
   },
   {
     id: "display.drumset-edited",
-    what: "DRUMSET EDITED: which of its two indicator bits lights it, and which edit does (a reverb change and a layer-volume change on a preset pattern did not)",
+    what: "DRUMSET EDITED: lit on the DRUM SET and EFFECTS pages once the current kit has been edited (display bits 3 and 27, always together)",
+    tested: {
+      date: "2026-12-25",
+      how: "on preset kit 59, DRUM SET page 2 VOLUME, one step up and back from the page's keys: the kit's edited flag and both bits came on, and the owner saw DRUMSET EDITED lit on the glass (with PAGE, PRESET, QUANTIZE, SWING, DRUMS, DRUM SET, COMP/EQ and REVERB, the other bits on); leaving the page put it out, coming back lit it, and switching to the user bank and back undid the edit and cleared it",
+    },
   },
   {
     id: "lcd.field1-line",

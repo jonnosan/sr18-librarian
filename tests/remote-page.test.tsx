@@ -509,7 +509,8 @@ describe("the Panel's screen indicators and lights, from the Demo unit's model",
     await until(() => tempo.querySelector(".lamp")!.className.includes("pulse"));
     expect((tempo.querySelector(".lamp") as HTMLElement).style.getPropertyValue("--beat")).toBe("500ms");
     expect(tempo.getAttribute("title")).toContain("playing or stopped");
-    expect(root.querySelector(".screen-words .tag")!.getAttribute("title")).toContain("DRUMSET EDITED: which of its two indicator bits");
+    // DRUMSET EDITED was seen lit on a unit (25 Dec 2026): its untested tag is gone
+    expect([...root.querySelectorAll(".screen-words .tag")].some((g) => g.getAttribute("title")?.includes("DRUMSET EDITED"))).toBe(false);
   });
 
   it("MUTE held + DRUM: DRUMS flashes (MUTE draws no light); PLAY: the TEMPO light pulses at the tempo", async () => {

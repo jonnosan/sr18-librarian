@@ -39,7 +39,7 @@ export const WORD0: Readonly<Record<number, string>> = {
   0: "RECORD",
   1: "SYSTEM",
   2: "PAGE",
-  3: "DRUMSET_EDITED_3",
+  3: "DRUMSET_EDITED_3", // 3 and 27 are written together and light DRUMSET EDITED (seen on a unit, 25 Dec 2026)
   4: "TEMPO",
   5: "SONG",
   6: "PRESET",
