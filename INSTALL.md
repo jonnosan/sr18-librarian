@@ -16,13 +16,14 @@ unit through the page.
 | I3 | Not for | The SR-16, an SR-18 on any other version, anything else |
 | I4 | You need | A USB MIDI interface that passes SysEx both ways and two MIDI cables (interface OUT → SR-18 MIDI IN, SR-18 MIDI OUT → interface IN); Chrome or Edge on a computer (Firefox: *untested*; Safari, iPhone and iPad have no Web MIDI); Alesis' 1.02 update file (step 1) |
 | I5 | Time | About 5 minutes: 3½ minutes of sending, then a restart |
-| I6 | What's lost | Nothing in the sound ROM. What a firmware send does to your patterns, songs and Drum Sets has not been checked (*untested*), so step 0 saves them first |
+| I6 | What's lost | Nothing: a V2.07 send kept the sound ROM, and your patterns, songs and Drum Sets byte for byte, when it was tried on a unit. Step 0 saves them first all the same |
 
 ## What can go wrong, and what undoes it
 
 - The send stops half-way (a cable out, the computer asleep, Cancel): the unit stays in Download Ready, or starts saying
   nothing. Send again: the SR-18's boot loader, which runs Download Ready, is never written by this page, so a send can be
-  repeated (*untested* after a cut send).
+  repeated. Tried on a unit: a send cut a third of the way left a blank screen at power-on, Download Ready still came up
+  with REC held, and a whole send then put V2.07 back.
 - The unit starts but the page hears nothing: it is still on stock, or it wasn't restarted. Step 4 tells them apart.
 - Writing your own samples (the Drum Sets tab) is a separate step later, with a ROM backup first.
 
@@ -55,7 +56,7 @@ The page asks you to tick that you've read this before either send.
 |---|---|---|---|---|
 | F1 | The counter ends near 447k, then nothing more | Normal: the send is over | Switch off and on with no keys held, then step 4 | Yes, after a V2.07 send, 24 Dec 2026 |
 | F2 | Download Ready, but the counter doesn't move while the page sends | The page's messages don't reach the SR-18's MIDI IN | Check the cable from the interface's OUT to the SR-18's MIDI IN, and the MIDI out port | No |
-| F3 | The counter stops part-way | The send was cut (a cable, the computer asleep, the tab closed, Cancel) | Switch off, hold REC and switch on, send again | No; sending again after a cut send is *untested* |
+| F3 | The counter stops part-way | The send was cut (a cable, the computer asleep, the tab closed, Cancel) | Switch off, hold REC and switch on, send again | Yes: cut on purpose at 234K, 25 Dec 2026; the next whole send put it right |
 | F4 | `csum!` on the unit's screen | A message reached the unit damaged | Switch off, enter Download Ready again and send again | Once, from a wrongly made test message (19 Dec 2026), not in a firmware send |
 | F5 | No "Download Ready" at power-on | REC wasn't held from the moment it was switched on | Switch off, hold REC, switch on, keep holding until the screen says Download Ready | No |
 

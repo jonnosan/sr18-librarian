@@ -102,8 +102,9 @@ describe("on the Panel", () => {
     expect(root.querySelector(".lc")!.textContent).toContain("SYSTEM SETUP · MIDI CH");
     expect([...sel("PERC").options].map((o) => o.textContent)).toEqual(["OMNI", ...Array.from({ length: 16 }, (_, i) => String(i + 1))]);
     expect(claim("setup.layer-channel")).toBeDefined();
-    expect(isTested("setup.layer-channel")).toBe(false);
-    expect(root.querySelector(".lc .tag")?.textContent).toBe("untested");
+    expect(isTested("setup.layer-channel")).toBe(true);
+    expect(isTested("setup.layer-channel-power-off")).toBe(false);
+    expect(root.querySelector(".lc .tag")?.textContent).toBe("untested"); // the power-off sentence's
     expect(root.querySelector(".lc")!.textContent).toContain("the page never saves the setup");
     await sleep(400);
     expect(channelPokes(sim)).toEqual([]);

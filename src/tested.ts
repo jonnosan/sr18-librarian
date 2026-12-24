@@ -451,6 +451,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "link.watch",
     what: "A connected unit that stops answering is noticed (two checks in a row unanswered), checked again every few seconds by itself, and taken up again on the same port when it answers",
+    tested: {
+      date: "2026-12-25",
+      how: "the unit switched off for about 15 s while the page was on Backup & restore: the status line said it had stopped answering and the strip went away, and 13 s after it was switched on again the status line was back on V2.07 with the strip, with nothing pressed on the page",
+    },
   },
   {
     id: "xr20",
@@ -474,7 +478,15 @@ const OTHER_CLAIMS: readonly Claim[] = [
   },
   {
     id: "firmware.user-memory",
-    what: "What a firmware send (V2.07, or stock 1.02 to go back) does to the patterns, songs and Drum Sets in the unit's user memory",
+    what: "A V2.07 firmware send keeps the patterns, songs and Drum Sets in the unit's user memory",
+    tested: {
+      date: "2026-12-25",
+      how: "user memory written back from a capture, then a whole V2.07 send through Download Ready, then SEND OUT MIDI again: the new capture is byte-identical to the one written (730 packets, the same SHA-256)",
+    },
+  },
+  {
+    id: "firmware.user-memory-stock",
+    what: "What sending stock 1.02 (going back) does to the patterns, songs and Drum Sets in the unit's user memory",
   },
   {
     id: "recovery.browser",
@@ -507,6 +519,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "firmware.resend",
     what: "Sending firmware again after a send that stopped half-way",
+    tested: {
+      date: "2026-12-25",
+      how: "a V2.07 send cancelled from the page after 570 of 1,707 messages: the unit showed Download 234K, then started to a blank screen; switched on with REC held it showed Download Ready, and a whole send then ended at 447k and the unit answered as V2.07. (That send left 64 bytes at a flash sector boundary unwritten, which another whole send put right: a separate fault, now checked for after every send)",
+    },
   },
   {
     id: "backup.rate-hours",
@@ -698,7 +714,15 @@ const OTHER_CLAIMS: readonly Claim[] = [
   },
   {
     id: "setup.layer-channel",
-    what: "A layer's MIDI channel (SYSTEM SETUP, MIDI CH) read and changed from the Panel: the unit plays that layer from the new channel at once, reads back what was written, and goes back to its saved channel at power-off unless its setup is saved",
+    what: "A layer's MIDI channel (SYSTEM SETUP, MIDI CH) read and changed from the Panel: the unit plays that layer from the new channel at once and reads back what was written",
+    tested: {
+      date: "2026-12-25",
+      how: "read from the unit as DRUMS 10, PERC 10, BASS 1; PERC set to 11 from the page: the unit's own SYSTEM SETUP MIDI CH page then showed PERC 11 (DRUMS 10, BASS 01), and PERC notes 60-65 sent on channel 11 sounded; with PERC set back to 10 from the page, the same notes on channel 11 were silent",
+    },
+  },
+  {
+    id: "setup.layer-channel-power-off",
+    what: "A layer's channel changed from the Panel goes back to the saved one when the unit is switched off, unless its setup is saved on the unit",
   },
 ];
 

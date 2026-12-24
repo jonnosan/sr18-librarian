@@ -8,6 +8,7 @@
  */
 import type { ComponentChildren } from "preact";
 import { IfUntested, Untested } from "./Untested";
+import { isTested } from "../tested";
 
 export const FW_LINKS = {
   /** A copy of Alesis' own SR-18 1.02 update zip (sr18-fw-1.02.zip, 223 KB, holding ld32-app-1.02.syx). */
@@ -31,12 +32,15 @@ function OwnRisk() {
   return <span class="fw-own-risk">untested by others: at your own risk</span>;
 }
 
-/** What a firmware send does to user memory has not been checked: the sentence, with its tag. */
-function UserMemory() {
-  return (
-    <IfUntested claim="firmware.user-memory">
-      not yet checked whether a firmware send keeps them <Untested claim="firmware.user-memory" />
-    </IfUntested>
+/** What a firmware send does to user memory: tried for a V2.07 send, not for stock 1.02. */
+function UserMemory(props: { goal: "update" | "revert" }) {
+  const claim = props.goal === "update" ? "firmware.user-memory" : "firmware.user-memory-stock";
+  return isTested(claim) ? (
+    <>a V2.07 send kept them byte for byte when it was tried on a unit</>
+  ) : (
+    <>
+      not yet checked whether {props.goal === "update" ? "a firmware send" : "sending stock 1.02"} keeps them <Untested claim={claim} />
+    </>
   );
 }
 
@@ -76,7 +80,7 @@ export function UpdateForMe() {
         <dd>about 5 minutes: 3½ minutes of sending, then a restart</dd>
         <dt>What's lost</dt>
         <dd>
-          nothing in the sound ROM. Your patterns, songs and Drum Sets: <UserMemory />, so step 0 saves them first.
+          nothing in the sound ROM. Your patterns, songs and Drum Sets: <UserMemory goal="update" />; step 0 saves them first all the same.
         </dd>
       </dl>
     </section>
@@ -106,7 +110,7 @@ export function RevertForMe() {
         <dd>the sound ROM as it is: step 2 checks it is factory first, because stock 1.02 can't put it back.</dd>
         <dt>Not known</dt>
         <dd>
-          what the send does to your patterns, songs and Drum Sets: <UserMemory />. Step 0 saves them; this page puts
+          what the send does to your patterns, songs and Drum Sets: <UserMemory goal="revert" />. Step 0 saves them; this page puts
           them back only while the unit runs V2.07.
         </dd>
       </dl>
@@ -176,7 +180,7 @@ export const FW_TROUBLE: { id: string; see: string; likely: string; todo: string
     see: "The counter stops part-way",
     likely: "The send was cut: a cable, the computer asleep, the tab closed, or Cancel (the page says when its send stops)",
     todo: "Switch off, hold REC and switch on (Download Ready), send again: the boot loader is never written",
-    ours: "not seen on our unit; sending again after a cut send is untested",
+    ours: "seen on our unit when cut on purpose at 234K (25 Dec 2026); the next whole send put it right",
   },
   {
     id: "F4",

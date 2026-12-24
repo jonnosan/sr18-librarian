@@ -222,7 +222,7 @@ export function LayerChannels(props: {
       <p class="lc-help muted small">
         The channel each layer plays from. A pick changes it on the unit at once, in its working memory, and the page
         reads it back; the page never saves the setup. From the firmware: until the setup is saved on the unit, it
-        goes back to its saved channel when switched off.
+        goes back to its saved channel when switched off. <Untested claim="setup.layer-channel-power-off" />
         {why && <> Not now: {why}.</>}
         {!why && left > 0 && left < CHANGES_IN_A_ROW && (
           <> {left} more change{left === 1 ? "" : "s"} before the page needs a step of its own on the unit.</>
