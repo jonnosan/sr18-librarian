@@ -116,6 +116,7 @@ describe("the claims", () => {
         "capture.send-out",
         "capture.header-version",
         "backup.sector-hash",
+        "backup.rate-hours",
         "dial.inc-dec",
         "hihat.meanings",
         "keys.idle-bytes",

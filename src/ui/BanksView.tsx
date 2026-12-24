@@ -568,7 +568,7 @@ export function BanksView(props: {
         {safety && !safety.ok && (
           <p class="note bad">
             <b>Before you start:</b> writing needs a complete ROM backup of this unit, the way back to its factory
-            sounds (about 6 hours over MIDI). {safetyText(safety)}{" "}
+            sounds (about 8 hours over MIDI). {safetyText(safety)}{" "}
             {props.goBackup && (
               <button class="link" onClick={props.goBackup}>
                 Go to Backup & restore →

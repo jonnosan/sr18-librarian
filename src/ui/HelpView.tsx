@@ -273,7 +273,7 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
             After a key, the page can tell only whether the unit plays or not: it can't see what else the key did, except
             on the screen.
           </li>
-          <li>The factory-sound backup takes about 6 hours on a real unit; new samples are heard after the unit is switched off and on.</li>
+          <li>The factory-sound backup takes about 8 hours on a real unit; new samples are heard after the unit is switched off and on.</li>
           <li>Writing the sounds replaces all your patterns, songs and Drum Sets (the page asks, and offers a backup first).</li>
           <li>One tab drives the unit at a time. Safari and phones can't reach a unit (no Web MIDI).</li>
           <li>

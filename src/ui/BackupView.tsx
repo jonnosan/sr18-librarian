@@ -18,7 +18,7 @@ import { IfUntested, Untested } from "./Untested";
 import { isTested } from "../tested";
 
 const TOTAL = NUM_BANKS * BANK_BYTES;
-const UNIT_RATE = 1.47 * 1024; // bytes a second over DIN MIDI, as measured with the CLI
+const UNIT_RATE = 1.12 * 1024; // bytes a second, as measured through this page on a unit (24 Dec 2026)
 /** The Demo unit is paced at this many times a real unit's rate: 32 MB in about a minute, slow enough to pause. */
 export const DEMO_SPEEDUP = 400;
 
@@ -307,7 +307,7 @@ export function BackupView(props: {
     <section class="card">
       <h2>ROM backup</h2>
       <p>
-        A copy of the unit's sound ROM (its built-in sounds): 32 MB in 32 banks, about 6 h over MIDI (about 11.5 min
+        A copy of the unit's sound ROM (its built-in sounds): 32 MB in 32 banks, about 8 h over MIDI (about 15 min
         a bank). It is kept in this browser and can be downloaded. Every write to the unit needs it, as the way back.
         Make it before any write, while the sounds are still the factory ones. Keep this tab in front; the screen
         stays awake. A stop resumes where it left off.

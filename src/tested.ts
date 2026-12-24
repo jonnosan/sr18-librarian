@@ -495,6 +495,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "backup.rate-hours",
     what: "The factory-sound backup's rate over hours in a browser tab",
+    tested: {
+      date: "2026-12-24",
+      how: "a whole 32 MB backup in a Chrome tab kept in front, over a USB MIDI interface: 1.12 KB/s, steady hour by hour, about 8 h 10 min of reading, with one pause and resume on the way; every sector matched the unit's own hash and all 32 banks equal the CLI dump's",
+    },
   },
   {
     id: "capture.send-out",

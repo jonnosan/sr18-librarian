@@ -54,8 +54,8 @@ describe("step 3 and the Library with the Demo unit", () => {
     await enterDemo(root);
     await openTab(root, "Backup & restore");
     await until(() => root.textContent!.includes("31.0 / 32 MB"));
-    expect(root.textContent).toContain("about 6 h over MIDI");
-    expect(root.textContent).toContain("Demo unit: it runs 400 times faster than a real unit (about 588 KB/s)");
+    expect(root.textContent).toContain("about 8 h over MIDI");
+    expect(root.textContent).toContain("Demo unit: it runs 400 times faster than a real unit (about 448 KB/s)");
     button("Resume the backup").click();
     await until(() => root.textContent!.includes("Backup complete and verified"));
     expect(root.textContent).toContain("All 32 banks are in.");
