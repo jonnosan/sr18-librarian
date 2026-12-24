@@ -227,8 +227,8 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
           </li>
           <li>
             <b>Update to V2.07:</b> the <To t="firmware" at="fw-file">Firmware tab</To>. You choose Alesis' 1.02 update file; the page builds V2.07 from it in the
-            browser and checks it. Then: switch the unit off, hold REC, switch it on (the screen says Download Ready),
-            and the page sends it, about 3 minutes. <Untested claim="firmware.install-browser" />
+            browser and checks it. Then: switch the unit off, hold REC, switch it on until the screen says Download Ready,
+            tick on the page that it does, and the page sends it, about 3 minutes. <Untested claim="firmware.install-browser" />
           </li>
           <li>
             <b>Go back to stock 1.02:</b> the <To t="firmware" at="fw-goal">Firmware tab, "Go back to stock 1.02"</To>. The page first checks that the factory sounds
@@ -273,7 +273,7 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
             After a key, the page can tell only whether the unit plays or not: it can't see what else the key did, except
             on the screen.
           </li>
-          <li>The factory-sound backup takes about 8 hours on a real unit; new samples are heard after the unit is switched off and on.</li>
+          <li>The factory-sound backup takes about 8 h on a real unit (about 15 min a bank); new samples are heard after the unit is switched off and on.</li>
           <li>Writing the sounds replaces all your patterns, songs and Drum Sets (the page asks, and offers a backup first).</li>
           <li>One tab drives the unit at a time. Safari and phones can't reach a unit (no Web MIDI).</li>
           <li>

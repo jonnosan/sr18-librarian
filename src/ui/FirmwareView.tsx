@@ -16,7 +16,7 @@ import {
   type FirmwareFile,
 } from "../loader/firmware";
 import { sha256Hex } from "../rom/sums";
-import type { Connection } from "./connection";
+import { buildOf, type Connection } from "./connection";
 import { download } from "./download";
 import { UnitLock } from "./guards";
 import { DemoScreen, LoaderSend, type SendOutcome } from "./LoaderSend";
@@ -34,6 +34,18 @@ type Stage =
   | { s: "stopped"; target: Target; message: string };
 
 type Check = { c: "idle" } | { c: "running"; leftMs: number; tries: number } | { c: "done"; result: PingState };
+
+/**
+ * The stock 1.02 file chosen last on this page, so moving to another tab and back doesn't ask for it again. Kept in
+ * this page's memory only (never in the browser's storage): a reload forgets it. The Demo unit's made-up stock file
+ * comes back only for a Demo unit.
+ */
+let lastStock: { name: string; bytes: Uint8Array; demo: boolean } | null = null;
+
+/** Forget the remembered stock file (the tests start each page without one). */
+export function forgetStockFile(): void {
+  lastStock = null;
+}
 
 function short(sha: string): string {
   return sha.slice(0, 8) + "…";
@@ -104,6 +116,12 @@ export function FirmwareView(props: {
     [],
   );
 
+  // The stock file chosen earlier on this page (another visit to this tab): taken again, as if chosen now.
+  useEffect(() => {
+    const m = lastStock;
+    if (m && !file && (!m.demo || demo)) void take(m.name, m.bytes);
+  }, []);
+
   // From "put it in Download Ready" until the stream and the check are over, nothing else on the page may talk to
   // the unit (the header's Check unit, the unit and port choices) and this view stays mounted.
   const holding = stage.s === "ready" || stage.s === "stopped" || sending || check.c === "running" || checkingRom;
@@ -155,6 +173,7 @@ export function FirmwareView(props: {
     setCheck({ c: "idle" });
     const f = await identifyFile(name, bytes);
     setFile(f);
+    if (f.kind === "stock" || f.kind === "demo-stock") lastStock = { name, bytes, demo: f.kind === "demo-stock" };
     if (f.kind === "stock" || f.kind === "demo-stock") {
       try {
         const out = await buildFor(f);
@@ -453,8 +472,16 @@ function CheckResult({ check, want, goBackup }: { check: Check; want: Target["wh
     }
     return (
       <p class="bad">
-        ✗ The V2.07 monitor still answers: the unit did not take stock 1.02. Was it in Download Ready? Switch it off,
+        ✗ {r.state === "ok" && buildOf(r) ? "The V2.07 monitor" : "A monitor"} still answers: the unit did not take stock 1.02. Was it in Download Ready? Switch it off,
         hold REC while switching it on until the screen says "Download Ready", and send again.
+      </p>
+    );
+  }
+  if (r.state === "ok" && !buildOf(r)) {
+    return (
+      <p class="bad">
+        ✗ The unit answers, but as a build this page doesn't know (monitor {r.ver},{r.sig}), not V2.07. Hold SYSTEM SETUP
+        while switching it on to see its version.
       </p>
     );
   }

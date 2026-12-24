@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { BANK_BYTES, NUM_BANKS, SUMS, dumpStatus, type DumpStatus, type Stores } from "../rom/dumpstore";
 import { DumpError, DumpPaused, dumpRom, type DumpProgress } from "../rom/dumprom";
 import { safetyCopy, safetyText, sumsText, type Safety } from "../rom/sums";
-import { dumpTar, exportToDirectory, folderName, fromDirectory, fromFileList, importDump, type PickedFile } from "../rom/transfer";
+import { dumpTar, exportToDirectory, folderName, fromDirectory, fromFileList, fromTar, importDump, type PickedFile } from "../rom/transfer";
 import { OpfsStore } from "../rom/opfs";
 import type { Connection } from "./connection";
 import { download } from "./download";
@@ -27,6 +27,29 @@ type Run =
   | { phase: "running"; bank: number; got: number; ms: number; rereads: number; checked: number }
   | { phase: "paused" | "stopped"; message: string; playing?: boolean }
   | { phase: "done"; message: string };
+
+/**
+ * Which unit's ROM backup is being made on this page just now (its label), or null: Restore and Recovery read it to
+ * say "a backup is running" instead of "no backup yet". In memory only, for this page's session.
+ */
+let backingUp: string | null = null;
+const backupWatchers = new Set<(label: string | null) => void>();
+function announceBackup(label: string | null) {
+  backingUp = label;
+  for (const f of backupWatchers) f(label);
+}
+/** The label whose ROM backup is running on this page, or null. */
+export function useBackupRunning(): string | null {
+  const [now, setNow] = useState(backingUp);
+  useEffect(() => {
+    backupWatchers.add(setNow);
+    setNow(backingUp);
+    return () => {
+      backupWatchers.delete(setNow);
+    };
+  }, []);
+  return now;
+}
 
 export function mb(n: number): string {
   return (n / BANK_BYTES).toFixed(1);
@@ -76,6 +99,7 @@ export function BackupView(props: {
   const stop = useRef(false);
   const live = useRef<DumpStatus | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const tarInput = useRef<HTMLInputElement>(null);
   const demo = conn?.kind === "demo";
   const running = run.phase === "running";
   const onRunning = props.onRunning;
@@ -83,6 +107,11 @@ export function BackupView(props: {
   useEffect(() => {
     onRunning?.(running);
   }, [running]);
+  useEffect(() => {
+    if (running) announceBackup(label);
+    else if (backingUp === label) announceBackup(null);
+  }, [running, label]);
+  useEffect(() => () => announceBackup(null), []);
 
   async function refresh() {
     const s = await dumpStatus(store);
@@ -229,6 +258,23 @@ export function BackupView(props: {
     }
   }
 
+  /** A ROM backup as one .tar (the page's own download, or a one-folder tar of a dump): the same check as a folder. */
+  async function doImportTar(f: File) {
+    setNote(null);
+    setBusy("Reading the archive…");
+    let picked;
+    try {
+      picked = fromTar(new Uint8Array(await f.arrayBuffer()));
+    } catch (e) {
+      picked = { ok: false as const, why: `That file can't be read: ${e instanceof Error ? e.message : String(e)}.` };
+    }
+    if (!picked.ok) {
+      setBusy(null);
+      return setNote(`✗ Not imported: ${picked.why}`);
+    }
+    await doImport(picked.files);
+  }
+
   async function pickImport() {
     const picker = (window as unknown as { showDirectoryPicker?: (o?: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
     if (picker) {
@@ -315,7 +361,7 @@ export function BackupView(props: {
       {demo && (
         <p class="note">
           Demo unit: it runs {DEMO_SPEEDUP} times faster than a real unit (about {(UNIT_RATE * DEMO_SPEEDUP / 1024).toFixed(0)} KB/s), so the
-          whole backup takes about a minute here instead of 6 hours. Its sound ROM is a small made-up one (14 samples),
+          whole backup takes about a minute here instead of about 8 h. Its sound ROM is a small made-up one (14 samples),
           and one byte is garbled on the way so you can see a sector read again.
         </p>
       )}
@@ -379,6 +425,23 @@ export function BackupView(props: {
             Import a backup folder
           </button>
         )}
+        {!running && (
+          <button disabled={!!busy} onClick={() => tarInput.current?.click()}>
+            Import a backup .tar
+          </button>
+        )}
+        <input
+          ref={tarInput}
+          type="file"
+          hidden
+          accept=".tar,application/x-tar"
+          aria-label="ROM backup .tar"
+          onChange={(e) => {
+            const f = (e.target as HTMLInputElement).files?.[0];
+            if (f) void doImportTar(f);
+            (e.target as HTMLInputElement).value = "";
+          }}
+        />
         <input
           ref={fileInput}
           type="file"
@@ -430,12 +493,23 @@ export function BackupView(props: {
               Download .tar
             </button>
           </div>
-          {safety?.ok && props.goBanks && (
+          {safety?.ok && (conn || props.goBanks) && (
             <p>
               Next:{" "}
-              <button class="link" onClick={props.goBanks}>
-                Drum Sets →
-              </button>
+              {conn && (
+                <button
+                  class="link"
+                  onClick={() => document.getElementById("usermem")?.scrollIntoView?.({ block: "start" })}
+                >
+                  User-memory backup (your patterns, songs and Drum Sets) ↓
+                </button>
+              )}
+              {conn && props.goBanks && ", then "}
+              {props.goBanks && (
+                <button class="link" onClick={props.goBanks}>
+                  Drum Sets →
+                </button>
+              )}
             </p>
           )}
           <p class="muted">The downloaded folder can be imported here again (in another browser, say), and jtx-remote reads it too.</p>

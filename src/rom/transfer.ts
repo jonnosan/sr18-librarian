@@ -4,11 +4,13 @@
  * - Import: a folder `jtx-remote sr18 dump-rom` made (bank_00.bin … bank_31.bin and SHA256SUMS), picked with
  *   showDirectoryPicker or <input webkitdirectory>. It is checked as a safety copy (SHA256SUMS passes and covers all
  *   32 banks, each 1 MB) before a byte goes into the browser's store, which it then replaces.
+ * - Import from a .tar: the layout the page exports (one folder holding the bank files and SHA256SUMS), which is
+ *   also the one-folder tar most people will have of a dump. The archive's files go through the same check.
  * - Export: into a folder the user picks (showDirectoryPicker), or as one .tar download.
  */
 import { BANK_BYTES, MemoryStore, NUM_BANKS, SUMS, binName, isBankBin, isBankPart, type DumpStore } from "./dumpstore";
 import { safetyCopy, safetyText, type Safety } from "./sums";
-import { tarParts } from "./tar";
+import { readTar, tarParts } from "./tar";
 
 export interface PickedFile {
   name: string;
@@ -104,4 +106,34 @@ export async function fromDirectory(dir: FileSystemDirectoryHandle): Promise<Pic
     out.push({ name, path: name, bytes: async () => new Uint8Array(await (await fh.getFile()).arrayBuffer()) });
   }
   return out;
+}
+
+/**
+ * The files of a ROM-backup .tar, for `importDump`: the archive must hold one top folder with the bank files and
+ * SHA256SUMS in it (as `dumpTar` writes it; a leading "./" is allowed). Anything else is refused, in words. Files
+ * macOS adds (`._name`, `.DS_Store`) and other files beside the banks are left out; the check that follows decides
+ * whether what is left is a whole backup.
+ */
+export function fromTar(data: Uint8Array): { ok: true; files: PickedFile[] } | { ok: false; why: string } {
+  let entries;
+  try {
+    entries = readTar(data);
+  } catch (e) {
+    return { ok: false, why: `That file can't be read: ${e instanceof Error ? e.message : String(e)}.` };
+  }
+  const parts = (p: string) => p.replace(/^(\.\/)+/, "").split("/").filter((x) => x !== "" && x !== ".");
+  const wanted = entries.filter((e) => WANTED.has(parts(e.path).at(-1) ?? ""));
+  if (!wanted.length) return { ok: false, why: "That archive holds no bank_NN.bin files or SHA256SUMS: it is not an SR-18 ROM backup." };
+  const folders = new Set(wanted.map((e) => (parts(e.path).length === 2 ? (parts(e.path)[0] as string) : "")));
+  if (folders.has("") || folders.size !== 1) {
+    return {
+      ok: false,
+      why: "That archive is not laid out as a ROM backup: its bank_NN.bin files and SHA256SUMS must sit together in one folder at the top of the archive (as this page downloads it).",
+    };
+  }
+  const files = wanted.map((e) => {
+    const name = parts(e.path).at(-1) as string;
+    return { name, path: parts(e.path).join("/"), bytes: async () => e.data };
+  });
+  return { ok: true, files };
 }

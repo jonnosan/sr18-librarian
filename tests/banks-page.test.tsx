@@ -191,6 +191,10 @@ describe("step 4 with the Demo unit", () => {
     button("Stop").click();
     await until(() => text().includes("! Stopped."), 60000);
     expect(text()).toContain("may be part-written");
+    // the sector in a player's words; its flash address only in the small secondary line
+    expect(text()).toMatch(/Sector \d+ of 252 \(bank \d\d\) may be part-written\./);
+    expect(text()).not.toMatch(/Sector 0x/);
+    expect(text()).toMatch(/\(flash address 0x[0-9A-F]{7}, as jtx-remote and the MIDI log name it\)/);
     await until(() => text().includes("A write stopped part-way"));
     const part = new InstallJournal(stores.open(DEMO_LABEL));
     await part.load();

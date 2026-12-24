@@ -30,6 +30,8 @@ import { yieldToPage } from "./guards";
 import { markSoundsChanged } from "./romMarks";
 import { Bar, DemoAfterWrite, StubChoice, hx7, sectorEta, useWriteGuards } from "./WriteParts";
 import { Untested } from "./Untested";
+import { useBackupRunning } from "./BackupView";
+import { SectorAddresses, sectorWords, sectorsWords } from "./RecoveryView";
 
 export const FACTORY_JOURNAL = "factory-journal.json";
 
@@ -158,6 +160,7 @@ export function RestoreView(props: {
   const [stopped, setStopped] = useState<{ started: string; part: number[] } | null>(null);
   const [rescan, setRescan] = useState(0);
   const stopRef = useRef(false);
+  const runningLabel = useBackupRunning();
   const busy = user.phase === "checking" || user.phase === "writing" || factory.phase === "comparing" || factory.phase === "writing";
 
   useEffect(() => {
@@ -193,7 +196,7 @@ export function RestoreView(props: {
     return () => {
       live = false;
     };
-  }, [stores, label, props.dumpsChanged, props.captured, rescan]);
+  }, [stores, label, props.dumpsChanged, props.captured, rescan, runningLabel]);
 
   // The chosen backup, checked as soon as it is chosen.
   useEffect(() => {
@@ -417,7 +420,7 @@ export function RestoreView(props: {
             </label>
           ))}
           <label class="check">
-            Or choose a .syx file:{" "}
+            {props.captured?.complete || saved.length ? "Or choose a .syx file:" : "Choose a .syx file:"}{" "}
             <input
               type="file"
               accept=".syx,application/octet-stream"
@@ -481,6 +484,8 @@ export function RestoreView(props: {
           <dd>
             {safety === null ? (
               "checking…"
+            ) : runningLabel === label && !safety.ok ? (
+              <span class="busy">A ROM backup of this unit is being made (above): this is checked again when it ends.</span>
             ) : (
               <span class={safety.ok ? "ok" : "bad"}>
                 {safety.ok ? "✓ " : "✗ "}
@@ -497,8 +502,9 @@ export function RestoreView(props: {
         {stopped && factory.phase === "idle" && (
           <p class="warn">
             ! A factory restore stopped part-way ({new Date(stopped.started).toLocaleString()})
-            {stopped.part.length ? `: sector ${stopped.part.map(hx7).join(", ")} may be part-written` : ""}. Compare again,
+            {stopped.part.length ? `: ${sectorsWords(stopped.part)} may be part-written` : ""}. Compare again,
             then put them back: it carries on.
+            <SectorAddresses sectors={stopped.part} />
           </p>
         )}
         <details class="more">
@@ -542,7 +548,7 @@ export function RestoreView(props: {
           <>
             <p class="stats">
               Sound ROM <Bar done={factory.k - 1} total={factory.of} /> {factory.k - 1} / {factory.of} sectors{" "}
-              {factory.verified !== null && <span class="ok">{hx7(factory.verified)} verified ✓</span>} {factory.eta}
+              {factory.verified !== null && <span class="ok">{sectorWords(factory.verified)} verified ✓</span>} {factory.eta}
             </p>
             <p class="warn">Do not play the unit or send it MIDI. A stop can be resumed: run it again.</p>
             <button onClick={() => (stopRef.current = true)}>Stop</button>
@@ -560,12 +566,13 @@ export function RestoreView(props: {
         {(factory.phase === "stopped" || factory.phase === "failed") && (
           <p class={factory.phase === "failed" ? "bad" : "warn"}>
             {factory.phase === "failed" ? `✗ ${factory.message}` : "! Stopped."}{" "}
-            {factory.part.length ? `Sector ${factory.part.map(hx7).join(", ")} may be part-written. ` : ""}Compare again and put
+            {factory.part.length ? `${sectorsWords(factory.part).replace(/^s/, "S")} may be part-written. ` : ""}Compare again and put
             them back to carry on; if the unit says "assert" at boot, rebuild that sector in{" "}
             <button class="link" onClick={props.goRecovery}>
               Recovery
             </button>
             .
+            <SectorAddresses sectors={factory.part} />
           </p>
         )}
         {factory.phase === "refused" && (

@@ -107,8 +107,15 @@ export function CaptureCard({
           </p>
           {dump.versions.length > 0 && (
             <p>
-              Its header names {dump.versions.join(", ")} <Untested claim="capture.header-version" />: the firmware's version, then the
-              sound ROM's (SOUNDROM, as SYSTEM SETUP shows it at power-on).
+              Its header names {dump.versions.join(", ")}: the firmware's version, then the sound ROM's (SOUNDROM, as
+              SYSTEM SETUP shows it at power-on). <Untested claim="capture.header-version" />
+              {conn.sim && (
+                <>
+                  {" "}
+                  The Demo unit's dump is made up: its header always names V1.02, whatever the Demo unit runs. A real
+                  SR-18 on V2.07 names V2.07 there.
+                </>
+              )}
             </p>
           )}
           <button onClick={() => download(captureName(dump), dumpSyx(dump))}>Download .syx</button>

@@ -137,3 +137,30 @@ export function demoDump(): Uint8Array[] {
 export function resetDemos(): void {
   sims.clear();
 }
+
+/** The parts of the page a firmware build can be offered (Firmware, the MIDI log and Help are always there). */
+export type Feature = "panel" | "sounds" | "drumsets" | "backup";
+
+export interface Build {
+  /** What the monitor's ping answers: [version, signature]. */
+  ver: number;
+  sig: number;
+  /** Its name in words, as the unit shows it at start-up (SYSTEM SETUP held). */
+  name: string;
+  /** What the page offers on it. */
+  offers: ReadonlySet<Feature>;
+}
+
+/**
+ * The firmware builds the page knows, by the monitor's ping answer. V2.07 answers only its version and signature
+ * (no list of what it can do), so this table says what each build has. An answer that is not here is an unknown
+ * build: the page says so and doesn't guess (claim `build.table`).
+ */
+export const KNOWN_BUILDS: readonly Build[] = [
+  { ver: 0x01, sig: 0x4d, name: "V2.07", offers: new Set<Feature>(["panel", "sounds", "drumsets", "backup"]) },
+];
+
+/** The known build that answered so, or null (an unknown build). */
+export function buildOf(s: { ver: number; sig: number }): Build | null {
+  return KNOWN_BUILDS.find((b) => b.ver === s.ver && b.sig === s.sig) ?? null;
+}

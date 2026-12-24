@@ -161,17 +161,20 @@ describe("F1 page with the Demo units", () => {
     expect(root.querySelector("header .statusline")!.textContent).toContain("Demo unit B");
   });
 
-  it("stock with THRU on: silence after 3 tries, then the cable test sees one echo, and the way to Firmware", async () => {
+  it("stock with THRU on: silence after 3 tries, the cable test only when pressed sees one echo, and the way to Firmware", async () => {
     mount();
     await enterDemo(root, "demo-stock-thru");
-    await until(() => root.textContent!.includes("came back"), 6000);
-    expect(root.textContent).toContain("tried 3 times");
+    await until(() => root.textContent!.includes("tried 3 times"), 6000);
+    await new Promise((r) => setTimeout(r, 800));
+    expect(root.textContent).not.toContain("came back");
+    button("Test the cable").click();
+    await until(() => root.textContent!.includes("came back"), 3000);
     expect(root.textContent).toContain("came back 1 time ✓");
     expect(root.textContent).toContain("The cable is OK, so the unit runs stock firmware");
     expect(root.textContent).toContain("hold SYSTEM SETUP");
     button("put V2.07 on it in Firmware").click();
     await until(() => tab(root, "Firmware").getAttribute("aria-current") === "page");
-  });
+  }, 10000);
 
   it("error reply", async () => {
     mount();

@@ -52,6 +52,11 @@ export function LoaderSend(props: {
   const [phase, setPhase] = useState<"ready" | "sending" | "stopping">("ready");
   const [sent, setSent] = useState(0);
   const [note, setNote] = useState<string | null>(null);
+  /**
+   * The owner's word that the unit's screen says Download Ready: the page can't see the screen, so the send waits for
+   * it, and a stopped send asks for it again (the unit has to be put in Download Ready again).
+   */
+  const [saysReady, setSaysReady] = useState(false);
   /** Seconds the tab spent hidden while sending (the timer worker keeps the pacing there in Chrome; `lagMs` says). */
   const [hiddenS, setHiddenS] = useState(0);
   /** How far the stream fell behind its plan (ms), as measured on the messages handed over. */
@@ -135,6 +140,7 @@ export function LoaderSend(props: {
         : ctl.signal.aborted
           ? "Cancelled"
           : `Stopped: ${e instanceof Error ? e.message : String(e)}`;
+      setSaysReady(false);
       props.onDone({ ok: false, sent: done, total, message: why });
     } finally {
       conn.signal.removeEventListener("abort", onEnd);
@@ -210,6 +216,19 @@ export function LoaderSend(props: {
       <ol class="plain">
         <li>Switch the SR-18 off.</li>
         <li>Hold REC and switch it on. Keep holding REC until the screen says "Download Ready".</li>
+        <li>
+          Then tick this, and send. The page can't see the unit's screen: it takes your word for it.
+          <br />
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={saysReady}
+              aria-label="The SR-18's screen says Download Ready"
+              onChange={(e) => setSaysReady((e.target as HTMLInputElement).checked)}
+            />
+            The SR-18's screen says Download Ready
+          </label>
+        </li>
       </ol>
       {demo && (
         <div class="row">
@@ -218,8 +237,8 @@ export function LoaderSend(props: {
         </div>
       )}
       <div class="row">
-        <button class="primary" onClick={send}>
-          It says Download Ready → send {props.what}
+        <button class={saysReady ? "primary" : ""} disabled={!saysReady} onClick={send}>
+          It says Download Ready: send {props.what}
         </button>
         <span class="muted">
           {total.toLocaleString("en")} {props.kind === "update" ? "messages" : "blocks"}, about {duration(totalS)}

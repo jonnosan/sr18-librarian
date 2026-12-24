@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { PingState } from "../core/monitor";
+import { PING_INTERVAL_MS, type PingState } from "../core/monitor";
+import { REPLY, parse } from "../core/wire";
 import { listPorts, midiSupport, openMidi, samePort, type PortChoice } from "../core/port";
 import { cableTest, type CableResult } from "../core/selftest";
 import { dumpSyx, type CapturedDump } from "../core/capture";
-import { DEMOS, DEMO_LABEL, demoConnection, midiConnection, type Connection } from "./connection";
+import { DEMOS, DEMO_LABEL, buildOf, demoConnection, midiConnection, type Connection, type Feature } from "./connection";
 import { MemoryStores, dumpStatus, type DumpStatus, type Stores } from "../rom/dumpstore";
 import { OpfsStores, opfsSupported } from "../rom/opfs";
 import { BackupView } from "./BackupView";
@@ -23,6 +24,10 @@ import { IfUntested, Untested } from "./Untested";
 
 const REAL = "midi";
 const TRIES = 3;
+/** A unit that answered is pinged this often when nothing else has heard from it meanwhile. */
+export const WATCH_MS = 5_000;
+/** A unit that stopped answering is pinged this often until it answers again. */
+export const RETRY_MS = PING_INTERVAL_MS;
 const LINKS = {
   me: "https://github.com/jonnosan",
   jtxRemote: "https://github.com/jonnosan/jtx-remote",
@@ -33,20 +38,42 @@ const LINKS = {
 type Check =
   | { phase: "idle" }
   | { phase: "running"; attempt: number }
-  | { phase: "done"; result: PingState; tries: number; port: string; cable?: CableResult | "running"; found?: Found }
+  | { phase: "done"; result: PingState; tries: number; port: string; cable?: CableResult | "running" | { failed: string }; found?: Found }
   | { phase: "failed"; message: string };
 
 function monitorText(s: PingState): string {
-  return s.state === "ok" ? `V2.07 monitor (${s.ver},${s.sig})` : s.state === "error" ? "error reply" : "no answer";
+  if (s.state !== "ok") return s.state === "error" ? "error reply" : "no answer";
+  const b = buildOf(s);
+  return b ? `${b.name} monitor (${s.ver},${s.sig})` : `unknown build (${s.ver},${s.sig})`;
 }
 
+/** The firmware build in words, for the status line (null: nothing answered). */
+export function buildText(s: PingState | null): string | null {
+  if (s?.state !== "ok") return null;
+  const b = buildOf(s);
+  return b
+    ? `firmware ${b.name} (monitor version ${s.ver}, signature ${s.sig})`
+    : `a firmware build this page doesn't know (monitor version ${s.ver}, signature ${s.sig})`;
+}
+
+/**
+ * What the page knows of the unit besides the last check: a Firmware step has it (or just had it), or it stopped
+ * answering after it had answered.
+ */
+export type Link = "ok" | "lost" | "firmware" | "firmware-ended";
+
 /** What the header says of the unit, in owners' words; `monitorText` goes in its tooltip. */
-export function headerText(s: PingState | null, found: Found | null, conn: boolean, unplugged = false): string {
+export function headerText(s: PingState | null, found: Found | null, conn: boolean, unplugged = false, link: Link = "ok"): string {
   if (unplugged) return "MIDI port unplugged";
+  if (conn && link === "firmware") return "in the Firmware tab's hands: checked again when that step is over";
+  if (conn && link === "firmware-ended") return "not checked since the Firmware step: switch it off and on, then Check unit";
   if (!s) return conn ? "not checked" : "no unit chosen";
   if (s.state === "ok") {
     const name = found?.ok && found.id.key === "xr20" ? "XR20" : found?.ok && found.id.key === null ? "unit" : "SR-18";
-    return `${name} on V2.07 ✓`;
+    const b = buildOf(s);
+    if (link === "lost") return `${b ? name : "the unit"} stopped answering: trying again every ${Math.round(RETRY_MS / 1000)} s`;
+    if (!b) return "answers, but on an unknown build";
+    return `${name} on ${b.name} ✓`;
   }
   return s.state === "error" ? "answers with an error" : "no answer (stock firmware, or the cable)";
 }
@@ -100,7 +127,7 @@ function defaultStores(): Stores {
   return opfsSupported() ? new OpfsStores() : new MemoryStores();
 }
 
-export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
+export function App(props: { stores?: Stores; demoSpeed?: number; watchMs?: number; retryMs?: number } = {}) {
   const [stores, setStores] = useState<Stores>(() => props.stores ?? defaultStores());
   const [dumping, setDumping] = useState(false);
   const [flashing, setFlashing] = useState(false);
@@ -170,6 +197,16 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   const toPanelOnOk = useRef(false);
   /** The check's result is hidden until the next check (its close button). */
   const [checkHidden, setCheckHidden] = useState(false);
+  /** The unit answered, then stopped answering: the page pings it every RETRY_MS until it answers again. */
+  const [lost, setLost] = useState(false);
+  const lostNow = useRef(false);
+  lostNow.current = lost;
+  /** Bumped when a lost unit answers again: the Panel starts over, Live on. */
+  const [panelKey, setPanelKey] = useState(0);
+  /** A Firmware step (an update, going back to stock, a recovery) holds the unit, or has just let it go. */
+  const [fwStep, setFwStep] = useState<null | "running" | "ended">(null);
+  /** The Firmware tab reported its own check during this step (onChecked). */
+  const fwChecked = useRef(false);
   /** The sector a stopped write named, for Recovery to start on (null: its own default). */
   const [recoverySector, setRecoverySector] = useState<number | null>(null);
   const [realLabel, setRealLabel] = useState("My SR-18");
@@ -250,6 +287,8 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
     let made: Connection | null = null;
     setCheck({ phase: "idle" });
     setFound(null);
+    setLost(false);
+    setFwStep(null);
     if (source !== REAL) {
       made = demoConnection(source);
       setConn(made);
@@ -266,7 +305,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
             setConn(c);
             if (rejoin.current) {
               rejoin.current = false;
-              void runCheck(c, false);
+              void runCheck(c);
             }
           }
         },
@@ -286,14 +325,15 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
   }
 
   /**
-   * Check unit: up to TRIES pings, then the product byte if it answered as V2.07, or the cable test if it was
-   * silent. `withCable` false (the check made by itself when a port comes back): pings only, then the product byte.
+   * Check unit: up to TRIES pings, then, on a known build, the product byte. Nothing but pings goes to a unit that
+   * hasn't answered as a build this page knows: the cable test is a button the owner presses (`runCable`).
    */
-  async function runCheck(target?: Connection, withCable = true) {
+  async function runCheck(target?: Connection) {
     // Never while a firmware update or a recovery holds the unit: a ping (and the cable test) to the boot loader
     // between its blocks could hang it part-way.
     const c = target ?? conn;
     if (!c || busy) return;
+    setFwStep((cur) => (cur === "ended" ? null : cur)); // the owner's own check ends "not checked since the Firmware step"
     const gone = () => c.signal.aborted; // the port went meanwhile: what this run found no longer counts
     try {
       let result: PingState = { state: "silent" };
@@ -306,16 +346,13 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
         if (result.state !== "silent") break;
       }
       tries = Math.min(tries, TRIES);
+      setLost(false);
       const done: Check = { phase: "done", result, tries, port: c.port.label };
-      if (result.state === "ok") {
+      if (result.state === "ok" && buildOf(result)) {
         // Keys a port left held on this unit (its idle bytes flipped) go back first, before anything else is sent.
         await keysFor(c).restoreOrphan();
         if (gone()) return;
-        // Which product: one read-only peek of the app's product byte. Never a refusal: an XR20 gets every step.
-        const f: Found = await c.unit.identify().then(
-          (id) => ({ ok: true as const, id }),
-          (e) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }),
-        );
+        const f = await identify(c);
         if (gone()) return;
         setFound(f);
         setCheck({ ...done, found: f });
@@ -324,37 +361,132 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
         toPanelOnOk.current = false;
         return;
       }
+      // silence, an error, or a build this page doesn't know: the page doesn't guess, and sends nothing more
       toPanelOnOk.current = false;
       setFound(null);
-      if (result.state !== "silent" || !withCable) return setCheck(done);
-      setCheck({ ...done, cable: "running" });
-      const cable = await c.unit.exclusive(() => cableTest(c.port));
-      if (gone()) return;
-      setCheck({ ...done, cable });
+      setCheck(done);
     } catch (e) {
       if (gone()) return; // the port went: the page says so already
       setCheck({ phase: "failed", message: e instanceof Error ? e.message : String(e) });
     }
   }
 
-  /** Step 2's check after an update: the header shows what it found, as if Check unit had run. */
-  async function adopt(result: PingState) {
-    if (!conn) return;
-    const done: Check = { phase: "done", result, tries: 1, port: conn.port.label };
-    if (result.state !== "ok") {
-      setFound(null);
-      return setCheck(done);
-    }
-    const f: Found = await conn.unit.identify().then(
+  /** Which product: one read-only peek of the app's product byte. Never a refusal: an XR20 gets every step. */
+  function identify(c: Connection): Promise<Found> {
+    return c.unit.identify().then(
       (id) => ({ ok: true as const, id }),
       (e) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }),
     );
+  }
+
+  /** The cable test, only when the owner presses it on the silent-unit card: one SysEx no device acts on. */
+  async function runCable() {
+    const c = conn;
+    if (!c || busy || check.phase !== "done" || check.result.state !== "silent" || check.cable === "running") return;
+    const at = check;
+    const put = (cable: NonNullable<Extract<Check, { phase: "done" }>["cable"]>) =>
+      setCheck((cur) => (cur.phase === "done" && cur.result === at.result ? { ...cur, cable } : cur));
+    put("running");
+    try {
+      const cable = await c.unit.exclusive(() => cableTest(c.port));
+      if (!c.signal.aborted) put(cable);
+    } catch (e) {
+      if (!c.signal.aborted) put({ failed: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  /** Step 2's check after an update: the header shows what it found, as if Check unit had run. */
+  async function adopt(result: PingState) {
+    if (!conn) return;
+    fwChecked.current = true;
+    setFwStep((cur) => (cur === "ended" ? null : cur)); // the Firmware tab's own check, after the step ended
+    setLost(false);
+    const done: Check = { phase: "done", result, tries: 1, port: conn.port.label };
+    if (result.state !== "ok" || !buildOf(result)) {
+      setFound(null);
+      return setCheck(done);
+    }
+    const f = await identify(conn);
     setFound(f);
     setCheck({ ...done, found: f });
   }
 
+  // A Firmware step (update, going back to stock, the sound-ROM check, a recovery) holds the unit: what the last
+  // check said no longer counts. When it lets go without a check of its own, the page checks the unit (pings only).
+  const fwBusy = flashing || recovering;
+  useEffect(() => {
+    if (fwBusy) {
+      // a new step starts unchecked; the check that follows a step (it holds the unit too) keeps what it reports
+      if (fwStep !== "ended") fwChecked.current = false;
+      setLost(false);
+      setFwStep("running");
+      return;
+    }
+    if (fwStep !== "running") return;
+    if (fwChecked.current) return setFwStep(null);
+    setFwStep("ended");
+  }, [fwBusy]);
+  // After a Firmware step nothing is sent by itself: the unit may still be in the boot loader (finishing its last
+  // block, or waiting for the power-cycle), and a ping there has not been tried on a unit. The header says so until
+  // the owner checks (Check unit, or the Firmware tab's own check).
+
   const status = check.phase === "done" ? check.result : null;
-  const header = headerText(status, found, !!conn, unplugged);
+  const link: Link = fwStep === "running" ? "firmware" : fwStep === "ended" ? "firmware-ended" : lost ? "lost" : "ok";
+  const header = headerText(status, found, !!conn, unplugged, link);
+  /** What the status line says of the firmware build, in words (none while a Firmware step has the unit). */
+  const build = link === "firmware" || link === "firmware-ended" || unplugged ? null : buildText(status);
+  /** The build answered and is known: what it offers. Null while it isn't (silence, not checked): each view says so. */
+  const known = status?.state === "ok" && !fwStep ? buildOf(status) : null;
+  /** It answered as a build this page doesn't know: the page offers only Firmware, the MIDI log and Help. */
+  const unknownBuild = status?.state === "ok" && !fwStep && !known;
+  const offered = (f: Feature) => !unknownBuild && (!known || known.offers.has(f));
+
+  // W10: a unit that answered is watched. When nothing has been heard from it for WATCH_MS, one ping (two, if the
+  // first goes unanswered); silence then means it stopped answering, and it is pinged every RETRY_MS until it answers,
+  // on the same port. Pings only: nothing else goes to it meanwhile (the driver refuses until a ping answers).
+  const watchMs = props.watchMs ?? WATCH_MS;
+  const retryMs = props.retryMs ?? RETRY_MS;
+  const watching = !!conn && status?.state === "ok" && !busy && !fwStep && check.phase === "done" && !unplugged;
+  useEffect(() => {
+    if (!watching || !conn) return;
+    const c = conn;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let heard = performance.now();
+    // a reply, or anything else the unit sends; an echo of a request (MIDI THRU on) is not the unit answering
+    const off = c.port.listen((m) => {
+      const p = parse(m);
+      if (!p || p.op >= REPLY) heard = performance.now();
+    });
+    const wait = (ms: number) => new Promise<void>((r) => (timer = setTimeout(r, ms)));
+    const ping = () => c.unit.pingState().catch(() => null);
+    void (async () => {
+      while (!stop) {
+        await wait(lostNow.current ? retryMs : watchMs);
+        if (stop) return;
+        if (!lostNow.current && performance.now() - heard < watchMs) continue;
+        let s = await ping();
+        if (!stop && !lostNow.current && s?.state === "silent") s = await ping();
+        if (stop || c.signal.aborted || !s) return;
+        if (s.state === "silent") {
+          if (!lostNow.current) setLost(true);
+        } else if (s.state === "ok") {
+          heard = performance.now();
+          if (lostNow.current) {
+            setLost(false);
+            setPanelKey((n) => n + 1); // the Panel starts over: Live comes back on
+            setCheck((cur) => (cur.phase === "done" ? { ...cur, result: s } : cur));
+            if (!buildOf(s)) setFound(null);
+          }
+        }
+      }
+    })();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+      off();
+    };
+  }, [watching, conn, watchMs, retryMs]);
 
   // The status line and the tabs stay at the top of the window (sticky): a place scrolled to lands below them.
   const headerRef = useRef<HTMLElement>(null);
@@ -454,10 +586,19 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
           goBackup={() => go("backup")}
           goFirmware={() => go("firmware", "fw-file")}
           recheck={() => runCheck()}
+          onCable={runCable}
           busy={busy}
         />
       </div>
     ) : null;
+  const dot = link === "lost" ? "silent" : fwStep ? "none" : (status?.state ?? "none");
+  /** What a tab shows instead of its view on a build this page doesn't know. */
+  const unknownCard = (what: string) => (
+    <section class="card" role="status">
+      <h2>{what}</h2>
+      <UnknownBuild status={status} goFirmware={() => go("firmware", "fw-file")} goHelp={() => go("help")} />
+    </section>
+  );
 
   const pickers = source === REAL && (
     <>
@@ -541,7 +682,8 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
           now={
             conn || busy ? (
               <div class="note now" role="status">
-                <span class={`dot ${status?.state ?? "none"}`} aria-hidden="true" /> <b>Now: {header}</b>
+                <span class={`dot ${dot}`} aria-hidden="true" /> <b>Now: {header}</b>
+                {build && <> · {build}</>}
                 {portText && <> · {portText}</>} · <span class={unplugged ? "bad" : undefined}>{linkText}</span>
                 {busy && <> · {busyWhat}</>}{" "}
                 <button class="link" onClick={() => go(lastTab.current)}>
@@ -575,6 +717,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
                   goBackup={() => go("backup")}
                   goFirmware={() => go("firmware", "fw-file")}
                   recheck={() => runCheck()}
+                  onCable={runCable}
                   busy={busy}
                   goPanel={() => go("panel")}
                 />
@@ -592,11 +735,13 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
             </h1>
           </div>
           <div class="statusline" role="group" aria-label="The unit">
-            <span class={`dot ${status?.state ?? "none"}`} aria-hidden="true" />
+            <span class={`dot ${dot}`} aria-hidden="true" />
             <span class="status" title={status ? monitorText(status) + (found?.ok ? ` · ${found.id.product}` : "") : undefined}>
               {header}
             </span>
-            {status?.state === "ok" && (
+            {link === "lost" && <Untested claim="link.watch" />}
+            {build && <span class="sl-item build">{build}</span>}
+            {known && !lost && status?.state === "ok" && (
               <span class="sl-item" title={`monitor ${status.ver},${status.sig}`}>
                 <ProductFacts found={check.phase === "done" ? check.found : undefined} />
               </span>
@@ -628,14 +773,25 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
         {where !== "start" && notes}
         {where !== "start" && checkBlock}
 
-        {where === "panel" && (
+        {where === "panel" && !offered("panel") && unknownCard("Panel")}
+        {where === "panel" && offered("panel") && check.phase === "running" && (
+          <section class="card" role="status">
+            <h2>Panel</h2>
+            <p class="busy">Waiting for the check: the Panel reads the unit once it has answered as a build this page knows.</p>
+          </section>
+        )}
+        {where === "panel" && offered("panel") && check.phase !== "running" && (
           <RemotePanelView
+            key={panelKey}
             conn={conn}
             busy={busy}
             status={header}
           />
         )}
-        {where === "sounds" && (
+        {where === "sounds" && !offered("sounds") && unknownCard("Sounds")}
+        {where === "drumsets" && !offered("drumsets") && unknownCard("Drum Sets")}
+        {where === "backup" && !offered("backup") && unknownCard("Backup & restore")}
+        {where === "sounds" && offered("sounds") && (
           <LibraryView
             conn={conn}
             stores={stores}
@@ -646,7 +802,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
             goBackup={() => go("backup")}
           />
         )}
-        {(where === "drumsets" || writing) && (
+        {((where === "drumsets" && offered("drumsets")) || writing) && (
           <div hidden={where !== "drumsets"}>
             <BanksView
               conn={conn}
@@ -666,7 +822,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
           </div>
         )}
         {/* Kept alive (hidden) while a job runs, so looking at another tab does not stop it. */}
-        {(where === "backup" || dumping) && (
+        {((where === "backup" && offered("backup")) || dumping) && (
           <div hidden={where !== "backup"} id="rom-backup">
             <BackupView
               conn={conn}
@@ -681,12 +837,12 @@ export function App(props: { stores?: Stores; demoSpeed?: number } = {}) {
             />
           </div>
         )}
-        {where === "backup" && conn && (
+        {where === "backup" && offered("backup") && conn && (
           <div id="usermem">
             <CaptureCard conn={conn} onCaptured={keepCapture} />
           </div>
         )}
-        {(where === "backup" || restoring) && (
+        {((where === "backup" && offered("backup")) || restoring) && (
           <div hidden={where !== "backup"} id="restore">
             <RestoreView
               conn={conn}
@@ -866,6 +1022,7 @@ function CheckView({
   goBackup,
   goFirmware,
   recheck,
+  onCable,
   busy,
   goPanel,
 }: {
@@ -876,6 +1033,8 @@ function CheckView({
   goBackup: () => void;
   goFirmware: () => void;
   recheck: () => void;
+  /** The cable test, on the silent-unit card: sent only when pressed. */
+  onCable: () => void;
   busy: boolean;
   /** Offered once it answers (the start screen's Connect). */
   goPanel?: () => void;
@@ -888,6 +1047,19 @@ function CheckView({
   if (check.phase === "running") return <p class="busy">Asking the unit… (try {check.attempt} of {TRIES})</p>;
   if (check.phase === "failed") return <p class="bad">The check stopped: {check.message}</p>;
   const r = check.result;
+  if (r.state === "ok" && !buildOf(r)) {
+    return (
+      <div>
+        <p class="warn">! Something on {check.port} answers our firmware's check, but as a build this page doesn't know.</p>
+        <UnknownBuild status={r} goFirmware={goFirmware} />
+        <div class="row">
+          <button disabled={busy} onClick={recheck}>
+            Check again
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (r.state === "ok") {
     return (
       <div>
@@ -901,7 +1073,7 @@ function CheckView({
             <ProductFacts found={check.found} />
           </dd>
           <dt>Firmware</dt>
-          <dd title={`monitor ${r.ver},${r.sig}`}>V2.07 ✓</dd>
+          <dd title={`monitor ${r.ver},${r.sig}`}>{buildOf(r)?.name} ✓</dd>
           <dt>ROM backup</dt>
           <dd>
             {backupText(backup)}{" "}
@@ -940,7 +1112,7 @@ function CheckView({
       </div>
     );
   }
-  const cableOk = typeof check.cable === "object" && check.cable.verdict === "one";
+  const cableOk = typeof check.cable === "object" && "verdict" in check.cable && check.cable.verdict === "one";
   return (
     <div>
       <p class="plain-text">
@@ -961,6 +1133,18 @@ function CheckView({
         </p>
       )}
       <CableView cable={check.cable} />
+      {check.cable !== "running" && (
+        <div class="row">
+          <button disabled={busy} title={busy ? `Not now: ${busyWhat}.` : undefined} onClick={onCable}>
+            {check.cable ? "Test the cable again" : "Test the cable"}
+          </button>
+          <span class="muted small">
+            Sends one message that no device acts on (a SysEx under the ID kept for non-commercial use) and counts how
+            often it comes back: with the SR-18's MIDI THRU on, it comes back once if both cables reach it. Sent only
+            when you press this.
+          </span>
+        </div>
+      )}
       <p>
         To see the version: switch the SR-18 off, then hold SYSTEM SETUP while switching it on. The screen shows
         VERSION V1.02 (stock) or V2.07, then SOUNDROM.
@@ -1002,9 +1186,10 @@ function ProductFacts({ found }: { found?: Found }) {
   );
 }
 
-function CableView({ cable }: { cable?: CableResult | "running" }) {
+function CableView({ cable }: { cable?: CableResult | "running" | { failed: string } }) {
   if (!cable) return null;
   if (cable === "running") return <p class="busy">Cable test: sending one SysEx…</p>;
+  if ("failed" in cable) return <p class="bad">The cable test stopped: {cable.failed}</p>;
   const n = cable.echoes;
   const verdict =
     cable.verdict === "one"
@@ -1016,5 +1201,30 @@ function CableView({ cable }: { cable?: CableResult | "running" }) {
     <p>
       Cable test <Untested claim="cable.thru-test" />: the page sent one message that the SR-18 echoes back when its MIDI THRU is on. {verdict}
     </p>
+  );
+}
+
+/**
+ * A unit that answers our firmware's check with a version and signature not in the table of known builds
+ * (KNOWN_BUILDS in connection.ts): the page says so, and doesn't guess what it can do.
+ */
+function UnknownBuild({ status, goFirmware, goHelp }: { status: PingState | null; goFirmware: () => void; goHelp?: () => void }) {
+  const what = status?.state === "ok" ? ` It answered monitor version ${status.ver}, signature ${status.sig}.` : "";
+  return (
+    <>
+      <p>
+        This unit runs a firmware build this page doesn't know, so the page doesn't guess what it can do.{what} The
+        page knows only V2.07's answer.
+      </p>
+      <p>
+        So it won't read the panel, back up or write the sound ROM, write Drum Sets or restore anything on it, and it
+        sends it nothing but the check. Still offered: the Firmware tab, to put V2.07 on it (or go back to stock 1.02)
+        through the unit's own update mode, the MIDI log and Help.
+      </p>
+      <div class="row">
+        <button onClick={goFirmware}>Firmware →</button>
+        {goHelp && <button onClick={goHelp}>Help →</button>}
+      </div>
+    </>
   );
 }

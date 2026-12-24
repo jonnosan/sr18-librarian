@@ -449,6 +449,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
     },
   },
   {
+    id: "link.watch",
+    what: "A connected unit that stops answering is noticed (two checks in a row unanswered), checked again every few seconds by itself, and taken up again on the same port when it answers",
+  },
+  {
     id: "xr20",
     what: "An Akai XR20: recognised by its product byte, and every step of this page on it",
   },

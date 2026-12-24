@@ -58,3 +58,61 @@ export function untar(data: Uint8Array): Map<string, Uint8Array> {
   }
   return out;
 }
+
+/** One regular file in an archive: its path as stored (a ustar prefix joined on) and its bytes (a view, not a copy). */
+export interface TarEntry {
+  path: string;
+  data: Uint8Array;
+}
+
+function field(h: Uint8Array, at: number, len: number): string {
+  let s = "";
+  for (let i = at; i < at + len && h[i]; i++) s += String.fromCharCode(h[i] as number);
+  return s;
+}
+
+/**
+ * Read an archive someone picked: ustar, old-style tar, GNU tar and a macOS tar (pax headers). Only regular files
+ * come back; folders, links and pax or GNU extra headers are passed over, a pax or GNU long name is applied to the
+ * file after it. Throws a RangeError, in words, on anything that is not a whole tar.
+ */
+export function readTar(data: Uint8Array): TarEntry[] {
+  const out: TarEntry[] = [];
+  let longName: string | null = null;
+  let at = 0;
+  for (;;) {
+    if (at + BLOCK > data.length) {
+      if (at === 0) throw new RangeError("not a tar archive (too short)");
+      break; // no end blocks: some writers leave them out
+    }
+    const h = data.subarray(at, at + BLOCK);
+    if (h.every((b) => b === 0)) break;
+    let sum = 0;
+    for (let i = 0; i < BLOCK; i++) sum += i >= 148 && i < 156 ? 32 : (h[i] as number);
+    const want = parseInt(field(h, 148, 8).trim(), 8);
+    if (!(want === sum)) throw new RangeError(at === 0 ? "not a tar archive" : "the tar archive is damaged (a header's checksum is wrong)");
+    const size = parseInt(field(h, 124, 12).trim() || "0", 8);
+    if (!Number.isFinite(size) || size < 0) throw new RangeError("the tar archive is damaged (a size can't be read)");
+    const start = at + BLOCK;
+    if (start + size > data.length) throw new RangeError("the tar archive is cut short");
+    const body = data.subarray(start, start + size);
+    const type = String.fromCharCode(h[156] as number);
+    at = start + Math.ceil(size / BLOCK) * BLOCK;
+    if (type === "x") {
+      // pax: "len path=value\n" records; only the path is used
+      const text = new TextDecoder().decode(body);
+      const m = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(text);
+      if (m) longName = m[1] as string;
+      continue;
+    }
+    if (type === "L") {
+      longName = new TextDecoder().decode(body).replace(/\0+$/, "");
+      continue;
+    }
+    const name = longName ?? (field(h, 257, 6) === "ustar" && h[345] ? `${field(h, 345, 155)}/${field(h, 0, 100)}` : field(h, 0, 100));
+    longName = null;
+    if (type !== "0" && type !== "\0" && type !== "7") continue; // folders, links, global headers ...
+    out.push({ path: name, data: body });
+  }
+  return out;
+}

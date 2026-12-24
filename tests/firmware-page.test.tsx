@@ -16,6 +16,7 @@ import { App } from "../src/ui/App";
 import { choosePorts, enterDemo, openTab, tab } from "./helpers";
 import { DEMO_LABEL, demoConnection, demoRom, resetDemos } from "../src/ui/connection";
 import { DEMO_EDIT_AT } from "../src/ui/StockCheck";
+import { forgetStockFile } from "../src/ui/FirmwareView";
 import { BANK_BYTES, MemoryStores, SUMS, binName } from "../src/rom/dumpstore";
 import { sumsText } from "../src/rom/sums";
 import { demoStockFile } from "../src/loader/firmware";
@@ -31,6 +32,7 @@ function mount(stores = new MemoryStores()) {
 afterEach(() => {
   render(null, root);
   root.remove();
+  forgetStockFile();
   delete (navigator as any).requestMIDIAccess;
 });
 
@@ -75,6 +77,10 @@ async function flash(what: string) {
   await until(() => [...root.querySelectorAll("button")].some((b) => b.textContent!.includes("Demo: switch off, hold REC")));
   button("Demo: switch off, hold REC").click();
   await until(() => root.textContent!.includes("Demo unit's screen: Download Ready"));
+  // the owner's word that the screen says so comes first: the send waits for it
+  expect(button(`send ${what}`).disabled).toBe(true);
+  (main().querySelector("input[aria-label=\"The SR-18's screen says Download Ready\"]") as HTMLInputElement).click();
+  await until(() => !button(`send ${what}`).disabled);
   button(`send ${what}`).click();
   await until(() => root.textContent!.includes(`Sent ${what}`));
 }
@@ -254,12 +260,12 @@ describe("Recovery with the Demo unit", () => {
     sector.dispatchEvent(new Event("change", { bubbles: true }));
     await until(() => !button("Build", main()).disabled);
     button("Build", main()).click();
-    await until(() => root.textContent!.includes("Recovery for sector 0x0200000"));
+    await until(() => root.textContent!.includes("Recovery for sector 13 of 252 (bank 02)"));
     button("Download .syx", main());
     button("Demo: blank this sector").click();
     await until(() => root.textContent!.includes("is now blank"));
     button("Send", main()).click();
-    await flash("sector 0x0200000");
+    await flash("sector 13 of 252 (bank 02)");
     button("Demo: compare the sector").click();
     await until(() => root.textContent!.includes("now matches your backup byte for byte"));
   }, 60000);

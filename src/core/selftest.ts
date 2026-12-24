@@ -1,5 +1,7 @@
 /**
  * The cable self-test, for when ping gets silence: send one harmless SysEx and count how many times it comes back.
+ * It is never sent by itself: only when the owner presses Test the cable on the silent-unit card (until our firmware
+ * has answered, nothing goes out by itself but a ping).
  *
  * The message uses manufacturer ID 0x7D (non-commercial), so no device acts on it. With the SR-18's MIDI THRU on
  * (or an interface routing in to out), what we send comes straight back: once means the cable loop is whole and

@@ -24,7 +24,7 @@ import { checkFactory, type FactoryReport } from "../write/install";
 import { DEFAULT_STUB, NOR_END, SECTOR, SOUNDROM_LO, running } from "../write/stub";
 import { PLAYING } from "../write/panel";
 import { DEMO_BACKUP_REFUSED, isDemoBackup } from "./bankflow";
-import { demoRom, type Connection } from "./connection";
+import { buildOf, demoRom, type Connection } from "./connection";
 import { yieldToPage, type UnitLock } from "./guards";
 import { markSoundsChanged, soundsChangedAt } from "./romMarks";
 import { Bar, hx7 } from "./WriteParts";
@@ -163,6 +163,8 @@ export function StockCheck(props: {
       let ping = await conn.unit.pingState();
       for (let i = 1; i < 3 && ping.state !== "ok"; i++) ping = await conn.unit.pingState();
       if (ping.state !== "ok") return { r: "silent", error: ping.state === "error" } as Run;
+      // An answer this page doesn't know (another build) gets nothing more: its memory map is not known
+      if (!buildOf(ping)) return { r: "failed", message: `The unit answers as an unknown build (monitor ${ping.ver},${ping.sig}), not V2.07: the page sends it nothing more, so it can't check the sound ROM or send stock 1.02 to it.` } as Run;
       // The hashes are of whatever bank is latched: a playing unit re-latches it under them (as for a backup).
       if (await running(conn.unit)) return { r: "failed", message: `${PLAYING}, then check again.` } as Run;
       setRun({ r: "hashing", k: 0, n: SECTORS, against: set.name });
@@ -204,12 +206,12 @@ export function StockCheck(props: {
 
   return (
     <div class="stock-check">
-      <h3>Going back to stock 1.02</h3>
+      <h3>2. Check the sound ROM is factory</h3>
       <p>
-        Stock 1.02 has no memory monitor, so once the unit runs it the page can no longer check or rewrite the sound
-        ROM. Any samples a bank put there would stay until the unit runs V2.07 again. So first:
+        Going back to stock 1.02: stock 1.02 has no memory monitor, so once the unit runs it the page can no longer
+        check or rewrite the sound ROM. Any samples a bank put there would stay until the unit runs V2.07 again. So
+        first this check:
       </p>
-      <h4>Check the sound ROM is factory</h4>
       <p class="muted small">
         The unit must be switched on normally and answer as V2.07 (not in Download Ready), and stay stopped. It hashes
         each of its {SECTORS} sound-ROM sectors and the page compares them with the factory hashes it carries:{" "}

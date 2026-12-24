@@ -14,11 +14,43 @@ import { UnitLock } from "./guards";
 import { markSoundsChanged } from "./romMarks";
 import { DemoScreen, LoaderSend, type SendOutcome } from "./LoaderSend";
 import { Untested } from "./Untested";
+import { useBackupRunning } from "./BackupView";
 
 export const DEFAULT_SECTOR = 0x480000;
 
 function hx(n: number): string {
   return "0x" + n.toString(16).toUpperCase().padStart(7, "0");
+}
+
+/** How many sound-ROM sectors there are (0x80000 up to the end of the 32 MB flash). */
+export const SOUND_SECTORS = (NUM_BANKS * BANK_BYTES - SOUND_ROM_AT) / SECTOR;
+
+/**
+ * A sound-ROM sector in a player's words: its number among the 252 (from 1) and the bank of the ROM backup it is in
+ * (two digits, as the backup's bank grid shows them), e.g. "sector 13 of 252 (bank 02)". The flash address goes only
+ * in a secondary line (`SectorAddresses`), the file name and the MIDI log.
+ */
+export function sectorWords(s: number): string {
+  const n = (s - SOUND_ROM_AT) / SECTOR + 1;
+  const bank = String(Math.floor(s / BANK_BYTES)).padStart(2, "0");
+  return `sector ${n} of ${SOUND_SECTORS} (bank ${bank})`;
+}
+
+/** Several sectors in words, joined; "sector 1 of 252 (bank 00), sector 2 of 252 (bank 00)". */
+export function sectorsWords(list: readonly number[]): string {
+  return list.map(sectorWords).join(", ");
+}
+
+/** The flash addresses of some sectors, small and secondary (for jtx-remote and the MIDI log). */
+export function SectorAddresses({ sectors }: { sectors: readonly number[] }) {
+  if (!sectors.length) return null;
+  return (
+    <span class="muted small">
+      {" "}
+      (flash address{sectors.length === 1 ? "" : "es"} <span class="mono">{sectors.map(hx).join(", ")}</span>, as jtx-remote
+      and the MIDI log name {sectors.length === 1 ? "it" : "them"})
+    </span>
+  );
 }
 
 /** The sound-ROM sectors a recovery may rewrite: 0x80000 up to the end of the 32 MB NOR (252 of them). */
@@ -80,6 +112,19 @@ export function RecoveryView(props: {
       live = false;
     };
   }, [stores, label]);
+  // A ROM backup made meanwhile on this page: once it ends, check the backup again (its result only).
+  const runningLabel = useBackupRunning();
+  useEffect(() => {
+    if (runningLabel !== null) return;
+    let live = true;
+    safetyCopy(store).then(
+      (s) => live && setSafety(s),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [runningLabel]);
   useEffect(() => {
     setStage({ s: "idle" });
     setBuilt(null); // built for (and checked against) the unit chosen then
@@ -152,12 +197,13 @@ export function RecoveryView(props: {
     if (store instanceof OpfsStore) await store.release().catch(() => undefined);
     setDemoCheck(
       got === want
-        ? `✓ The Demo unit's sector ${hx(built.base)} now matches your backup byte for byte.`
-        : `✗ The Demo unit's sector ${hx(built.base)} differs from your backup.`,
+        ? `✓ The Demo unit's ${sectorWords(built.base)} now matches your backup byte for byte.`
+        : `✗ The Demo unit's ${sectorWords(built.base)} differs from your backup.`,
     );
   }
 
   const ok = safety?.ok === true;
+  const backupRunning = runningLabel === label && !ok;
   return (
     <section class="card">
       <h2>
@@ -170,7 +216,16 @@ export function RecoveryView(props: {
       <dl class="facts">
         <dt>ROM backup</dt>
         <dd>
-          {safety === null ? "checking…" : <span class={ok ? "ok" : "bad"}>{ok ? "✓ " : "✗ "}{safetyText(safety)}</span>}{" "}
+          {safety === null ? (
+            "checking…"
+          ) : backupRunning ? (
+            <span class="busy">A ROM backup of this unit is being made (Backup &amp; restore): this is checked again when it ends.</span>
+          ) : (
+            <span class={ok ? "ok" : "bad"}>
+              {ok ? "✓ " : "✗ "}
+              {safetyText(safety)}
+            </span>
+          )}{" "}
           {safety && !ok && props.goBackup && (
             <button class="link" onClick={props.goBackup}>
               → Backup &amp; restore
@@ -198,7 +253,7 @@ export function RecoveryView(props: {
           >
             {recoverySectors().map((s) => (
               <option value={String(s)} key={s}>
-                {hx(s)} (bank {Math.floor(s / BANK_BYTES)})
+                {sectorWords(s).replace(/^s/, "S")}
               </option>
             ))}
           </select>
@@ -207,6 +262,10 @@ export function RecoveryView(props: {
           Build
         </button>
       </div>
+      <p class="muted small">
+        Each bank of the ROM backup holds 8 sectors of 128 KB; the first 4 of bank 00 hold the boot loader and the firmware, not sounds.
+        <SectorAddresses sectors={[base]} />
+      </p>
       {props.sector !== null && props.sector !== undefined && base === props.sector ? (
         <p class="small">✓ This is the sector the stopped write named: build it, then send it.</p>
       ) : (
@@ -219,7 +278,7 @@ export function RecoveryView(props: {
       {built && (
         <div class="row">
           <span class="ok">
-            ✓ Recovery for sector {hx(built.base)} built and checked ({Math.round(built.syx.length / 1024)} KB)
+            ✓ Recovery for {sectorWords(built.base)} built and checked ({Math.round(built.syx.length / 1024)} KB)
           </span>
           <button onClick={() => download(`sr18-recovery-${hx(built.base).toLowerCase()}.syx`, built.syx)}>
             Download .syx
@@ -236,7 +295,7 @@ export function RecoveryView(props: {
           <button
             onClick={() => {
               conn.sim?.writeNor(built.base, new Uint8Array(SECTOR).fill(0xff));
-              setDemoCheck(`The Demo unit's sector ${hx(built.base)} is now blank, as a write that stopped leaves it.`);
+              setDemoCheck(`The Demo unit's ${sectorWords(built.base)} is now blank, as a write that stopped leaves it.`);
             }}
           >
             Demo: blank this sector on the Demo unit
@@ -252,7 +311,7 @@ export function RecoveryView(props: {
             conn={conn}
             syx={built.syx}
             kind="recovery"
-            what={`sector ${hx(built.base)}`}
+            what={sectorWords(built.base)}
             waits={recoveryGaps(built.syx)}
             lock={lock.current}
             demoSpeed={props.demoSpeed}
@@ -274,7 +333,7 @@ export function RecoveryView(props: {
       )}
       {built && conn && stage.s === "sent" && (
         <>
-          <p class="ok">✓ Sent sector {hx(built.base)}.</p>
+          <p class="ok">✓ Sent {sectorWords(built.base)}.</p>
           <p>
             On the unit the counter shows the address reached: it should end at{" "}
             {Math.floor((built.base + SECTOR - 1) / 1024)}k, with no "download csum!". Power-cycle it normally. If it showed

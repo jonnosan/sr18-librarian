@@ -46,6 +46,7 @@ import {
   type UnitReady,
 } from "./bankflow";
 import { CaptureCard, captureName } from "./CaptureCard";
+import { SectorAddresses, sectorsWords, sectorWords } from "./RecoveryView";
 import type { Connection } from "./connection";
 import { download } from "./download";
 import { yieldToPage } from "./guards";
@@ -536,8 +537,11 @@ export function BanksView(props: {
             {resume.journal.finished
               ? "The sound ROM was written; the user memory (the Drum Set) was not."
               : resume.journal.sectors.some((s) => s.state === "erasing")
-                ? `Sector ${resume.journal.sectors.filter((s) => s.state === "erasing").map((s) => hx7(s.sector)).join(", ")} may be part-written.`
+                ? `${sectorsWords(resume.journal.sectors.filter((s) => s.state === "erasing").map((s) => s.sector)).replace(/^s/, "S")} may be part-written.`
                 : "No sector was left part-written."}
+            {!resume.journal.finished && (
+              <SectorAddresses sectors={resume.journal.sectors.filter((s) => s.state === "erasing").map((s) => s.sector)} />
+            )}
           </p>
           {resume.job ? (
             <p>
@@ -571,7 +575,7 @@ export function BanksView(props: {
         {safety && !safety.ok && (
           <p class="note bad">
             <b>Before you start:</b> writing needs a complete ROM backup of this unit, the way back to its factory
-            sounds (about 8 hours over MIDI). {safetyText(safety)}{" "}
+            sounds (about 8 h over MIDI, about 15 min a bank). {safetyText(safety)}{" "}
             {props.goBackup && (
               <button class="link" onClick={props.goBackup}>
                 Go to Backup & restore →
@@ -891,8 +895,9 @@ export function BanksView(props: {
               <p class={run.phase === "failed" ? "bad" : "warn"}>
                 {run.phase === "failed" ? `✗ The write stopped: ${run.message}` : "! Stopped."}{" "}
                 {run.part.length
-                  ? `Sector ${run.part.map(hx7).join(", ")} may be part-written.`
+                  ? `${sectorsWords(run.part).replace(/^s/, "S")} may be part-written.`
                   : "No sector was left part-written."}
+                <SectorAddresses sectors={run.part} />
               </p>
               <p>
                 A stop can be resumed: <b>run it again</b> (above). It checks every sector on the unit, reads back what the
@@ -1245,7 +1250,7 @@ function WriteProgress({ run, total, onStop }: { run: Run; total: number; onStop
           {run.phase === "rom" ? (
             <>
               <Bar done={run.k - 1} total={run.of} /> {run.k - 1} / {run.of} sectors{" "}
-              {run.verified !== null && <span class="ok">{hx7(run.verified)} verified ✓</span>} {run.eta}
+              {run.verified !== null && <span class="ok">{sectorWords(run.verified)} verified ✓</span>} {run.eta}
             </>
           ) : (
             <>
