@@ -37,7 +37,7 @@ import wave
 
 HERE = pathlib.Path(__file__).resolve().parent
 JTX = pathlib.Path(os.environ.get("JTX_REMOTE") or (HERE.parent.parent / "jtx-remote")).resolve()
-GENERATOR = 8                     # bump when the vector format changes
+GENERATOR = 9                     # bump when the vector format changes
 
 
 def _git(*args) -> str:
@@ -964,7 +964,10 @@ def download() -> dict:
         split_cases.append(c)
 
     upd_msgs = D.split_messages(upd)
-    up_gaps = D.gaps(upd_msgs)
+    up_gaps = FW.update_gaps(upd_msgs)
+    near = D._encode_block(0x40000 - 0xC0 + 0x10, bytes(D.BLOCK))     # its 32-byte pages miss 0x40000
+    reach = D._encode_block(0x40000 - 0xA0, bytes(D.BLOCK))           # its page 5 is at 0x40000
+    exact = D._encode_block(0x480000, bytes(D.BLOCK))
     rec_gaps = D.gaps(msgs, D.ERASE_WAIT)
     return {
         "constants": {"BLOCK": D.BLOCK, "TRAILER": D.TRAILER, "SOUND_ROM_AT": D.SOUND_ROM_AT,
@@ -985,6 +988,13 @@ def download() -> dict:
         "gaps": {"update": {"runs": runs(up_gaps), "total": math.fsum(up_gaps), "lengths": runs(len(m) for m in upd_msgs)},
                  "recovery": {"runs": runs(rec_gaps), "total": math.fsum(rec_gaps)},
                  "erase_none_first": D.gaps(msgs[:2])},
+        "sector_starts": {"update": FW.sector_start_messages(upd_msgs),
+                          "layout_picks": [[k, list(FW.block_layout(upd_msgs)[k])] for k in (0, 1, 682, 1365, 1706)],
+                          "cases": [{"msg": hx(m), "starts": FW.sector_start_messages([m])} for m in (near, reach, exact)],
+                          "recovery": FW.sector_start_messages(msgs)},
+        "update_image": {"sha256": sha(FW.update_image(upd)), "len": len(FW.update_image(upd)),
+                         "refused": [_err(lambda: FW.update_image(upd_msgs[0] + upd_msgs[2])),
+                                     _err(lambda: FW.update_image(exact))]},
     }
 
 
@@ -1027,10 +1037,22 @@ def loader_sim() -> dict:
                       "version": bytes(sim.nor[M.VERSION_AT:M.VERSION_AT + 5]).hex()})
 
     def flash(syx):
-        progress = []
+        progress, slept = [], []
         with _SleepOn(sim.clock):
+            on_clock = time.sleep
+            time.sleep = lambda s: (slept.append(s), on_clock(s))[1]
             n = FW.stream_update(sim, syx, progress=lambda k, t: progress.append([k, t]))
-        return {"sent": n, "progress": progress}
+        # the waits after each message (the sim's clock also counts each message's own line time: not here)
+        return {"sent": n, "progress": progress, "slept": math.fsum(slept),
+                "erase_waits": [k for k, w in enumerate(slept) if w == D.ERASE_WAIT]}
+
+    def verify(syx):
+        return [list(b) for b in W.verify_app(d, FW.update_image(syx), stub=W.V2)]
+
+    def hole():
+        # the hole seen on a unit on 25 Dec 2026: a misjudged erase at 0x40000 skipped the rest of block 682
+        sim.nor[0x40000:0x40040] = b"\xff" * 0x40
+        return None
 
     def ping():
         s, v = d.ping_state(0.05)
@@ -1046,6 +1068,9 @@ def loader_sim() -> dict:
     step("flash_v207", lambda: flash(ours))
     step("power_cycle", lambda: sim.power_cycle())
     step("ping", ping)
+    step("verify_v207", lambda: verify(ours))
+    step("hole", hole)
+    step("verify_v207", lambda: verify(ours))
     step("power_cycle_rec", lambda: sim.power_cycle(hold="REC"))
     step("flash_stock", lambda: flash(stock))
     step("power_cycle", lambda: sim.power_cycle())

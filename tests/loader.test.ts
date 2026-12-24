@@ -9,6 +9,7 @@ import { fromHex, toHex } from "../src/core/wire";
 import {
   AHEAD_MS,
   BLOCK,
+  PAGE,
   ERASE_WAIT,
   HEADER,
   LINE_MARGIN,
@@ -17,12 +18,14 @@ import {
   SOUND_ROM_AT,
   TRAILER,
   buildSectorDownload,
+  blockLayout,
   checkSectorDownload,
   decodeBlockData,
   gaps,
   messageGap,
   recoveryGaps,
   sectorBaseOf,
+  sectorStartMessages,
   splitMessages,
   streamDownload,
   streamUpdate,
@@ -52,6 +55,7 @@ import {
   identifySha,
   imageSpans,
   refuseToSend,
+  updateImage,
   type Edit,
 } from "../src/loader/firmware";
 import { pattern, vector } from "./helpers";
@@ -308,6 +312,36 @@ describe("pacing matches jtx-remote", () => {
     expect(gaps(two)).toEqual(dl.gaps.erase_none_first);
   });
 
+  it("an update waits ERASE_WAIT after each message whose block holds a page on a 128 KB boundary", async () => {
+    const msgs = splitMessages(stock);
+    const ss = dl.sector_starts;
+    expect(PAGE).toBe(32);
+    expect(sectorStartMessages(msgs)).toEqual(ss.update);
+    expect(ss.update).toEqual([0, 682, 1365]);
+    const lay = blockLayout(msgs);
+    for (const [k, want] of ss.layout_picks) expect(lay[k]).toEqual(want);
+    // from the load address and length, not the index: pages that miss the boundary don't count, one that reaches it does
+    for (const c of ss.cases) expect(sectorStartMessages([fromHex(c.msg)])).toEqual(c.starts);
+    expect(sectorStartMessages(splitMessages(await buildSectorDownload(rampAt, dl.recovery.base)))).toEqual(ss.recovery);
+    const up = updateGaps(stock);
+    expect(up.flatMap((g, k) => (g === ERASE_WAIT ? [k] : []))).toEqual([0, 682, 1365]);
+    expect(updateGaps(stock, 2.5).filter((g) => g === 2.5).length).toBe(3);
+    expect(() => blockLayout([Uint8Array.from([0xf0, ...HEADER, 0x01, 0xf7])])).toThrow("short message");
+  });
+
+  it("updateImage: the decoded app, contiguous from 0x20000, or refused", () => {
+    const ui = dl.update_image;
+    const img = updateImage(stock);
+    expect(img.length).toBe(ui.len);
+    expect(sha(img)).toBe(ui.sha256);
+    expect(sha(img)).toBe(sha(demoStockImage()));
+    const msgs = splitMessages(stock);
+    const two = new Uint8Array([...(msgs[0] as Uint8Array), ...(msgs[2] as Uint8Array)]);
+    expect(() => updateImage(two)).toThrow(ui.refused[0]);
+    const exact = fromHex(dl.sector_starts.cases[2].msg);
+    expect(() => updateImage(exact)).toThrow(ui.refused[1]);
+  });
+
   /** A fake clock and a MIDIOutput that records (message, timestamp). */
   function fake() {
     let t = 1000;
@@ -343,6 +377,14 @@ describe("pacing matches jtx-remote", () => {
     const lead: number[] = [];
     await streamUpdate({ send: (_d, ts) => lead.push((ts as number) - fake2.now()) }, stock, { now: fake2.now, wait: fake2.wait });
     expect(Math.max(...lead)).toBeLessThanOrEqual(AHEAD_MS + 1e-6);
+  });
+
+  it("streamUpdate: 4 s after messages 0, 682 and 1365 (the sector starts), the line time after the rest", async () => {
+    const f = fake();
+    await streamUpdate(f.output, stock, { now: f.now, wait: f.wait });
+    const d = f.sent.slice(1).map(([, ts], k) => ts - (f.sent[k] as [number, number])[1]);
+    expect(d.flatMap((ms, k) => (Math.abs(ms - 4000) < 1e-6 ? [k] : []))).toEqual([0, 682, 1365]);
+    expect(d[1]).toBeCloseTo(messageGap(239) * 1000, 6);
   });
 
   it("streamDownload: checks the file first, then 4 s after the erasing block", async () => {

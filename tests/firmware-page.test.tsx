@@ -116,6 +116,9 @@ describe("step 2 with the Demo unit", () => {
     button("Check the update took", main()).click();
     await until(() => root.textContent!.includes("The unit runs V2.07"));
     expect(sim.os).toBe("V2.07");
+    // then every byte of it, checked on the unit against what the page built; the latch back at bank 0
+    await until(() => root.textContent!.includes("Every byte of V2.07 is on the unit (checked against what this page built)"));
+    expect(sim.bank).toBe(0);
     // the header shows what the check found, and step 3 is offered next
     await until(() => root.querySelector("header .status")!.textContent === "SR-18 on V2.07 ✓");
     button("ROM backup in Backup & restore →");
@@ -134,11 +137,46 @@ describe("step 2 with the Demo unit", () => {
     button("Demo: power-cycle the unit").click();
     expect(sim.os).toBe("1.02");
     expect(root.textContent).toContain("Stock 1.02 answers nothing over MIDI");
+    expect(root.textContent).not.toContain("Every byte of V2.07"); // no check after stock: it has no monitor
     // and up to V2.07 again: choosing the other goal starts the send steps over (a unit, 24 Dec 2026: it kept
     // "Sent stock 1.02" and offered no send)
     ([...main().querySelectorAll("input[name=fw-goal]")][0] as HTMLInputElement).click();
     await until(() => [...main().querySelectorAll("button")].some((b) => b.textContent!.includes("Send V2.07 to the unit")));
     expect(root.textContent).not.toContain("Sent stock 1.02");
+  }, 30000);
+
+  it("a send that leaves bytes blank: the check after it says so, and a whole resend puts it right", async () => {
+    mount();
+    await choose("demo-stock");
+    const sim = demoConnection("demo-stock").sim!;
+    await openTab(root, "Firmware");
+    await until(() => root.textContent!.includes("Your stock update file"));
+    button("Demo: use the Demo unit's made-up stock file").click();
+    await until(() => root.textContent!.includes("4 edits applied"));
+    await acceptRisks(root);
+    button("Send V2.07 to the unit").click();
+    await until(() => root.textContent!.includes("Hold REC and switch it on"));
+    // the Demo unit's boot loader misjudges the erase at 0x40000, as our unit's did once
+    const misjudge = [...main().querySelectorAll("label")].find((l) => l.textContent!.includes("misjudges the erase"));
+    (misjudge!.querySelector("input") as HTMLInputElement).click();
+    expect(sim.misjudgeErase.has(0x40000)).toBe(true);
+    await flash("V2.07");
+    expect(sim.eraseFailures).toBe(1);
+    button("Demo: power-cycle the unit").click();
+    button("Check the update took", main()).click();
+    await until(() => root.textContent!.includes("of the firmware did not land"));
+    expect(root.textContent).toContain(
+      "✗ 128 KB of the firmware did not land (NOR 0x40000-0x5ffff): send V2.07 again, the whole of it (never part)",
+    );
+    expect(root.textContent).not.toContain("5. First use");
+    expect(sim.bank).toBe(0);
+    button("Send V2.07 again").click();
+    await flash("V2.07");
+    expect(sim.misjudgeErase.size).toBe(0); // once only: this send is whole
+    button("Demo: power-cycle the unit").click();
+    button("Check the update took", main()).click();
+    await until(() => root.textContent!.includes("Every byte of V2.07 is on the unit"));
+    expect(root.textContent).toContain("5. First use");
   }, 30000);
 
   it("refuses a file that is neither firmware", async () => {

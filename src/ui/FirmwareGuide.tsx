@@ -131,6 +131,13 @@ export function RisksBox(props: { goal: "update" | "revert"; ticked: boolean; on
           saying nothing. Send again: the SR-18's boot loader, which runs Download Ready, is never written by this page,
           so a send can be repeated. <Untested claim="firmware.resend" />
         </li>
+        {props.goal === "update" && (
+          <li>
+            The boot loader leaves a few bytes blank: rarely it takes a flash erase for failed and skips the rest of that
+            block (seen once on our unit). After the send, step 4 checks every byte of V2.07 on the unit; if any are
+            missing, send the whole of it again (never part). <Untested claim="firmware.verify" />
+          </li>
+        )}
         <li>
           The unit starts but the page hears nothing: it {props.goal === "update" ? "is still on stock" : "runs stock 1.02, as it should"}, or
           it wasn't restarted. Step 4 tells them apart.
@@ -195,6 +202,13 @@ export const FW_TROUBLE: { id: string; see: string; likely: string; todo: string
     likely: "REC wasn't held from the moment it was switched on",
     todo: "Switch off, hold REC, switch on, and keep holding REC until the screen says Download Ready",
     ours: "not seen on our unit",
+  },
+  {
+    id: "F6",
+    see: "Step 4's check after the send finds bytes of V2.07 missing (the screen may have flashed Failed for a moment during the send)",
+    likely: "The boot loader took a flash erase for failed and skipped the rest of that block, leaving it blank",
+    todo: "Switch off, hold REC and switch on (Download Ready), and send the whole of V2.07 again: never part of it (a block at a 128 KB boundary erases the whole stretch)",
+    ours: "seen on our unit once (25 Dec 2026: block 682, 64 bytes at flash 0x40000); another whole send put it right",
   },
 ];
 

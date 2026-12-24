@@ -92,14 +92,14 @@
   "bank.json": "29fd39ed91022e190cb774ebe9d44407297e73f2bf1d8ae3966d2596b73994ae",
   "codec.json": "8af500df7f3e8693aaf7d6d6f98150a53f0a91b7f25a088d040ade940f37fcc3",
   "display.json": "a395eb2bf672befb876f14f2fc4a204f9f0d5c78152ee2f29524d19e40a7f476",
-  "download.json": "f6c1eddd61b2176e99db975065c34ef68a324eebdb726f4ef6c28c66ac40d1ee",
+  "download.json": "ccdcc99584d9b09eb209ad5a780490f52730d3b7bc14bb7f265b0f91c9968699",
   "dump.json": "bf9797b52b0156a509033ffe5ad552c442257bb73bef26b6ad479ee00ab696fc",
   "dumpstore.json": "45f8701f80da72e3de83bbf7cf378908de1ec48a2cda465a4472d60a1fcc6099",
   "factory.json": "3153b008042d4035d4c456dc27e2459bfee3800824c234003ca799d195007791",
   "firmware.json": "1f173483703721864f13390edb7a363c115d0c3441e1f23ccc80ee488f52219a",
   "hash16.json": "2e5e657cbda7ed674ba785999d940dd9f4ecfa40de095ed3a4f80cf4627c6c2a",
   "install.json": "163aaf4a6186e7ca30d607e640962762be6fa65bce49d652c24b16f9187ef578",
-  "loader_sim.json": "208dbaf5af3dfb9cd0403c33dfb2db3810dc0fe896fa00fae1a75c601610642b",
+  "loader_sim.json": "de7c9881da22dcf2ab5dfefa86025550114a2a79ee085b974fb0fecb2aad6afb",
   "monitor.json": "f7c931d7d3150ffea5d6624a6635dae7a1555a7fd68470e4c6829ab567f3c1fd",
   "panel.json": "3acbed6e4adc5b78126e4e31650584c001b3eeb69e61d331c58d6eca7dc10094",
   "restore.json": "162b17dd6b9349b70e606596191cb31162e31d2b5e4b7fe74ca0b11413a801c9",
@@ -112,9 +112,9 @@
   "wav_in.json": "57dae478f4951c90167b48707ca1e2ec42b86de657daebea52d179054db56d7d",
   "write_stub.json": "a888e703b80be2cb1b2bc1efa23d1480d800c4d9ddbd6a7cb35595db8bbc5103"
  },
- "generator": 8,
+ "generator": 9,
  "jtx_remote": {
-  "commit": "086bf5d2d7ba8ab71179a61fcafe88f93bc614ea",
+  "commit": "e5333dbcb2bb897a38e3b7c79d0201455c2d9370",
   "repo": "https://github.com/jonnosan/jtx-remote"
  }
 }

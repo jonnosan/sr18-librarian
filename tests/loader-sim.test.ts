@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
 import { SR18 } from "../src/core/monitor";
 import { toHex, fromHex } from "../src/core/wire";
 import { buildSectorDownload, splitMessages, streamDownload, streamUpdate, SECTOR } from "../src/loader/download";
-import { UNCHECKED_EDITS, applyEdits, demoStockFile } from "../src/loader/firmware";
+import { UNCHECKED_EDITS, applyEdits, demoStockFile, updateImage } from "../src/loader/firmware";
+import { V2, verifyApp } from "../src/write/stub";
 import { APP_AT, SimSR18, VERSION_AT } from "../src/sim/sim";
 import { vector } from "./helpers";
 
@@ -68,6 +69,8 @@ describe("the boot loader matches jtx-remote's simulator", () => {
         result = s.state === "ok" ? ["ok", [s.ver, s.sig]] : s.state === "error" ? ["error", s.op] : ["silent", null];
       } else if (want.op === "power_cycle_rec") sim.powerCycle("REC");
       else if (want.op === "power_cycle") sim.powerCycle();
+      else if (want.op === "verify_v207") result = await verifyApp(d, updateImage(ours), V2);
+      else if (want.op === "hole") sim.writeNor(0x40000, new Uint8Array(0x40).fill(0xff));
       else {
         const file = want.op === "flash_stock" ? stock : ours;
         if (want.op === "flash_stock") stocks++;
@@ -77,8 +80,15 @@ describe("the boot loader matches jtx-remote's simulator", () => {
         const onProgress = (done: number, n: number) => {
           if ((done - 1) % 100 === 0 || done === n) progress.push([done, n]);
         };
-        const sent = await streamUpdate(c.output, file, { now: c.now, wait: c.wait, onProgress });
-        result = { sent, progress };
+        const t0 = sim.clock.t;
+        const ts: number[] = [];
+        const output = { send: (m: number[] | Uint8Array, at?: number) => (ts.push(at ?? NaN), c.output.send(m)) };
+        const sent = await streamUpdate(output, file, { now: c.now, wait: c.wait, onProgress });
+        // the waits after each message, the 4 s erase waits after messages 0, 682 and 1365 among them
+        expect(sim.clock.t - t0, want.op).toBeCloseTo(want.result.slept, 6);
+        const after = ts.map((t, k) => (k + 1 < ts.length ? (ts[k + 1] as number) - t : (t0 + want.result.slept) * 1000 - t));
+        const eraseWaits = after.flatMap((ms, k) => (Math.abs(ms - 4000) < 1e-6 ? [k] : []));
+        result = { sent, progress, slept: want.result.slept, erase_waits: eraseWaits };
       }
       const tr = sim.transcript.slice(at);
       expect(result, want.op).toEqual(want.result);
@@ -88,6 +98,7 @@ describe("the boot loader matches jtx-remote's simulator", () => {
       expect(toHex(sim.nor.read(VERSION_AT, 5))).toBe(want.version);
     }
     expect(stocks).toBe(2);
+    expect(v.update.steps.filter((s: { op: string }) => s.op === "verify_v207").map((s: { result: unknown[] }) => s.result.length)).toEqual([0, 1]);
   });
 
   it("a recovery rewrites an erased sector and leaves its neighbours alone", async () => {

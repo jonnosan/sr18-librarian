@@ -525,6 +525,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
     },
   },
   {
+    id: "firmware.verify",
+    what: "The page's check after a V2.07 send that every byte of the firmware is on the unit: the app's flash hashed on the unit 128 KB at a time (writer v2, RAM only) against the V2.07 the page sent",
+  },
+  {
     id: "backup.rate-hours",
     what: "The factory-sound backup's rate over hours in a browser tab",
     tested: {

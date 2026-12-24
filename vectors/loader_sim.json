@@ -353,6 +353,11 @@
     "frames": 1707,
     "op": "flash_stock",
     "result": {
+     "erase_waits": [
+      0,
+      682,
+      1365
+     ],
      "progress": [
       [
        1,
@@ -431,7 +436,8 @@
        1707
       ]
      ],
-     "sent": 1707
+     "sent": 1707,
+     "slept": 206.925248
     },
     "state": {
      "download_bytes": 327632,
@@ -496,6 +502,11 @@
     "frames": 1707,
     "op": "flash_v207",
     "result": {
+     "erase_waits": [
+      0,
+      682,
+      1365
+     ],
      "progress": [
       [
        1,
@@ -574,7 +585,8 @@
        1707
       ]
      ],
-     "sent": 1707
+     "sent": 1707,
+     "slept": 206.925248
     },
     "state": {
      "download_bytes": 327632,
@@ -623,6 +635,58 @@
    },
    {
     "app_sha256": "7fc500b79af9234c12b29e32de12e6e20761796633ccf44f08f2dbe7003f8742",
+    "digest": "7989d35cba98eff8714495ea10cf84a2cda3e2142466336effe645ecd40dac00",
+    "frames": 60,
+    "op": "verify_v207",
+    "result": [],
+    "state": {
+     "download_bytes": 0,
+     "download_state": "ready",
+     "mode": "app",
+     "os": "V2.07",
+     "violations": 0
+    },
+    "version": "56322e3037"
+   },
+   {
+    "app_sha256": "897ebda4acfa2be60317700a7dc2bbf8491fb5fccf21af256d1562eaaa3fc8f3",
+    "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "frames": 0,
+    "op": "hole",
+    "result": null,
+    "state": {
+     "download_bytes": 0,
+     "download_state": "ready",
+     "mode": "app",
+     "os": "V2.07",
+     "violations": 0
+    },
+    "version": "56322e3037"
+   },
+   {
+    "app_sha256": "897ebda4acfa2be60317700a7dc2bbf8491fb5fccf21af256d1562eaaa3fc8f3",
+    "digest": "ebea1f67a22a2347fd355d079356c9aaa9984d1e61e95e2a709f1815a5f10325",
+    "frames": 60,
+    "op": "verify_v207",
+    "result": [
+     [
+      262144,
+      131072,
+      3557699972,
+      407300324
+     ]
+    ],
+    "state": {
+     "download_bytes": 0,
+     "download_state": "ready",
+     "mode": "app",
+     "os": "V2.07",
+     "violations": 0
+    },
+    "version": "56322e3037"
+   },
+   {
+    "app_sha256": "897ebda4acfa2be60317700a7dc2bbf8491fb5fccf21af256d1562eaaa3fc8f3",
     "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "frames": 0,
     "op": "power_cycle_rec",
@@ -642,6 +706,11 @@
     "frames": 1707,
     "op": "flash_stock",
     "result": {
+     "erase_waits": [
+      0,
+      682,
+      1365
+     ],
      "progress": [
       [
        1,
@@ -720,7 +789,8 @@
        1707
       ]
      ],
-     "sent": 1707
+     "sent": 1707,
+     "slept": 206.925248
     },
     "state": {
      "download_bytes": 327632,

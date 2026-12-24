@@ -26,6 +26,7 @@
  * `pokeImage` and `peekSector`; vectors/stub.json and vectors/write_stub.json hold their frames to the Python's.
  */
 import { MON_MAX_POKE, fromHex } from "../core/wire";
+import { hash16 } from "./hash";
 
 export const FLASHWRITE = fromHex(
   "00e80000e3050de100d44de11f002ca06da000e1000040e1002028501832040c1c18086004083a18106004081418186004085c1820600408" +
@@ -258,6 +259,39 @@ export async function norHash(d: StubHost, sabs: number, length = SECTOR, stub: 
   }
   await d.selectBank(Math.floor(sabs / BANK));
   return op(d, OP_HASH, 0, WINDOW + (sabs % BANK), length);
+}
+
+/** The app's NOR offset (a firmware update's first block loads here). */
+export const APP_AT = 0x20000;
+
+/** A piece of the app that differs: [nor offset, length, the unit's hash, the image's hash]. */
+export type AppPiece = [number, number, number, number];
+
+/**
+ * Did a firmware update land whole? jtx-remote `verify_app`: hash the app's NOR on the unit (`norHash`, read only)
+ * in pieces of one 128 KB sector each from APP_AT (NOR address = APP_AT + offset in the decoded `image`; V2.07:
+ * 0x20000+0x20000, 0x40000+0x20000, 0x60000+0xFFD0) and compare each with `hash16` of the same image bytes. Returns
+ * the pieces that differ; empty = all landed (about 1.2 s on a unit). A mismatch means: send the WHOLE update
+ * again, never a part (a block at a sector start erases that sector). Refuses, touching nothing, an image that is
+ * empty, of odd length or past bank 0. The stub is loaded first (it writes only RAM).
+ */
+export async function verifyApp(d: StubHost, image: Uint8Array, stub: Stub = V2): Promise<AppPiece[]> {
+  if (!image.length || image.length % 2) {
+    throw new WriteError(`app image of ${image.length} bytes: hashed in 16-bit words, so it must be even and not empty`);
+  }
+  if (APP_AT + image.length > BANK) {
+    throw new WriteError(`app image of ${hx(image.length)} bytes from ${hx(APP_AT)} runs past bank 0 (${hx(BANK)})`);
+  }
+  await loadWriter(d, stub);
+  const bad: AppPiece[] = [];
+  for (let o = 0; o < image.length; o += SECTOR) {
+    const piece = image.subarray(o, o + SECTOR);
+    const unit = await norHash(d, APP_AT + o, piece.length, stub);
+    const want = hash16(piece);
+    if (unit !== want) bad.push([APP_AT + o, piece.length, unit, want]);
+  }
+  if (stub === V1) await d.selectBank(0);
+  return bad;
 }
 
 /** The unit's hash16 of `length` bytes of RAM at `addr` (an odd length hashes one byte less, as the stub does). */

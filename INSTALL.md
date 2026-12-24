@@ -24,6 +24,9 @@ unit through the page.
   nothing. Send again: the SR-18's boot loader, which runs Download Ready, is never written by this page, so a send can be
   repeated. Tried on a unit: a send cut a third of the way left a blank screen at power-on, Download Ready still came up
   with REC held, and a whole send then put V2.07 back.
+- The boot loader leaves a few bytes blank: rarely it takes a flash erase for failed and skips the rest of that block
+  (seen once on our unit). After the send, step 4 checks every byte of V2.07 on the unit (*untested* from the page); if
+  any are missing, send the whole of it again, never part.
 - The unit starts but the page hears nothing: it is still on stock, or it wasn't restarted. Step 4 tells them apart.
 - Writing your own samples (the Drum Sets tab) is a separate step later, with a ROM backup first.
 
@@ -44,7 +47,11 @@ The page asks you to tick that you've read this before either send.
    confirm it, then press send. The screen's counter climbs while the page sends 1,707 messages; after a V2.07 send our
    unit's counter ended at 447k.
 4. **Check it took.** Switch the SR-18 off and on with no keys held, then let the page ask it (it tries for 60 s).
-   - The page says "the unit runs V2.07": done. On the unit, SYSTEM SETUP held at power-on shows VERSION, then V2.07.
+   - The page says "the unit runs V2.07", then checks every byte of V2.07 on the unit (its flash hashed 128 KB at a
+     time, a few seconds, nothing written; *untested* from the page). "Every byte of V2.07 is on the unit": done. On
+     the unit, SYSTEM SETUP held at power-on shows VERSION, then V2.07.
+   - "... KB of the firmware did not land": send V2.07 again, the whole of it (Download Ready, then send). Never part
+     of it. See F6 below.
    - Nothing, and the screen still says Download Ready: it wasn't restarted, or the send didn't finish. Send again.
    - Nothing, and the screen shows a pattern: still stock. Check the version (SYSTEM SETUP at power-on) and send again.
 5. **First use.** Open the Panel and press a pad on the page: the SR-18 plays it, and its screen shows on the page. Back
@@ -59,6 +66,7 @@ The page asks you to tick that you've read this before either send.
 | F3 | The counter stops part-way | The send was cut (a cable, the computer asleep, the tab closed, Cancel) | Switch off, hold REC and switch on, send again | Yes: cut on purpose at 234K, 25 Dec 2026; the next whole send put it right |
 | F4 | `csum!` on the unit's screen | A message reached the unit damaged | Switch off, enter Download Ready again and send again | Once, from a wrongly made test message (19 Dec 2026), not in a firmware send |
 | F5 | No "Download Ready" at power-on | REC wasn't held from the moment it was switched on | Switch off, hold REC, switch on, keep holding until the screen says Download Ready | No |
+| F6 | Step 4's check after the send finds bytes of V2.07 missing (the screen may have flashed `Failed` for a moment during the send) | The boot loader took a flash erase for failed and skipped the rest of that block, leaving it blank | Switch off, hold REC, switch on, and send the whole of V2.07 again: never part of it (a block at a 128 KB boundary erases the whole stretch) | Once, 25 Dec 2026: block 682, 64 bytes at flash 0x40000; another whole send put it right |
 
 If the unit never answered the page at all, the page's Help ("Nothing happens?") lists the causes, most likely first.
 

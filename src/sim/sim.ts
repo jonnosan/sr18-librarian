@@ -239,6 +239,11 @@ export interface SimOptions {
   garblePokes?: Record<number, number>;
   /** Test hook: [[op, nth]]: a Note On arrives just before the nth call (from 0) of stub op `op`. */
   noteBeforeOps?: [number, number][];
+  /**
+   * Test hook: NOR sector bases whose next erase in Download Ready the boot loader misjudges as failed (once each):
+   * it erases the sector, skips the rest of that block and carries on, leaving 0xFF (seen on a unit, 25 Dec 2026).
+   */
+  misjudgeErase?: number[];
 }
 
 export class SimSR18 implements Port {
@@ -282,6 +287,10 @@ export class SimSR18 implements Port {
   pingPayload: number[] | null;
   readonly realtime: boolean;
   readonly opSeconds: Record<number, number>;
+  /** Sector bases whose next loader erase is misjudged (the `misjudgeErase` hook; the Demo unit may add one). */
+  readonly misjudgeErase: Set<number>;
+  /** Blocks the loader skipped after a misjudged erase since power-on (the screen flashed "Failed"). */
+  eraseFailures = 0;
   /** In Download Ready: "ready", or hung ("csum": a bad block; "overflow": a block over 192 bytes, counter 0k). */
   downloadState: "ready" | "csum" | "overflow" = "ready";
   /** The loader's kB counter, in bytes. */
@@ -329,6 +338,7 @@ export class SimSR18 implements Port {
     this.sf = opts.sf ? Uint8Array.from(opts.sf) : new Uint8Array(SF_BYTES).fill(0xff);
     this.garblePokes = new Map(Object.entries(opts.garblePokes ?? {}).map(([k, v]) => [Number(k), v]));
     this.noteBeforeOps = (opts.noteBeforeOps ?? []).map(([a, b]) => [a, b]);
+    this.misjudgeErase = new Set(opts.misjudgeErase ?? []);
     this.powerCycle();
   }
 
@@ -368,6 +378,7 @@ export class SimSR18 implements Port {
     this.downloadState = "ready";
     this.downloadBytes = 0;
     this.downloadEnd = 0;
+    this.eraseFailures = 0;
     if (this.osSetting === "auto") {
       const v = this.nor.read(VERSION_AT, 5);
       this.os = String.fromCharCode(...v) === "V2.07" ? "V2.07" : "1.02";
@@ -491,7 +502,10 @@ export class SimSR18 implements Port {
   /**
    * One update / recovery block, as the loader takes it: checksum-gated (a bad one hangs it), the 128 KB sector
    * erased when the block starts on a sector boundary, then the bytes programmed. A block that runs into a new
-   * sector part-way erases it too: inferred, not read from the loader.
+   * sector part-way erases it too (the loader erases when one of its 32-byte pages starts on a 128 KB boundary:
+   * V2.07's messages 682 and 1365; seen on a unit, 25 Dec 2026). The rare misjudged erase is the `misjudgeErase`
+   * hook: the sector is erased, the rest of the block skipped, the next block taken. Not modelled: the bytes the
+   * loader drops during an erase with no wait after the block.
    */
   private download(msg: Uint8Array): void {
     if (this.downloadState !== "ready") return; // hung: nothing more until a power cycle
@@ -528,10 +542,16 @@ export class SimSR18 implements Port {
     const addr = readU32le(raw, dataLen);
     if (addr < BOOT_LOADER_END) this.violations.push(`download at NOR 0x${addr.toString(16)}: the boot loader's own sectors`);
     const erased = new Uint8Array(SECTOR_BYTES).fill(0xff);
+    let stop = addr + dataLen;
     for (let b = Math.ceil(addr / SECTOR_BYTES) * SECTOR_BYTES; b < addr + dataLen; b += SECTOR_BYTES) {
       this.nor.write(b, erased); // a sector the block starts on or runs into
+      if (this.misjudgeErase.delete(b)) {
+        stop = b; // taken for failed: the rest of this block is skipped ("Failed" flashes), the next block taken
+        this.eraseFailures++;
+        break;
+      }
     }
-    const end = Math.min(addr + dataLen, NOR_BYTES);
+    const end = Math.min(stop, NOR_BYTES);
     if (end > addr) {
       const cur = this.nor.read(addr, end - addr);
       for (let i = 0; i < cur.length; i++) cur[i] = (cur[i] as number) & (raw[i] as number); // programming clears bits

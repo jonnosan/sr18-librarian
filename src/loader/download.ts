@@ -5,7 +5,13 @@
  * One SysEx per block: `F0 00 00 0E 2D 03`, the raw block packed MSB first, 7 bits a wire byte, then `F7`. A raw
  * block is its image bytes (192 in a standard block), the load address (u32 LE), 5 zero bytes, 0x05, and the XOR
  * of every byte before it (the full 8 bits). The loader sends nothing back. It hangs on a bad block ("download
- * csum!") until a power cycle, erases a 128 KB sector when a block starts on one, and programs the rest.
+ * csum!") until a power cycle. It programs each block in 32-byte pages from its load address, and erases the 128 KB
+ * sector first (synchronously) when a page's address sits on a 128 KB boundary. During that erase its 2,047-byte
+ * receive ring keeps filling with no flow control: an erase longer than about 0.65-1 s at the line rate drops bytes
+ * and it hangs at "Csum!", so the sender waits ERASE_WAIT after every block that holds such a page. Its erase poll
+ * judges the first status read, so rarely it takes an erase for failed, skips the rest of that block and carries on
+ * (the screen flashes "Failed" for about 100 ms), leaving 0xFF where the block was (seen on a unit, 25 Dec 2026;
+ * another whole send fixed it). Never resend part of an update: its first sector-start block erases the sector.
  *
  * A recovery rewrites one 128 KB sound-ROM sector from a ROM backup: 683 standard blocks, the last overlapping its
  * neighbour so that it ends on the sector boundary (rewriting the same bytes is harmless on NOR).
@@ -21,7 +27,8 @@ export const SOUND_ROM_AT = 0x80000; // below: the boot loader (0-0x20000) and t
 export const MIDI_BAUD = 31250;
 export const LINE_MARGIN = 1.3; // pacing: each message's line time x this ...
 export const MSG_GAP = 0.015; // ... plus this many seconds
-export const ERASE_WAIT = 4.0; // a recovery: seconds after the first block (it erases the sector)
+export const ERASE_WAIT = 4.0; // seconds after a block that erases a sector (a recovery's first; an update's sector starts)
+export const PAGE = 32; // the loader programs each block in 32-byte pages from its load address
 /** Messages scheduled at most this far ahead (ms), so a cancel takes effect within it. */
 export const AHEAD_MS = 1000;
 
@@ -201,7 +208,10 @@ export function messageGap(msgLen: number): number {
   return ((msgLen * 10) / MIDI_BAUD) * LINE_MARGIN + MSG_GAP;
 }
 
-/** The wait after each message (seconds); with `eraseWait`, the first one waits that long instead (a recovery). */
+/**
+ * The wait after each message (seconds); with `eraseWait`, the first one waits that long instead (a recovery). A
+ * firmware update is paced by `updateGaps` instead (it waits after every block that starts a sector).
+ */
 export function gaps(msgs: ArrayLike<number>[], eraseWait: number | null = null): number[] {
   return msgs.map((m, k) => (k === 0 && eraseWait !== null ? eraseWait : messageGap(m.length)));
 }
@@ -235,9 +245,44 @@ async function stream(output: TimedOutput, msgs: Uint8Array[], waits: number[], 
   return msgs.length;
 }
 
-/** The delays (seconds) `streamUpdate` waits after each message of a firmware update. */
-export function updateGaps(syx: Uint8Array): number[] {
-  return gaps(splitMessages(syx));
+/** (load address, image-byte length) of each update message, from its raw block (jtx-remote `block_layout`). */
+export function blockLayout(msgs: Uint8Array[]): [number, number][] {
+  return msgs.map((m) => {
+    const raw = unpackBits(m.subarray(1 + HEADER.length, m.length - 1));
+    const n = raw.length - TRAILER;
+    if (n <= 0) throw new DownloadError("short message");
+    return [readU32le(raw, n), n];
+  });
+}
+
+/**
+ * Indexes of the messages whose block holds a page at a 128 KB-aligned NOR address: the loader erases that sector,
+ * synchronously, before programming the page. Pages run every PAGE bytes from the block's load address (jtx-remote
+ * `sector_start_messages`). V2.07 (and stock 1.02): messages 0, 682 and 1365 (0x20000, 0x40000, 0x60000).
+ */
+export function sectorStartMessages(msgs: Uint8Array[]): number[] {
+  const out: number[] = [];
+  blockLayout(msgs).forEach(([addr, n], k) => {
+    for (let p = 0; p < n; p += PAGE) {
+      if ((addr + p) % SECTOR === 0) {
+        out.push(k);
+        return;
+      }
+    }
+  });
+  return out;
+}
+
+/**
+ * The delays (seconds) `streamUpdate` waits after each message of a firmware update (jtx-remote `update_gaps`):
+ * `messageGap` of its length, except `eraseWait` after each `sectorStartMessages` one. During the erase the
+ * loader's receive ring keeps filling with no flow control, so without the wait it drops bytes and hangs at "Csum!"
+ * (seen on a unit, 25 Dec 2026).
+ */
+export function updateGaps(syx: Uint8Array, eraseWait = ERASE_WAIT): number[] {
+  const msgs = splitMessages(syx);
+  const starts = new Set(sectorStartMessages(msgs));
+  return msgs.map((m, k) => (starts.has(k) ? eraseWait : messageGap(m.length)));
 }
 
 /** The delays (seconds) `streamDownload` waits after each block of a recovery: the erase wait first. */
@@ -255,8 +300,9 @@ export async function streamDownload(output: TimedOutput, syx: Uint8Array, opts:
 }
 
 /**
- * Stream a firmware update to a unit in Download Ready, each message followed by its line time x 1.3 + 15 ms (no
- * erase wait: the loader keeps up). The caller decides which files may be sent (`firmware.ts` `refuseToSend`,
+ * Stream a firmware update to a unit in Download Ready, each message followed by its line time x 1.3 + 15 ms, and
+ * ERASE_WAIT (4 s) after each message that starts a 128 KB sector (`updateGaps`). A stopped send is put right by a
+ * whole resend, never a part (a part would erase a sector at its first sector-start block). The caller decides which files may be sent (`firmware.ts` `refuseToSend`,
  * which `LoaderSend` checks last).
  */
 export async function streamUpdate(output: TimedOutput, syx: Uint8Array, opts: StreamOptions = {}): Promise<number> {

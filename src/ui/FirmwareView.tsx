@@ -7,7 +7,9 @@
  * For an owner doing it once (web-editor B1 to B8): each way starts with "Is this for me?"; step 0 saves the user
  * memory (the SEND OUT MIDI capture) or is skipped by the owner's word, since what a firmware send does to it has not
  * been checked (claim `firmware.user-memory`); a send lights only after step 0 and the risks box are done. Step 4 says
- * what each screen means when nothing answers, and step 5 is the first use.
+ * what each screen means when nothing answers, and once V2.07 answers checks that every byte of the app landed: the v2
+ * stub (RAM only) hashes the app's flash on the unit 128 KB at a time against the V2.07 image sent (`verifyApp`; the
+ * boot loader can skip a block after misjudging an erase, leaving 0xFF). Step 5 is the first use.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import { dumpSyx, type CapturedDump } from "../core/capture";
@@ -19,8 +21,10 @@ import {
   demoStockFile,
   identifyFile,
   refuseToSend,
+  updateImage,
   type FirmwareFile,
 } from "../loader/firmware";
+import { V2, verifyApp, type AppPiece } from "../write/stub";
 import { sha256Hex } from "../rom/sums";
 import { buildOf, type Connection } from "./connection";
 import { CaptureCard, captureName } from "./CaptureCard";
@@ -33,7 +37,7 @@ import { StockCheck, type StockGate } from "./StockCheck";
 import { XR20_FIRMWARE, Xr20Lead, isXr20, type Found } from "./product";
 import { Untested } from "./Untested";
 
-type Target = { what: "V2.07" | "stock 1.02"; bytes: Uint8Array; name: string };
+type Target = { what: "V2.07" | "stock 1.02"; bytes: Uint8Array; name: string; built: boolean };
 
 type Stage =
   | { s: "choose" }
@@ -41,7 +45,16 @@ type Stage =
   | { s: "sent"; target: Target }
   | { s: "stopped"; target: Target; message: string };
 
-type Check = { c: "idle" } | { c: "running"; leftMs: number; tries: number } | { c: "done"; result: PingState };
+/** The check after a V2.07 send that every byte of the app landed (none after stock 1.02: it has no monitor). */
+export type Verify =
+  | { v: "running" }
+  | { v: "done"; bad: AppPiece[]; bytes: number; built: boolean }
+  | { v: "error"; message: string };
+
+type Check =
+  | { c: "idle" }
+  | { c: "running"; leftMs: number; tries: number }
+  | { c: "done"; result: PingState; verify?: Verify };
 
 /**
  * The stock 1.02 file chosen last on this page, so moving to another tab and back doesn't ask for it again. Kept in
@@ -245,7 +258,7 @@ export function FirmwareView(props: {
     }
     setFileNote(null);
     setCheck({ c: "idle" });
-    setStage({ s: "ready", target: { what, bytes, name: file?.name ?? "" } });
+    setStage({ s: "ready", target: { what, bytes, name: file?.name ?? "", built: what === "V2.07" && built !== null } });
   }
 
   function sentOutcome(target: Target, o: SendOutcome) {
@@ -263,7 +276,8 @@ export function FirmwareView(props: {
   }
 
   async function checkUnit() {
-    if (!conn) return;
+    if (!conn || stage.s !== "sent") return;
+    const target = stage.target;
     const ctl = new AbortController();
     checkAbort.current = ctl;
     let tries = 0;
@@ -273,12 +287,36 @@ export function FirmwareView(props: {
         signal: ctl.signal,
         onTry: (_s, leftMs) => setCheck({ c: "running", leftMs, tries: ++tries }),
       });
-      setCheck({ c: "done", result });
       props.onChecked?.(result);
+      // V2.07 answers: check every byte of it landed. Only after a V2.07 send (stock 1.02 has no monitor).
+      if (target.what !== "V2.07" || result.state !== "ok" || buildOf(result)?.name !== "V2.07") {
+        setCheck({ c: "done", result });
+        return;
+      }
+      setCheck({ c: "done", result, verify: { v: "running" } });
+      setCheck({ c: "done", result, verify: await verifyLanded(conn, target) });
     } catch {
       setCheck({ c: "idle" });
     } finally {
       lock.current.release();
+    }
+  }
+
+  /** Hash the app's flash on the unit against the V2.07 image sent, holding the unit; the latch put back after. */
+  async function verifyLanded(c: Connection, target: Target): Promise<Verify> {
+    if (!(await lock.current.take())) {
+      return { v: "error", message: "Something else is using the unit (another tab of this page): close it and check again." };
+    }
+    try {
+      const image = updateImage(target.bytes);
+      try {
+        const bad = await verifyApp(c.unit, image, V2);
+        return { v: "done", bad, bytes: image.length, built: target.built };
+      } finally {
+        await c.unit.selectBank(0);
+      }
+    } catch (e) {
+      return { v: "error", message: e instanceof Error ? e.message : String(e) };
     }
   }
 
@@ -463,6 +501,7 @@ export function FirmwareView(props: {
         <>
           <h3>3. Put the unit in Download Ready</h3>
           {stage.s === "stopped" && <p class="warn">{stage.message}</p>}
+          {demo && conn.sim && stage.target.what === "V2.07" && <DemoMisjudge conn={conn} />}
           <LoaderSend
             conn={conn}
             syx={stage.target.bytes}
@@ -626,6 +665,8 @@ export function CheckResult({
     );
   }
   if (r.state === "ok") {
+    const v = check.verify;
+    const missing = v?.v === "done" && v.bad.length > 0;
     return (
       <div>
         <p class="ok" title={`monitor ${r.ver},${r.sig}`}>✓ The unit runs V2.07: its V2.07 monitor answers.</p>
@@ -633,28 +674,33 @@ export function CheckResult({
           If the unit's counter never climbed while the page was sending, it was not in Download Ready and already ran
           V2.07: the send did nothing, and nothing was changed.
         </p>
-        <h3 id="fw-first-use">5. First use</h3>
-        <p>
-          Turn the volume down a little first.{" "}
-          {goPanel && (
-            <button class="primary" onClick={goPanel}>
-              Open the Panel
-            </button>
-          )}{" "}
-          Press a pad on the page: the SR-18 plays it, and its screen shows there.
-        </p>
-        <p>
-          Then back up the sound ROM (Backup &amp; restore, about 8 h) before any sample work.
-          {goBackup && (
-            <>
-              {" "}
-              Next:{" "}
-              <button class="link" onClick={goBackup}>
-                ROM backup in Backup & restore →
-              </button>
-            </>
-          )}
-        </p>
+        <VerifyResult verify={v} again={again} />
+        {!missing && (
+          <>
+            <h3 id="fw-first-use">5. First use</h3>
+            <p>
+              Turn the volume down a little first.{" "}
+              {goPanel && (
+                <button class="primary" onClick={goPanel}>
+                  Open the Panel
+                </button>
+              )}{" "}
+              Press a pad on the page: the SR-18 plays it, and its screen shows there.
+            </p>
+            <p>
+              Then back up the sound ROM (Backup &amp; restore, about 8 h) before any sample work.
+              {goBackup && (
+                <>
+                  {" "}
+                  Next:{" "}
+                  <button class="link" onClick={goBackup}>
+                    ROM backup in Backup & restore →
+                  </button>
+                </>
+              )}
+            </p>
+          </>
+        )}
       </div>
     );
   }
@@ -686,5 +732,79 @@ export function CheckResult({
         </div>
       )}
     </div>
+  );
+}
+
+/** The NOR ranges of the pieces that differ, as "0x40000-0x5ffff". */
+function ranges(bad: AppPiece[]): string {
+  return bad.map(([at, n]) => `0x${at.toString(16)}-0x${(at + n - 1).toString(16)}`).join(", ");
+}
+
+/** Step 4's check that every byte of V2.07 landed (exported for its tests). */
+export function VerifyResult({ verify, again }: { verify?: Verify; again?: () => void }) {
+  if (!verify) return null;
+  if (verify.v === "running") {
+    return <p class="busy">Checking every byte of V2.07 on the unit (its flash hashed 128 KB at a time, about 2 s)…</p>;
+  }
+  if (verify.v === "error") {
+    return (
+      <p class="warn">
+        ! The check that every byte landed did not run: {verify.message}. Switch the unit off and on, and check again.
+      </p>
+    );
+  }
+  const against = verify.built ? "what this page built" : "the V2.07 file you chose";
+  if (!verify.bad.length) {
+    return (
+      <p class="ok">
+        ✓ Every byte of V2.07 is on the unit (checked against {against}) <Untested claim="firmware.verify" />
+      </p>
+    );
+  }
+  const kb = Math.ceil(verify.bad.reduce((a, [, n]) => a + n, 0) / 1024);
+  return (
+    <div class="fw-verify-bad">
+      <p class="bad">
+        ✗ {kb} KB of the firmware did not land (NOR {ranges(verify.bad)}): send V2.07 again, the whole of it (never
+        part) <Untested claim="firmware.verify" />
+      </p>
+      <p>
+        The boot loader sometimes takes a flash erase for failed and skips the rest of that block, leaving it blank (seen
+        on our unit, 25 Dec 2026; another whole send put it right). The check hashes 128 KB at a time, so the missing
+        bytes are somewhere in that range. Never send part of it: a block at the start of a 128 KB stretch erases the
+        whole stretch. Switch the unit off, hold REC while switching it on until the screen says Download Ready, and send
+        the whole of V2.07 again.
+      </p>
+      {again && (
+        <div class="row">
+          <button class="primary" onClick={again}>
+            Send V2.07 again
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Demo only: have the Demo unit's boot loader misjudge the erase at 0x40000, as our unit did once (a 64-byte hole). */
+function DemoMisjudge({ conn }: { conn: Connection }) {
+  const sim = conn.sim;
+  const [on, setOn] = useState(() => sim?.misjudgeErase.has(0x40000) ?? false);
+  if (!sim) return null;
+  return (
+    <label class="check muted small">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          const want = (e.target as HTMLInputElement).checked;
+          if (want) sim.misjudgeErase.add(0x40000);
+          else sim.misjudgeErase.delete(0x40000);
+          setOn(want);
+        }}
+      />{" "}
+      Demo: the Demo unit's boot loader misjudges the erase at 0x40000 in this send (it leaves 64 bytes blank, as our unit
+      did once)
+    </label>
   );
 }

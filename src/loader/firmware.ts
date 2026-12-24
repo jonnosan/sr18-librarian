@@ -12,7 +12,7 @@
  */
 import { sha256Hex } from "../rom/sums";
 import { fromHex, u32le } from "../core/wire";
-import { BLOCK, HEADER, TRAILER, splitMessages, unpackBits } from "./download";
+import { BLOCK, HEADER, TRAILER, blockLayout, splitMessages, unpackBits } from "./download";
 
 export const STOCK_SHA256 = "01ab6ea6a5001d3afa3959c51eccc6de570aaa6baa3f1110c3422dc606197429"; // ld32-app-1.02.syx
 export const V207_SHA256 = "34f7b0349015a55680b8173fa92b26cb1d0a11cc14e4abb371537890addddb0a"; // stock + EDITS
@@ -156,6 +156,26 @@ export async function buildV207(stock: Uint8Array): Promise<Uint8Array> {
   if ((await sha256Hex(out)) !== V207_SHA256) {
     throw new FirmwareError("the result is not byte for byte the documented V2.07 (SHA-256 differs); not written");
   }
+  return out;
+}
+
+/**
+ * The decoded app image an update file writes: its blocks' image bytes laid end to end, checked to load contiguously
+ * from APP_AT (so NOR address = APP_AT + image offset). jtx-remote `update_image`; throws otherwise.
+ */
+export function updateImage(syx: Uint8Array): Uint8Array {
+  const msgs = splitMessages(syx);
+  const layout = blockLayout(msgs);
+  const out = new Uint8Array(layout.reduce((a, [, n]) => a + n, 0));
+  let at = 0;
+  msgs.forEach((m, k) => {
+    const [addr, n] = layout[k] as [number, number];
+    if (addr !== APP_AT + at) {
+      throw new FirmwareError(`message ${k} loads at ${hx(addr)}, not ${hx(APP_AT + at)}: not one contiguous app image`);
+    }
+    out.set(decodeMessage(m).subarray(0, n), at);
+    at += n;
+  });
   return out;
 }
 
