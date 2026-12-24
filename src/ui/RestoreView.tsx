@@ -328,16 +328,19 @@ export function RestoreView(props: {
         journal: j
           ? async (n) => {
               await j.note(n);
-              if (n.state === "erasing") t0 = performance.now();
-              else {
+              // a sector's time runs from the end of the one before, so it counts the read-back of what is
+              // there now (about 2 min over MIDI), which comes before the erase
+              if (n.state === "written") {
                 verified = n.sector;
                 doneSecs.push((performance.now() - t0) / 1000);
+                t0 = performance.now();
               }
             }
           : undefined,
         shouldStop: () => stopRef.current,
         progress: async (e) => {
           if (e.kind === "scan") {
+            t0 = performance.now();
             const n = (e.sector - 0x80000) / SECTOR + 1;
             if (n % 4 === 0 || n === e.of) setFactory({ phase: "comparing", n, of: e.of });
           } else if (e.kind === "sector") {

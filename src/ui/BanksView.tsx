@@ -465,15 +465,18 @@ export function BanksView(props: {
           allow: [...new Set([...journal.partWritten(), ...factoryPart])],
           journal: async (n) => {
             await j.note(n);
-            if (n.state === "erasing") sectorT0 = performance.now();
-            else {
+            // a sector's time runs from the end of the one before, so it counts the read-back of what is there
+            // now (about 2 min over MIDI when it is not a known build), which comes before the erase
+            if (n.state === "written") {
               verified = n.sector;
               doneSecs.push((performance.now() - sectorT0) / 1000);
+              sectorT0 = performance.now();
             }
           },
           shouldStop: () => stopRef.current,
           progress: async (e) => {
             if (e.kind === "scan") {
+              sectorT0 = performance.now();
               const n = (e.sector - 0x80000) / 0x20000 + 1;
               if (n % 4 === 0 || n === e.of) setRun({ phase: "scan", n, of: e.of });
             } else if (e.kind === "sector") {
