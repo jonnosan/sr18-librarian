@@ -7,35 +7,36 @@
  * - where the indicators and lights live: src/write/display.ts (read from the firmware; claim `display.indicators`);
  * - the panel's description: panelLayout.ts (where everything sits, what may be sent, what may be held);
  * - the reads: panelPoll.ts (screen and run flag, under the unit's Web Lock taken only if free; paused while the
- *   tab is hidden, unless a key is held);
+ *   tab is hidden, unless a key is held), run by panelLive.ts, which the App holds so that the Panel and the strip on
+ *   the other tabs (PanelStrip.tsx) share one poller;
  * - the keys: panelKeys.ts (one queue per connection, down and up, the latch, the dial's steps, letting go).
  *
  * Keys are offered once a screen read has answered on this connection: a unit that can't answer (stock firmware)
  * can't take keys. Keys go through the unit's idle key bytes (src/write/keys.ts): no writer is loaded for them.
  */
-import { useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 import { TESTED_KEYS } from "../write/stub";
 import { SCREEN_BYTES } from "../write/panel";
 import { PanelFace, pendingText, type KeyState } from "./PanelFace";
 import type { Connection } from "./connection";
-import { PanelPoller, type PanelRead } from "./panelPoll";
-import { heldWhenPortWent, keysFor, type KeysState } from "./panelKeys";
+import { heldWhenPortWent, keysFor } from "./panelKeys";
+import { usePanelLive, type PanelLive } from "./panelLive";
 import { LATCHABLE, LATCH_HINT, LATCH_ONLY_NOTE, keyName } from "./panelLayout";
 import { IfUntested, Untested, UntestedTag } from "./Untested";
 import { KEY_CLAIM_NAMES, isTested } from "../tested";
 import { KEYS } from "../write/stub";
 import { Lcd, screenWords } from "./Lcd";
 import { shownTempo } from "../write/display";
+import type { Stores } from "../rom/dumpstore";
+import { LayerChannels } from "./LayerChannels";
+import { DemoPadSound } from "./DemoPadSound";
 
 export { POLL_MS, POLL_GAP_MS } from "./panelPoll";
 export { FOLLOW_MS, panelFor } from "./panelKeys";
 
 function hhmmss(d: Date): string {
   return d.toTimeString().slice(0, 8);
-}
-
-function hidden(): boolean {
-  return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
 
 /** Whether any key's claim is still untested (the legend and the Details say so only then). */
@@ -47,7 +48,16 @@ const testedKeyNames = [...TESTED_KEYS]
   .map(keyName)
   .join(", ");
 
-const NO_KEYS: KeysState = { held: new Set(), latched: new Set(), pending: 0, sending: null, note: null, log: [], latchMode: false, stuck: null };
+/**
+ * The slots a later part of the page fills in the Panel. `layerChannels` is drawn under the screen's words, above the
+ * legend: the place for `<LayerChannels>` (src/ui/LayerChannels.tsx), the layers' MIDI channels.
+ */
+export interface RemotePanelSlots {
+  /** Drawn under "On the unit: ..." (the layers' MIDI channels go here); `<LayerChannels>` when left out. */
+  layerChannels?: ComponentChildren;
+  /** The ROM backups the Demo unit's pads play from (DemoPadSound.tsx); the browser's own when left out. */
+  stores?: Stores;
+}
 
 export function RemotePanelView(props: {
   conn: Connection | null;
@@ -55,51 +65,26 @@ export function RemotePanelView(props: {
   busy: boolean;
   /** What the header says of the unit (e.g. "V2.07 monitor (1,77) · Alesis SR-18"). */
   status: string;
-}) {
+  /**
+   * The App's live reads (panelLive.ts), shared with the strip on the other tabs: one poller for both. Absent, the
+   * view reads the unit itself.
+   */
+  live?: PanelLive;
+} & RemotePanelSlots) {
   const { conn, busy } = props;
-  const [live, setLive] = useState(true);
-  const [read, setRead] = useState<PanelRead | null>(null);
-  const [held, setHeld] = useState(false); // the last read found the unit's lock held elsewhere
-  /** A real unit that hasn't answered as V2.07 on this connection yet: nothing is read until it has. */
-  const [waiting, setWaiting] = useState(false);
-  const [isHidden, setHidden] = useState(hidden());
-  const [error, setError] = useState<string | null>(null);
-  /** A screen read has answered on this connection: keys are offered from then on. */
-  const [reached, setReached] = useState(false);
-  const [keys, setKeys] = useState<KeysState>(NO_KEYS);
+  const own = usePanelLive(conn, busy, !props.live);
+  const pl = props.live ?? own;
+  const { live, read, held, waiting, isHidden, error, reached, keys, holding, fresh } = pl;
+  const setLive = pl.setLive;
   const ctl = conn ? keysFor(conn) : null;
   /** The tempo the screen last showed (field 3 shows the page number on other pages). */
   const tempoSeen = useRef<number | null>(null);
-  const ctlRef = useRef(ctl);
-  ctlRef.current = ctl;
 
+  // Leaving the Panel (another tab, the whole panel hidden) lets go of every held key, as before the strip.
   useEffect(() => {
-    const on = () => setHidden(hidden());
-    document.addEventListener("visibilitychange", on);
-    return () => document.removeEventListener("visibilitychange", on);
-  }, []);
-
-  // A new unit: start over. The key sender of the one before lets go of what it holds.
-  useEffect(() => {
-    setRead(null);
     tempoSeen.current = null;
-    setError(null);
-    setHeld(false);
-    setLive(true);
-    setReached(false);
-    if (!ctl) return setKeys(NO_KEYS);
-    setKeys(ctl.state());
-    const off = ctl.subscribe(() => {
-      setKeys(ctl.state());
-      if (ctl.lastRead) {
-        setRead(ctl.lastRead);
-        ctl.lastRead = null;
-      }
-    });
-    return () => {
-      off();
-      ctl.dispose();
-    };
+    if (!ctl) return;
+    return () => ctl.dispose();
   }, [ctl]);
 
   // Escape lets go of everything. (Closing the tab lets go at once wherever the view is: panelKeys.ts.)
@@ -111,43 +96,6 @@ export function RemotePanelView(props: {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [ctl]);
-
-  // Another step of this page took the unit: held keys go first.
-  useEffect(() => {
-    ctl?.setBusy(busy);
-  }, [ctl, busy]);
-  useEffect(() => {
-    if (held) ctl?.lockLost("Another step or tab took the unit");
-  }, [ctl, held]);
-
-  const holding = keys.held.size > 0 || keys.pending !== 0 || keys.latched.size > 0;
-  // A held key keeps the reads going (a hidden tab, Live off) so that a silent unit is noticed within 2 s.
-  const polling = !!conn && !busy && !error && ((live && !isHidden) || holding);
-
-  useEffect(() => {
-    if (!polling || !conn) return;
-    const poller = new PanelPoller(conn, {
-      onRead: (r) => {
-        setRead(r);
-        setError(null);
-        setReached(true);
-        ctlRef.current?.heard();
-      },
-      onHeld: (h) => {
-        ctlRef.current?.setHeldElsewhere(h); // at once: the tab closing asks it
-        setHeld(h);
-      },
-      onWaiting: setWaiting,
-      onError: (msg) => {
-        setLive(false);
-        setReached(false);
-        setError(msg);
-      },
-      skip: () => !!ctlRef.current?.state().sending,
-    });
-    poller.start();
-    return () => poller.stop();
-  }, [polling, conn]);
 
   if (!conn || !ctl) {
     const orphan = heldWhenPortWent();
@@ -187,7 +135,6 @@ export function RemotePanelView(props: {
   const disp = read?.display ?? null;
   const shown = disp ? shownTempo(disp) : null;
   if (shown !== null) tempoSeen.current = shown;
-  const fresh = (live || holding) && !busy && !held && !error;
   // the unit's TEMPO light flashes at the tempo, playing or stopped (looked at on a unit): pulse whenever the screen
   // shows a tempo, and while playing on a page without one, at the last tempo it showed
   const tempo = shown ?? (read?.running ? tempoSeen.current : null);
@@ -207,11 +154,7 @@ export function RemotePanelView(props: {
           <input
             type="checkbox"
             checked={live}
-            onChange={(e) => {
-              const on = (e.target as HTMLInputElement).checked;
-              if (on) setError(null);
-              setLive(on);
-            }}
+            onChange={(e) => setLive((e.target as HTMLInputElement).checked)}
           />{" "}
           Live
         </label>
@@ -294,6 +237,10 @@ export function RemotePanelView(props: {
         <Untested claim="display.indicators" />
         <Untested claim="display.drumset-edited" />
       </p>
+      <div class="layer-channels-slot">
+        {props.layerChannels ?? <LayerChannels conn={conn} busy={busy} ready={reached && !error} />}
+        <DemoPadSound conn={conn} stores={props.stores} />
+      </div>
       <p class="muted small panel-legend">
         {anyKeyUntested && (
           <span>

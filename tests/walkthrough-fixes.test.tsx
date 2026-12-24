@@ -19,6 +19,7 @@ import { sumsText } from "../src/rom/sums";
 import { forgetStockFile } from "../src/ui/FirmwareView";
 import { sectorWords, sectorsWords } from "../src/ui/RecoveryView";
 import { enterDemo, openTab } from "./helpers";
+import { acceptRisks } from "./fw-helpers";
 
 let root: HTMLElement;
 
@@ -171,7 +172,8 @@ describe("Firmware: going back to stock", () => {
     ([...main().querySelectorAll("input[name=fw-goal]")][1] as HTMLInputElement).click();
     await until(() => text().includes("Check the sound ROM is factory"));
     const heads = () => [...main().querySelectorAll("h3")].map((h) => h.textContent ?? "").filter((h) => /^\d\./.test(h));
-    expect(heads()).toEqual(["1. Your stock update file", "2. Check the sound ROM is factory"]);
+    expect(heads()).toEqual(["0. Save your patterns, songs and Drum Sets", "1. Your stock update file", "2. Check the sound ROM is factory"]);
+    await acceptRisks(root);
     button("Check the sound ROM").click();
     await until(() => !button("Send stock 1.02", main()).disabled);
     button("Send stock 1.02", main()).click();
@@ -209,6 +211,7 @@ describe("the Download Ready send", () => {
     await until(() => text().includes("Your stock update file"));
     button("Demo: use the Demo unit's made-up stock file").click();
     await until(() => text().includes("4 edits applied"));
+    await acceptRisks(root);
     button("Send V2.07 to the unit").click();
     await until(() => text().includes("Hold REC and switch it on"));
     const send = () => button("It says Download Ready: send V2.07", main());

@@ -276,6 +276,74 @@ export function Dial(props: { dial: DialState; onTurn: (n: number) => void }) {
   );
 }
 
+/** A key's look from its state: dashed (untested), lit (latched), pressed (held). */
+function stateClass(s: KeyState): string {
+  return `${s.untested ? " untested" : ""}${s.latched ? " latched" : s.held ? " down" : ""}`;
+}
+
+/** What a key's pointer and click events send: down and up, or a whole press from the keyboard. */
+export type KeyHandlers = (code: number, off: boolean) => Record<string, (e: any) => void>;
+
+/**
+ * The press handlers for the panel's keys: a pointer's down and up are the key's down and up (the click that follows
+ * is not a second press); Enter, Space or a click with no pointer events is a whole press.
+ */
+export function useKeyPress(ev: Pick<PanelEvents, "onKeyDown" | "onKeyUp">): KeyHandlers {
+  /** Keys pressed by a pointer: their click (which follows the pointer's up) is not a second press. */
+  const byPointer = useRef(new Set<number>());
+  return (code: number, off: boolean) => ({
+    onPointerDown: (e: PointerEvent) => {
+      if (off || e.button !== 0) return;
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      byPointer.current.add(code);
+      ev.onKeyDown(code, { latch: e.shiftKey });
+    },
+    onPointerUp: () => {
+      if (!byPointer.current.has(code)) return;
+      ev.onKeyUp(code);
+      setTimeout(() => byPointer.current.delete(code), 0); // the click that follows is this press's own
+    },
+    onPointerCancel: () => {
+      if (byPointer.current.delete(code)) ev.onKeyUp(code);
+    },
+    onClick: (e: MouseEvent) => {
+      if (off) return;
+      if (byPointer.current.has(code)) return; // the pointer's down and up were sent already
+      // the keyboard (Enter, Space) or a click with no pointer events: a whole press
+      ev.onKeyDown(code, { latch: e.shiftKey });
+      ev.onKeyUp(code);
+    },
+  });
+}
+
+/** One panel key as the panel draws it (its printed label, its state), placed by `style` when given. */
+export function KeyButton(props: { k: PanelKey; state: KeyState; style?: Record<string, string>; handlers: KeyHandlers }) {
+  const { k, state: s } = props;
+  const refused = k.refused;
+  const disabled = !!refused || !!s.disabled;
+  const why = refused ?? (typeof s.disabled === "string" ? s.disabled : undefined);
+  const title = refused
+    ? refused
+    : [k.name + (k.sub ? ` ${k.sub}` : ""), s.untested ? "untested on a unit" : "tried on a unit", s.latched ? "held: press again to let go" : "", k.hint, why]
+        .filter(Boolean)
+        .join(" · ");
+  return (
+    <button
+      type="button"
+      class={`key${stateClass(s)}${refused ? " refused" : ""}${k.code === 42 ? " big" : ""}`}
+      data-code={k.code}
+      style={props.style}
+      disabled={disabled}
+      title={title}
+      aria-label={refused ? `${k.name} (${refused})` : k.name}
+      aria-pressed={s.latched ? "true" : undefined}
+      {...props.handlers(k.code, disabled)}
+    >
+      <KeyLabel k={k} />
+    </button>
+  );
+}
+
 export function PanelFace(props: {
   /** The screen's content (the page's 24 characters). */
   screen: ComponentChildren;
@@ -288,59 +356,10 @@ export function PanelFace(props: {
   const top = group("top");
   const left = group("left");
   const right = group("right");
-  /** Keys pressed by a pointer: their click (which follows the pointer's up) is not a second press. */
-  const byPointer = useRef(new Set<number>());
-  const handlers = (code: number, off: boolean) => ({
-    onPointerDown: (e: PointerEvent) => {
-      if (off || e.button !== 0) return;
-      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-      byPointer.current.add(code);
-      props.onKeyDown(code, { latch: e.shiftKey });
-    },
-    onPointerUp: () => {
-      if (!byPointer.current.has(code)) return;
-      props.onKeyUp(code);
-      setTimeout(() => byPointer.current.delete(code), 0); // the click that follows is this press's own
-    },
-    onPointerCancel: () => {
-      if (byPointer.current.delete(code)) props.onKeyUp(code);
-    },
-    onClick: (e: MouseEvent) => {
-      if (off) return;
-      if (byPointer.current.has(code)) return; // the pointer's down and up were sent already
-      // the keyboard (Enter, Space) or a click with no pointer events: a whole press
-      props.onKeyDown(code, { latch: e.shiftKey });
-      props.onKeyUp(code);
-    },
-  });
-  const stateClass = (s: KeyState) => `${s.untested ? " untested" : ""}${s.latched ? " latched" : s.held ? " down" : ""}`;
-  const button = (k: PanelKey, g: PanelGroup) => {
-    const s = props.keyState(k);
-    const refused = k.refused;
-    const disabled = !!refused || !!s.disabled;
-    const why = refused ?? (typeof s.disabled === "string" ? s.disabled : undefined);
-    const title = refused
-      ? refused
-      : [k.name + (k.sub ? ` ${k.sub}` : ""), s.untested ? "untested on a unit" : "tried on a unit", s.latched ? "held: press again to let go" : "", k.hint, why]
-          .filter(Boolean)
-          .join(" · ");
-    return (
-      <button
-        key={k.code}
-        type="button"
-        class={`key${stateClass(s)}${refused ? " refused" : ""}${k.code === 42 ? " big" : ""}`}
-        data-code={k.code}
-        style={at(g, boxOf(k.cx, k.cy, k.w, k.h))}
-        disabled={disabled}
-        title={title}
-        aria-label={refused ? `${k.name} (${refused})` : k.name}
-        aria-pressed={s.latched ? "true" : undefined}
-        {...handlers(k.code, disabled)}
-      >
-        <KeyLabel k={k} />
-      </button>
-    );
-  };
+  const handlers = useKeyPress(props);
+  const button = (k: PanelKey, g: PanelGroup) => (
+    <KeyButton key={k.code} k={k} state={props.keyState(k)} style={at(g, boxOf(k.cx, k.cy, k.w, k.h))} handlers={handlers} />
+  );
   const inGroup = (g: PanelGroup) => KEYS_ON_PANEL.filter((k) => k.cx >= g.box[0] && k.cx <= g.box[2] && k.cy >= g.box[1] && k.cy <= g.box[3]);
   const dialSize = { width: `${((DIAL.d / (top.box[2] - top.box[0])) * 100).toFixed(3)}%` };
   return (

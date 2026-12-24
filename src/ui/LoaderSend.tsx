@@ -217,7 +217,8 @@ export function LoaderSend(props: {
         <li>Switch the SR-18 off.</li>
         <li>Hold REC and switch it on. Keep holding REC until the screen says "Download Ready".</li>
         <li>
-          Then tick this, and send. The page can't see the unit's screen: it takes your word for it.
+          Then tick this, and send. The page can't see the unit's screen, and in Download Ready the SR-18 answers
+          nothing the page knows of, so the page can't check: it takes your word for it.
           <br />
           <label class="check">
             <input

@@ -473,6 +473,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
     },
   },
   {
+    id: "firmware.user-memory",
+    what: "What a firmware send (V2.07, or stock 1.02 to go back) does to the patterns, songs and Drum Sets in the unit's user memory",
+  },
+  {
     id: "recovery.browser",
     what: "A recovery from the browser: one sound-ROM sector rebuilt through Download Ready",
     tested: {
@@ -495,6 +499,14 @@ const OTHER_CLAIMS: readonly Claim[] = [
       date: "2026-12-23",
       how: "bank 00 backed up through the page (1 MB, about 17 min over a USB MIDI interface): all 8 sectors matched the unit's own hash, and each equals the same sector read another way (the boot loader dump, the V2.07 app image, the CLI dump, or the sectors an earlier install wrote)",
     },
+  },
+  {
+    id: "firmware.from-1.01",
+    what: "Putting V2.07 on a unit that runs stock V1.01",
+  },
+  {
+    id: "firmware.resend",
+    what: "Sending firmware again after a send that stopped half-way",
   },
   {
     id: "backup.rate-hours",
@@ -679,6 +691,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
       date: "2026-12-23",
       how: "every key but RECORD SETUP pressed this way from the page (23 Dec 2026), each checked by the screen read or the line-in",
     },
+  },
+  {
+    id: "setup.layer-channel",
+    what: "A layer's MIDI channel (SYSTEM SETUP, MIDI CH) read and changed from the Panel: the unit plays that layer from the new channel at once, reads back what was written, and goes back to its saved channel at power-off unless its setup is saved",
   },
 ];
 

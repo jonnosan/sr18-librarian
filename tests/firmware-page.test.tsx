@@ -20,6 +20,7 @@ import { forgetStockFile } from "../src/ui/FirmwareView";
 import { BANK_BYTES, MemoryStores, SUMS, binName } from "../src/rom/dumpstore";
 import { sumsText } from "../src/rom/sums";
 import { demoStockFile } from "../src/loader/firmware";
+import { acceptRisks } from "./fw-helpers";
 
 let root: HTMLElement;
 
@@ -98,6 +99,7 @@ describe("step 2 with the Demo unit", () => {
     expect(root.textContent).toContain("the Demo unit's made-up stock 1.02 (demo only)");
     expect(root.textContent).toContain("= the demo V2.07 ✓");
     button("Download V2.07 .syx");
+    await acceptRisks(root);
     button("Send V2.07 to the unit").click();
     await until(() => root.textContent!.includes("Hold REC and switch it on"));
     expect(root.textContent).toContain("1,707 messages, about");
@@ -120,6 +122,7 @@ describe("step 2 with the Demo unit", () => {
     // the revert part shows only once it is asked for
     expect(root.textContent).not.toContain("Check the sound ROM is factory");
     await revert();
+    await acceptRisks(root);
 
     // back to stock: only after the sound ROM is checked factory
     expect(button("Send stock 1.02", main()).disabled).toBe(true);
@@ -281,6 +284,7 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     button("Demo: use the Demo unit's made-up stock file").click();
     await revert();
     await until(() => root.textContent!.includes("Check the sound ROM is factory"));
+    await acceptRisks(root);
     expect(root.textContent).toContain("SOUNDROM V1.06d, from one unit's dump. Other sound-ROM versions are untested");
     expect(button("Send stock 1.02", main()).disabled).toBe(true);
     return demoConnection(unitId).sim!;
@@ -370,6 +374,8 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     await ticked;
     await settle();
     expect(box()!.checked).toBe(true);
+    button("Skip: nothing to keep").click(); // step 0 comes before the check
+    await settle();
     button("Check the sound ROM").click();
     await until(() => root.textContent!.includes("isn't the SOUNDROM V1.06d set this page knows"), 20000);
   }, 30000);
@@ -431,6 +437,7 @@ describe("going back to stock 1.02: the sound-ROM check first", () => {
     button("Demo: use the Demo unit's made-up stock file").click();
     await revert();
     await until(() => root.textContent!.includes("Check the sound ROM is factory"));
+    await acceptRisks(root);
     expect(main().textContent).toContain(
       "the built-in factory table (SOUNDROM V1.06d, an SR-18's) won't match — the check uses this unit's own ROM backup",
     );

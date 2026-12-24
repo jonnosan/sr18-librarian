@@ -67,10 +67,11 @@ function Note(props: { q: string | null }) {
  * dot-matrix line under field 0 (seen on a unit's glass, 23 Dec 2026).
  * `screen` (24 characters) is shown when there is no decoded read yet.
  */
-export function Lcd(props: { display: DisplayState | null; screen: string; stale: boolean }) {
+export function Lcd(props: { display: DisplayState | null; screen: string; stale: boolean; small?: boolean }) {
   const d = props.display;
   const f0 = d ? d.field0 : props.screen.slice(0, 8);
   const f1 = d ? d.field1 : props.screen.slice(9, 15);
+  if (props.small) return <SmallLcd d={d} f0={f0} f1={f1} stale={props.stale} />;
   const edited: Seg = seg(d, "DRUMSET_EDITED_3") !== "off" || seg(d, "DRUMSET_EDITED_27") !== "off" ? "on" : "off";
   const field3Label = seg(d, "TEMPO") !== "off" ? "TEMPO" : seg(d, "PAGE") !== "off" ? "PAGE" : "";
   const q = d?.quantize ?? null;
@@ -181,6 +182,39 @@ export function Lcd(props: { display: DisplayState | null; screen: string; stale
           {d ? d.field3 : "   "}
         </span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The same screen, small (the strip on every tab): its two dot-matrix lines and its two numbers, drawn as on the full
+ * screen, with the word over the 3-digit number (TEMPO or PAGE) when it is lit. The fixed indicators are left to the
+ * full drawing.
+ */
+function SmallLcd(props: { d: DisplayState | null; f0: string; f1: string; stale: boolean }) {
+  const { d } = props;
+  const field3Label = seg(d, "TEMPO") !== "off" ? "TEMPO" : seg(d, "PAGE") !== "off" ? "PAGE" : "";
+  return (
+    <div class={`lcd strip-lcd${props.stale ? " stale" : ""}`} aria-label="The unit's screen" aria-live="off">
+      <span class="strip-lcd-dm">
+        <span class="lcd-dm" data-field="0">
+          {props.f0}
+        </span>
+        <span class="lcd-dm" data-field="1">
+          {props.f1}
+        </span>
+      </span>
+      <span class="lcd-7seg n2" data-field="2">
+        {d ? d.field2 : "  "}
+      </span>
+      <span class="strip-lcd-n3">
+        <S s={field3Label ? "on" : "off"} class="strip-lcd-l">
+          {field3Label || "TEMPO"}
+        </S>
+        <span class="lcd-7seg n3" data-field="3">
+          {d ? d.field3 : "   "}
+        </span>
+      </span>
     </div>
   );
 }

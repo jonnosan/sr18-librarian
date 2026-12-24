@@ -16,6 +16,7 @@ import { forgetStockFile } from "../src/ui/FirmwareView";
 import { MemoryStores } from "../src/rom/dumpstore";
 import { PING, parse } from "../src/core/wire";
 import { enterDemo, openTab } from "./helpers";
+import { acceptRisks } from "./fw-helpers";
 
 let root: HTMLElement;
 
@@ -141,6 +142,8 @@ describe("the build, in words, from a table", () => {
     button("Demo: use the Demo unit's made-up stock file").click();
     ([...main().querySelectorAll("input[name=fw-goal]")][1] as HTMLInputElement).click();
     await pause(20);
+    button("Skip: nothing to keep").click(); // step 0 comes before the check
+    await pause(20);
     sent.length = 0;
     button("Check the sound ROM").click();
     await until(() => root.textContent!.includes("as an unknown build (monitor 2,80)"));
@@ -160,6 +163,7 @@ describe("after going back to stock", () => {
     button("Demo: use the Demo unit's made-up stock file").click();
     ([...main().querySelectorAll("input[name=fw-goal]")][1] as HTMLInputElement).click();
     await pause(20);
+    await acceptRisks(root);
     button("Check the sound ROM").click();
     await until(() => root.textContent!.includes("the sound ROM is factory"));
     await until(() => !button("Send stock 1.02", main()).disabled);
@@ -186,3 +190,25 @@ describe("after going back to stock", () => {
     expect(headerText(ok, null, true, false, "lost")).toContain("stopped answering");
   });
 });
+
+describe("while the page listens for SEND OUT MIDI", () => {
+  it("nothing reads the unit (the strip's polling waits), and it starts again after", async () => {
+    mount();
+    await enterDemo(root);
+    await openTab(root, "Firmware");
+    await until(() => root.textContent!.includes("0. Save your patterns, songs and Drum Sets"));
+    const sent = recordSent("demo-v207");
+    await pause(600);
+    expect(sent.length).toBeGreaterThan(0); // the strip reads the unit on this tab
+    button("Save them now").click();
+    await until(() => root.textContent!.includes("SEND OUT MIDI?"));
+    await pause(100);
+    sent.length = 0;
+    await pause(1200);
+    expect(sent).toEqual([]);
+    button("Stop listening").click();
+    await pause(1200);
+    expect(sent.length).toBeGreaterThan(0);
+  }, 20000);
+});
+

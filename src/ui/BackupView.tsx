@@ -16,6 +16,7 @@ import { running as unitRunning } from "../write/stub";
 import { PlayingNote } from "./playing";
 import { IfUntested, Untested } from "./Untested";
 import { isTested } from "../tested";
+import { FW_LINKS } from "./FirmwareGuide";
 
 const TOTAL = NUM_BANKS * BANK_BYTES;
 const UNIT_RATE = 1.12 * 1024; // bytes a second, as measured through this page on a unit (24 Dec 2026)
@@ -457,6 +458,17 @@ export function BackupView(props: {
           <span class="muted">(one downloaded from this page, or made by jtx-remote; it replaces this browser's backup of “{label}”)</span>
         )}
       </div>
+      {!running && (
+        <p class="muted small fw-factory-rom">
+          No backup of your own? A dump of the factory sound ROM (SOUNDROM V1.06d) is kept at the Internet Archive:{" "}
+          <a href={FW_LINKS.soundRom} target="_blank" rel="noopener noreferrer">
+            archive.org/details/alesis-sr18-sound-rom-v1.06d
+          </a>
+          . Its .tar can be imported here with Import a backup .tar, and the page checks all 32 banks on import. It is the
+          factory sound ROM, not your own unit's backup: if your unit shows another SOUNDROM version (SYSTEM SETUP held at
+          power-on), it is not the same.
+        </p>
+      )}
       {!conn && !complete && <p class="muted">Choose a unit at the top (or a Demo unit) to back it up.</p>}
 
       {run.phase === "paused" && <p class="warn">{run.message}</p>}

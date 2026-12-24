@@ -79,8 +79,12 @@ export interface Identity {
 }
 
 export function channelAddr(layer: Layer): number {
+  if (!Object.hasOwn(LAYERS, layer)) throw new SR18Error(`layer is one of ${Object.keys(LAYERS).join(", ")}`);
   return SETUP_BASE + 0x14 + LAYERS[layer] * 16;
 }
+
+/** A layer's receive channel: 0 is OMNI, 1-16 a channel (jtx-remote `SR18.set_channel`'s range). */
+export const CHANNEL_MAX = 16;
 
 /** Where a poke may land. Anything else is refused before a byte is sent. */
 export const POKE_ALLOWED: ReadonlyArray<readonly [number, number, string]> = [
@@ -341,6 +345,32 @@ export class SR18 {
 
   poke(addr: number, data: ArrayLike<number>): Promise<void> {
     return this.request(() => this.pokeNow(addr, data));
+  }
+
+  /**
+   * The MIDI channel `layer` plays from, as the unit's Setup holds it in RAM: 0 = OMNI, 1-16. One peek of its channel
+   * byte. jtx-remote `SR18.channel`.
+   */
+  async channel(layer: Layer): Promise<number> {
+    return (await this.peek(channelAddr(layer), 1))[0] as number;
+  }
+
+  /**
+   * Set `layer`'s receive channel (0 = OMNI, 1-16) in the unit's RAM: one poke of its channel byte, which reception
+   * reads, so it takes effect at once (from the firmware). Never saved here: jtx-remote `SR18.set_channel` without
+   * `persist` (the page never calls the save-setup routine). A value outside 0-16 is refused before a byte is sent.
+   */
+  setChannel(layer: Layer, ch: number): Promise<void> {
+    if (!(Number.isInteger(ch) && ch >= 0 && ch <= CHANNEL_MAX)) {
+      return Promise.reject(new TransportRefused(`channel is 0 (OMNI) .. ${CHANNEL_MAX}, not ${String(ch)}. Refused.`));
+    }
+    let at: number;
+    try {
+      at = channelAddr(layer);
+    } catch (e) {
+      return Promise.reject(e);
+    }
+    return this.poke(at, [ch]);
   }
 
   /** Run the routine at `target`; its d0 (unsigned). */

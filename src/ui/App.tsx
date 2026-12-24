@@ -14,10 +14,12 @@ import { RecoveryView } from "./RecoveryView";
 import { BanksView } from "./BanksView";
 import { RestoreView } from "./RestoreView";
 import { RemotePanelView } from "./RemotePanelView";
+import { PanelStrip, WholePanel } from "./PanelStrip";
+import { usePanelLive } from "./panelLive";
 import { keysFor } from "./panelKeys";
 import { MidiLogView } from "./MidiLogView";
 import { HelpView } from "./HelpView";
-import { CaptureCard, captureName } from "./CaptureCard";
+import { CaptureCard, captureName, capturing } from "./CaptureCard";
 import { HEADER_NAMES } from "../core/monitor";
 import { Xr20Note, productText, type Found } from "./product";
 import { IfUntested, Untested } from "./Untested";
@@ -134,7 +136,9 @@ export function App(props: { stores?: Stores; demoSpeed?: number; watchMs?: numb
   const [recovering, setRecovering] = useState(false);
   const [writing, setWriting] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  const busy = dumping || flashing || recovering || writing || restoring;
+  const [listening, setListening] = useState(capturing.on);
+  useEffect(() => capturing.watch(() => setListening(capturing.on)), []);
+  const busy = dumping || flashing || recovering || writing || restoring || listening;
   /** What is using the unit, for disabled buttons' tooltips. */
   const busyWhat = dumping
     ? "a ROM backup is running (Backup & restore)"
@@ -146,8 +150,24 @@ export function App(props: { stores?: Stores; demoSpeed?: number; watchMs?: numb
           ? "a Drum Set write is running (Drum Sets)"
           : restoring
             ? "a restore is running (Backup & restore)"
-            : "";
+            : listening
+              ? "the page is listening for the unit's SEND OUT MIDI"
+              : "";
   const busyTitle = busy ? `Not now: ${busyWhat}. It waits until that is done.` : undefined;
+  /** The long job in a few words, for the strip ("busy: backing up"). */
+  const busyJob = dumping
+    ? "backing up"
+    : flashing
+      ? "sending firmware"
+      : recovering
+        ? "recovering"
+        : writing
+          ? "writing a Drum Set"
+          : restoring
+            ? "restoring"
+            : listening
+              ? "listening for SEND OUT MIDI"
+              : null;
   /** The running backup's progress, for the banner on other pages. */
   const [backupProgress, setBackupProgress] = useState<string | null>(null);
   /** The user-memory backup captured in this session (Backup & restore, or the Drum Sets gate). */
@@ -440,6 +460,21 @@ export function App(props: { stores?: Stores; demoSpeed?: number; watchMs?: numb
   /** It answered as a build this page doesn't know: the page offers only Firmware, the MIDI log and Help. */
   const unknownBuild = status?.state === "ok" && !fwStep && !known;
   const offered = (f: Feature) => !unknownBuild && (!known || known.offers.has(f));
+
+  // W6: the unit's screen and transport on every tab. The strip is drawn under the status line once a build this page
+  // knows has answered (and while a long job started on one runs), never on the Panel tab (it has the whole panel),
+  // never before an answer or on an unknown build: then nothing but pings goes out. The Panel, the strip and the whole
+  // panel it opens share one poller (usePanelLive).
+  const answeredKnown = status?.state === "ok" && !!buildOf(status);
+  const panelTab = where === "panel" && offered("panel") && check.phase !== "running" && !!conn;
+  const showStrip =
+    where !== "start" && where !== "panel" && !!conn && !unplugged && !lost && answeredKnown && (known ? known.offers.has("panel") : busy);
+  const [wholePanel, setWholePanel] = useState(false);
+  useEffect(() => {
+    if (!showStrip) setWholePanel(false);
+  }, [showStrip]);
+  useEffect(() => setWholePanel(false), [where]); // another tab chosen: the whole panel closes
+  const panelLive = usePanelLive(conn, busy, panelTab || showStrip, panelKey);
 
   // W10: a unit that answered is watched. When nothing has been heard from it for WATCH_MS, one ping (two, if the
   // first goes unanswered); silence then means it stopped answering, and it is pinged every RETRY_MS until it answers,
@@ -754,6 +789,7 @@ export function App(props: { stores?: Stores; demoSpeed?: number; watchMs?: numb
               Change unit
             </button>
           </div>
+          {showStrip && <PanelStrip live={panelLive} job={busyJob} open={wholePanel} onToggle={() => setWholePanel((o) => !o)} />}
           <nav class="tabs-bar" aria-label="Sections">
             {TABS.map((t) => (
               <button
@@ -786,7 +822,14 @@ export function App(props: { stores?: Stores; demoSpeed?: number; watchMs?: numb
             conn={conn}
             busy={busy}
             status={header}
+            live={panelLive}
+            stores={stores}
           />
+        )}
+        {showStrip && wholePanel && (
+          <WholePanel onClose={() => setWholePanel(false)} holding={() => !!panelLive.ctl?.active()}>
+            <RemotePanelView key={panelKey} conn={conn} busy={busy} status={header} live={panelLive} stores={stores} />
+          </WholePanel>
         )}
         {where === "sounds" && !offered("sounds") && unknownCard("Sounds")}
         {where === "drumsets" && !offered("drumsets") && unknownCard("Drum Sets")}

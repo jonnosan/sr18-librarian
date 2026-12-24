@@ -3,6 +3,7 @@
  * Setup page 17). Backup & restore offers it on its own; the Drum Sets gate offers it before a Drum Set replaces the
  * user memory.
  */
+import { UnitLock } from "./guards";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { DumpCatcher, dumpSyx, type CapturedDump } from "../core/capture";
 import { demoDump, type Connection } from "./connection";
@@ -17,16 +18,39 @@ export function stamp(d: Date): string {
 /** The file name a captured dump is downloaded (and kept in this browser) under. */
 export const captureName = (d: CapturedDump): string => `sr18-user-memory-${stamp(d.at)}.syx`;
 
+/**
+ * How many captures are listening now, on any tab. While one listens nothing else may read the unit (the panel's
+ * polling would share the unit's MIDI OUT with the dump): App counts it as a job.
+ */
+let listeningNow = 0;
+const watchers = new Set<() => void>();
+export const capturing = {
+  get on(): boolean {
+    return listeningNow > 0;
+  },
+  watch(fn: () => void): () => void {
+    watchers.add(fn);
+    return () => watchers.delete(fn);
+  },
+};
+function countListening(delta: 1 | -1) {
+  listeningNow = Math.max(0, listeningNow + delta);
+  for (const fn of watchers) fn();
+}
+
 export function CaptureCard({
   conn,
   onCaptured,
   compact,
+  startLabel,
 }: {
   conn: Connection;
   /** Told when a whole dump (or a part one) has come in. */
   onCaptured?: (d: CapturedDump) => void;
   /** Inside another card (the Drum Sets gate): no card of its own, no heading. */
   compact?: boolean;
+  /** The start button's words, where another wording fits better (the Firmware tab's step 0). */
+  startLabel?: string;
 }) {
   const [listening, setListening] = useState(false);
   const [packets, setPackets] = useState<number | null>(null);
@@ -34,14 +58,52 @@ export function CaptureCard({
   const stopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => () => stopRef.current?.(), []);
+  // only a change of connection stops a capture (not the first run of this effect, which comes after the first
+  // paint: a press before it would be stopped at once)
+  const lastConn = useRef(conn);
   useEffect(() => {
+    if (lastConn.current === conn) return;
+    lastConn.current = conn;
     stopRef.current?.();
     stopRef.current = null;
     setListening(false);
     setPackets(null);
   }, [conn]);
 
-  function start() {
+  const lock = useRef(new UnitLock());
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const [refused, setRefused] = useState(false);
+  useEffect(() => () => lock.current.release(), []);
+
+  async function start() {
+    // the unit's lock while listening: no backup, write, recovery or firmware send (here or in another tab) starts
+    // meanwhile, and none already running is shared with the dump
+    const startedOn = conn;
+    if (!(await lock.current.take())) {
+      if (alive.current) setRefused(true);
+      return;
+    }
+    // the card went away, or the connection changed, while the lock was awaited: let it go, start nothing
+    if (!alive.current || lastConn.current !== startedOn) {
+      lock.current.release();
+      return;
+    }
+    setRefused(false);
+    try {
+      begin();
+    } catch (e) {
+      lock.current.release();
+      throw e;
+    }
+  }
+
+  function begin() {
     const catcher = new DumpCatcher(
       (d) => {
         setDump(d);
@@ -52,7 +114,16 @@ export function CaptureCard({
       },
       (n) => setPackets(n),
     );
-    stopRef.current = conn.port.listen((m) => catcher.feed(m));
+    const off = conn.port.listen((m) => catcher.feed(m));
+    let done = false;
+    countListening(1);
+    stopRef.current = () => {
+      if (done) return;
+      done = true;
+      off();
+      countListening(-1);
+      lock.current.release();
+    };
     setPackets(null);
     setListening(true);
   }
@@ -79,9 +150,12 @@ export function CaptureCard({
         </>
       )}
       {!listening && (
-        <button onClick={start} disabled={!conn}>
-          Save your patterns &amp; songs
+        <button onClick={() => void start()} disabled={!conn}>
+          {startLabel ?? "Save your patterns & songs"}
         </button>
+      )}
+      {!listening && refused && (
+        <p class="bad small">Not now: another step of this page (or another tab) is using the unit. Start this once it is done.</p>
       )}
       {listening && (
         <div>

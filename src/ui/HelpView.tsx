@@ -7,11 +7,16 @@ import type { ComponentChildren } from "preact";
 import type { Tab } from "./App";
 import { CLAIMS, LATCH_CLAIM_NAMES, LATCH_TESTED, isTested } from "../tested";
 import { IfUntested, Untested, UntestedTag } from "./Untested";
+import { FW_LINKS, FirmwareTrouble } from "./FirmwareGuide";
+import { DEMO_SOUND_HELP } from "./demoSound";
 
 export const HELP_LINKS = {
   me: "https://github.com/jonnosan",
   source: "https://github.com/jonnosan/sr18-librarian",
   licence: "https://github.com/jonnosan/sr18-librarian/blob/main/LICENSE",
+  install: FW_LINKS.install,
+  firmwareZip: FW_LINKS.firmwareZip,
+  soundRom: FW_LINKS.soundRom,
   findings: "https://github.com/jonnosan/jtx-undocumented-midi-details/tree/main/sr18",
   jtxRemote: "https://github.com/jonnosan/jtx-remote",
   alesisPage: "https://www.alesisdrums.com/multipads-and-drum-machines/sr18/",
@@ -150,6 +155,7 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
           needs a site permission for MIDI.
           Safari (Mac, iPhone, iPad) has no Web MIDI: only the Demo unit works there.
         </p>
+        <p id="help-demo">{DEMO_SOUND_HELP} Its pads play the factory sounds from a ROM backup in this browser, if there is one.</p>
         <p>
           <b>The first three things to do:</b>
         </p>
@@ -336,6 +342,8 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
           The MIDI log (in the menu) shows every message sent (→) and what came back (←): no ← lines at all means
           nothing is reaching the page from the unit.
         </p>
+        <h4 id="help-nothing-firmware">While sending firmware (Download Ready)</h4>
+        <FirmwareTrouble heading={false} />
       </Sec>
 
       <Sec id="more" title="More">
@@ -344,6 +352,18 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
             The SR-18's manuals: Alesis' <A href={HELP_LINKS.alesisPage}>SR18 page</A>, and its{" "}
             <A href={HELP_LINKS.alesisArchive}>old page, archived</A>, whose Downloads tab has the reference manual and
             the quick start guide.
+          </li>
+          <li>
+            The install guide, step by step: <A href={HELP_LINKS.install}>INSTALL.md</A>.
+          </li>
+          <li>
+            Alesis' own 1.02 update zip, which the Firmware tab needs: a copy at the{" "}
+            <A href={HELP_LINKS.firmwareZip}>Internet Archive</A> (sr18-fw-1.02.zip; inside it, ld32-app-1.02.syx).
+          </li>
+          <li>
+            A dump of the factory sound ROM (SOUNDROM V1.06d), for an owner with no ROM backup of their own: at the{" "}
+            <A href={HELP_LINKS.soundRom}>Internet Archive</A>. Its .tar imports in Backup &amp; restore; it is the
+            factory sound ROM, not your own unit's backup.
           </li>
           <li>
             This page's source, its README and plan: <A href={HELP_LINKS.source}>sr18-librarian on GitHub</A>.

@@ -308,6 +308,7 @@ export class SimSR18 implements Port {
   private readonly factory: Record<Layer, number> = { drums: 10, perc: 10, bass: 1 };
   private listeners = new Set<(m: Bytes) => void>();
   private sentListeners = new Set<(m: Bytes) => void>();
+  private keyListeners = new Set<(code: number, down: boolean) => void>();
 
   constructor(opts: SimOptions = {}) {
     this.osSetting = opts.os ?? "V2.07";
@@ -459,6 +460,21 @@ export class SimSR18 implements Port {
   listen(fn: (m: Bytes) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  /**
+   * Every key event the app takes, as it takes it (after the debounce, as `keyEvents` records them), auto-repeats
+   * included; returns an unsubscribe. The Demo unit's pad sounds (src/ui/demoSound.ts) listen here. A listener that
+   * throws is ignored: the unit's key handling goes on.
+   */
+  onKey(fn: (code: number, down: boolean) => void): () => void {
+    this.keyListeners.add(fn);
+    return () => this.keyListeners.delete(fn);
+  }
+
+  /** The layer the pads play now (Setup.Bank: 0 DRUMS, 1 PERC, 2 BASS), as DRUM, PERC and BASS select it. */
+  selectedLayer(): number {
+    return this.ram[SETUP_BASE] as number;
   }
 
   /** Every message sent to the sim, as it arrives (the page's MIDI log); returns an unsubscribe. */
@@ -809,7 +825,7 @@ export class SimSR18 implements Port {
   /** One key event, as the app's handlers take it (only what the tests and the demo need). */
   key(code: number, down: boolean): void {
     this.keyEvents.push([code, down ? "down" : "up"]);
-    if (!down) return;
+    if (!down) return this.tellKey(code, false);
     if (code === KEYS.SONG) this.writeRam(CUR_PLAYER, this.read(SONG_MGR, 4));
     else if (code === KEYS.PLAY) this.setRunning(!this.running()); // PLAY (PAUSE): play, pause
     else if (code === KEYS.STOP) this.setRunning(false);
@@ -825,6 +841,17 @@ export class SimSR18 implements Port {
       this.patternPlay = !this.patternPlay;
     }
     this.show();
+    this.tellKey(code, down);
+  }
+
+  private tellKey(code: number, down: boolean): void {
+    for (const fn of this.keyListeners) {
+      try {
+        fn(code, down);
+      } catch {
+        // a listener's failure is the page's, not the unit's
+      }
+    }
   }
 
   /** A poke into the key block: only idle bytes 0-5 are the host's, and only with the waits kept. */

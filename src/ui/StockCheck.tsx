@@ -68,6 +68,9 @@ export function StockCheck(props: {
    * send has run or the step is left, so no other tab or step can write the sound ROM between the check and the send.
    */
   lock: UnitLock;
+  /** A step that must come first (the Firmware tab's step 0: the check then keeps the unit's lock, and a capture
+   *  needs it), as the words shown beside the dimmed button. */
+  first?: string;
 }) {
   const { conn } = props;
   const demo = conn.kind === "demo";
@@ -240,12 +243,14 @@ export function StockCheck(props: {
       <div class="row">
         <button
           class={run.r === "idle" ? "primary" : ""}
-          disabled={busy}
+          disabled={busy || !!props.first}
+          title={props.first ? `After ${props.first}` : undefined}
           data-against={demo && !demoV106D ? "demo" : SOUNDROM_V106D.name}
           onClick={() => check(lastOwn && run.r === "done")}
         >
           {run.r === "idle" ? "Check the sound ROM" : "Check again"}
         </button>
+        {props.first && <span class="muted small">after {props.first}</span>}
       </div>
       {run.r === "pinging" && <p class="busy">Asking the unit for the V2.07 monitor…</p>}
       {run.r === "hashing" && (
