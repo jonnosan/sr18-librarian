@@ -10,7 +10,7 @@
  *   staging gap, the Setup's per-layer bytes, the 8 idle key bytes); at most 6 data pokes between two calls (pokes
  *   of the stub's own code, of the latch and of the idle key bytes do not count, as in jtx-remote's simulator); the Blackfin core MMRs are refused for peeks too
  *   (as the Python does), since touching them halts the unit;
- * - a late reply is never taken for the next request (as jtx-remote's, since 7493b3e): after any timeout (or an abort
+ * - a late reply is never taken for the next request (as jtx-remote's, since 3f1a625): after any timeout (or an abort
  *   while waiting) the next request first sends one ping and reads past everything before that ping's reply, and a
  *   peek or poke reply for another address is a stray, skipped and counted; nothing is sent again by itself;
  * - the app's loaded data block (`APP_DATA` and its mirror: live menu jump tables, where the old stub froze the unit)

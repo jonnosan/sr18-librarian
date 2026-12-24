@@ -1,5 +1,5 @@
 /**
- * A reply that arrives after its timeout is never taken for the next request (jtx-remote 7493b3e, the same cases
+ * A reply that arrives after its timeout is never taken for the next request (jtx-remote 3f1a625, the same cases
  * as its tests/test_sr18_late_replies.py). After a timeout the next request first sends one ping and reads past
  * everything before that ping's reply; a peek or poke reply for another address is a stray; nothing is ever sent
  * again by itself. Without a timeout the frames are exactly as before.
@@ -76,7 +76,7 @@ function dev() {
 }
 const late = (op: number, payload: number[]) => Uint8Array.from(frame(op, payload));
 
-describe("late replies (jtx-remote 7493b3e)", () => {
+describe("late replies (jtx-remote 3f1a625)", () => {
   it("a late call reply is not taken for the next call", async () => {
     const { d, port } = dev();
     port.sim.calls.set(0x1234, 7);

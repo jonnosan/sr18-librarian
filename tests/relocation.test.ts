@@ -1,5 +1,5 @@
 /**
- * The writer's relocation (jtx-remote ab2418e): both stubs, their params, the staging buffer and the 0xFF page in the
+ * The writer's relocation (jtx-remote 1e66f1f): both stubs, their params, the staging buffer and the 0xFF page in the
  * free gap, nothing of ours in the app's data block (its menu jump tables froze the unit when v1 sat there). The sim
  * flags a poke into that block or its mirror; the page refuses one before a byte is sent, whatever `guard` says.
  */
@@ -16,7 +16,7 @@ const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const rawPoke = (a: number, data: number[]) => Uint8Array.from(frame(POKE, [...v7(a, 5), ...v7(data.length, 2), ...nibbles(data)]));
 
 describe("the writer's place in RAM", () => {
-  it("the relocated stubs are the ones jtx-remote ab2418e builds", () => {
+  it("the relocated stubs are the ones jtx-remote 1e66f1f builds", () => {
     expect(sha(W.FLASHWRITE)).toBe("2a087de1c0cb42799e6a710e613d76a6fe50a3c97a5018e457decd35a6d8c36f");
     expect(sha(W.FLASHWRITE_V2)).toBe("94ed5440434dc109706d5bd90fab6b9c50976b830ab138eec9fd261bfd2355bd");
     expect([W.FW_CODE, W.FW_PARAMS, W.FW_PARAMS_END]).toEqual([0x1fd000, 0x1fd400, 0x1fd410]);

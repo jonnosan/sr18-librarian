@@ -39,9 +39,9 @@ jtx-remote's charter ("not a librarian GUI") stays as it is; the new repo credit
 
 ## What gets ported
 
-The Python reference was jtx-remote `d52a635` when this was planned; parity is enforced against the commit pinned
-in `vectors/manifest.json` (M1: `e07d0e9`, which has U1, U3, U7, U8 and U9; M2: `6d7e924`, which adds U4; M3: `4b45611`,
-which adds U2; M4: `9050034`, which adds U5, U6 and U10, then `e8de8e8`: the guard takes a journal's part-written sectors and a stopped `was` build's pieces; then `f4128ac`, which adds U11, and `5e4f96f`: a differing sector is hashed again before it counts).
+The Python reference was jtx-remote `ed21a50` when this was planned; parity is enforced against the commit pinned
+in `vectors/manifest.json` (M1: `ef80fe2`, which has U1, U3, U7, U8 and U9; M2: `76e411e`, which adds U4; M3: `0873d91`,
+which adds U2; M4: `ff118e9`, which adds U5, U6 and U10, then `2e2779a`: the guard takes a journal's part-written sectors and a stopped `was` build's pieces; then `804cb01`, which adds U11, and `05ce26a`: a differing sector is hashed again before it counts).
 
 | ID | TS module | Python source |
 |---|---|---|
@@ -111,8 +111,8 @@ The estimate is about 2,500 lines of TypeScript plus about 500 for the simulator
 
 These were found in the design review; each was checked in the code.
 
-Done for M1 (in jtx-remote `438f3e3`, pinned at `e07d0e9`): U1, U3, U7, U8 (the simulator; the vector script lives here, in
-`vectors/gen_vectors.py`), U9. Done for M2 (jtx-remote `6d7e924`): U4. Done for M3 (jtx-remote `4b45611`): U2. Done for M4 (jtx-remote `9050034`): U5, U6 (the absolute-offset stub,
+Done for M1 (in jtx-remote `8dbaf3e`, pinned at `ef80fe2`): U1, U3, U7, U8 (the simulator; the vector script lives here, in
+`vectors/gen_vectors.py`), U9. Done for M2 (jtx-remote `76e411e`): U4. Done for M3 (jtx-remote `0873d91`): U2. Done for M4 (jtx-remote `ff118e9`): U5, U6 (the absolute-offset stub,
 untested on a unit; the old stub stays the default until V9 has run), U10.
 
 M2 is built (22 Dec 2026): `dumpRom` with the on-unit check per sector, the OPFS store, import, export and the
