@@ -25,7 +25,7 @@ unit through the page.
   repeated. Tried on a unit: a send cut a third of the way left a blank screen at power-on, Download Ready still came up
   with REC held, and a whole send then put V2.07 back.
 - The boot loader leaves a few bytes blank: rarely it takes a flash erase for failed and skips the rest of that block
-  (seen once on our unit). After the send, step 4 checks every byte of V2.07 on the unit (*untested* from the page); if
+  (seen once on our unit). After the send, step 4 checks every byte of V2.07 on the unit (tried on a unit, 25 Dec 2026); if
   any are missing, send the whole of it again, never part.
 - The unit starts but the page hears nothing: it is still on stock, or it wasn't restarted. Step 4 tells them apart.
 - Writing your own samples (the Drum Sets tab) is a separate step later, with a ROM backup first.
@@ -48,7 +48,7 @@ The page asks you to tick that you've read this before either send.
    unit's counter ended at 447k.
 4. **Check it took.** Switch the SR-18 off and on with no keys held, then let the page ask it (it tries for 60 s).
    - The page says "the unit runs V2.07", then checks every byte of V2.07 on the unit (its flash hashed 128 KB at a
-     time, a few seconds, nothing written; *untested* from the page). "Every byte of V2.07 is on the unit": done. On
+     time, a few seconds, nothing written; tried on a unit after a send, 25 Dec 2026). "Every byte of V2.07 is on the unit": done. On
      the unit, SYSTEM SETUP held at power-on shows VERSION, then V2.07.
    - "Some of the firmware did not land": send V2.07 again, the whole of it (Download Ready, then send). Never part
      of it. See F6 below.
@@ -76,7 +76,7 @@ If the unit never answered the page at all, the page's Help ("Nothing happens?")
 |---|---|---|
 | G1 | You need | Alesis' 1.02 update file (step 1 above), the same cables, and the unit answering as V2.07 for the check |
 | G2 | What's lost | The V2.07 monitor, and with it everything on the page that needs it (the Panel, the ROM backup, Sounds, Drum Sets, putting your patterns and songs back). Put V2.07 on again to have them back |
-| G3 | What stays | The sound ROM as it is |
+| G3 | What stays | The sound ROM as it is, and your patterns, songs and Drum Sets: a stock 1.02 send kept them byte for byte when it was tried on a unit (25 Dec 2026; only the version in a SEND OUT dump's header changes) |
 
 1. Save your patterns, songs and Drum Sets (as step 0 above).
 2. **The sound ROM must be factory first.** Stock 1.02 can't put it back, so the page checks every sector against the

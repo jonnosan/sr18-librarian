@@ -32,11 +32,11 @@ function OwnRisk() {
   return <span class="fw-own-risk">untested by others: at your own risk</span>;
 }
 
-/** What a firmware send does to user memory: tried for a V2.07 send, not for stock 1.02. */
+/** What a firmware send does to user memory: each way's own claim (both tried on a unit, 25 Dec 2026). */
 function UserMemory(props: { goal: "update" | "revert" }) {
   const claim = props.goal === "update" ? "firmware.user-memory" : "firmware.user-memory-stock";
   return isTested(claim) ? (
-    <>a V2.07 send kept them byte for byte when it was tried on a unit</>
+    <>a {props.goal === "update" ? "V2.07" : "stock 1.02"} send kept them byte for byte when it was tried on a unit</>
   ) : (
     <>
       not yet checked whether {props.goal === "update" ? "a firmware send" : "sending stock 1.02"} keeps them <Untested claim={claim} />
@@ -108,10 +108,10 @@ export function RevertForMe() {
         </dd>
         <dt>What stays</dt>
         <dd>the sound ROM as it is: step 2 checks it is factory first, because stock 1.02 can't put it back.</dd>
-        <dt>Not known</dt>
+        <dt>{isTested("firmware.user-memory-stock") ? "Your patterns" : "Not known"}</dt>
         <dd>
-          what the send does to your patterns, songs and Drum Sets: <UserMemory goal="revert" />. Step 0 saves them; this page puts
-          them back only while the unit runs V2.07.
+          {isTested("firmware.user-memory-stock") ? "patterns, songs and Drum Sets" : "what the send does to your patterns, songs and Drum Sets"}:{" "}
+          <UserMemory goal="revert" />. Step 0 saves them; this page puts them back only while the unit runs V2.07.
         </dd>
       </dl>
     </section>

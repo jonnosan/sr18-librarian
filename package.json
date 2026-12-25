@@ -1,6 +1,6 @@
 {
   "name": "sr18-librarian",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A sample librarian for the Alesis SR-18 in the browser, over WebMIDI and the V2.07 monitor firmware.",
   "license": "MIT",

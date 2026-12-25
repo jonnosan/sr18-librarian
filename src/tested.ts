@@ -487,6 +487,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "firmware.user-memory-stock",
     what: "What sending stock 1.02 (going back) does to the patterns, songs and Drum Sets in the unit's user memory",
+    tested: {
+      date: "2026-12-25",
+      how: "stock 1.02 sent from the page to a unit on V2.07: a SEND OUT MIDI capture under stock was the same 63,541 bytes as the one taken just before, but for the header's firmware version (V1.02 for V2.07); after V2.07 was sent again, a third capture was identical to the first",
+    },
   },
   {
     id: "recovery.browser",
@@ -527,6 +531,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "firmware.verify",
     what: "The page's check after a V2.07 send that every byte of the firmware is on the unit: the app's flash hashed on the unit 128 KB at a time (writer v2, RAM only) against the V2.07 the page sent",
+    tested: {
+      date: "2026-12-25",
+      how: 'the page\'s step 4 after a V2.07 send from the page (stock 1.02 to V2.07, the counter ended at 447k): "the unit runs V2.07", then "Every byte of V2.07 is on the unit". The same check run on the unit from the page\'s source, against a copy of the image with one byte changed, named that one 128 KB piece',
+    },
   },
   {
     id: "backup.rate-hours",
@@ -727,6 +735,10 @@ const OTHER_CLAIMS: readonly Claim[] = [
   {
     id: "setup.layer-channel-power-off",
     what: "A layer's channel changed from the Panel goes back to the saved one when the unit is switched off, unless its setup is saved on the unit",
+    tested: {
+      date: "2026-12-25",
+      how: "PERC set from 10 to 11 in working memory, as the Panel sets it (read back as 11); after the unit was switched off and on with nothing saved, it read 10 again",
+    },
   },
 ];
 

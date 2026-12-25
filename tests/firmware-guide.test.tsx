@@ -79,11 +79,11 @@ describe("is this for me", () => {
     expect(t).toContain("nothing in the sound ROM");
     expect(t).toContain("a V2.07 send kept them byte for byte when it was tried on a unit");
     expect(isTested("firmware.user-memory")).toBe(true);
-    expect(isTested("firmware.user-memory-stock")).toBe(false);
+    expect(isTested("firmware.user-memory-stock")).toBe(true);
     expect(forMe.querySelector(".tag[title*='user memory']")).toBeNull(); // tried on a unit for a V2.07 send
   });
 
-  it("the go-back way: what is lost (the monitor, and what needs it) and what is not known", async () => {
+  it("the go-back way: what is lost (the monitor, and what needs it) and that a stock send kept user memory", async () => {
     await firmwareTab("demo-v207");
     ([...main().querySelectorAll("input[name=fw-goal]")][1] as HTMLInputElement).click();
     await settle();
@@ -91,8 +91,9 @@ describe("is this for me", () => {
     expect(t).toContain("Go back to stock 1.02");
     expect(t).toContain("at your own risk");
     expect(t).toContain("the V2.07 monitor, and with it everything on this page that needs it");
-    expect(t).toContain("Not known");
-    expect(t).toContain("not yet checked whether sending stock 1.02 keeps them");
+    expect(t).not.toContain("Not known");
+    expect(t).toContain("patterns, songs and Drum Sets: a stock 1.02 send kept them byte for byte when it was tried on a unit");
+    expect(t).not.toContain("not yet checked");
     expect(t).not.toContain("Put V2.07 on your SR-18");
   });
 });

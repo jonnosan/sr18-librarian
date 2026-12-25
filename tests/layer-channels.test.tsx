@@ -4,7 +4,7 @@
  * set_channel: one byte per layer, 0 OMNI to 16, the same poke as a plain one there); the Panel reads them once the
  * unit has answered, writes only when the owner picks a value, reads back and shows what the unit reports, never
  * saves the setup, keeps one data poke free for a later job, and does nothing while a job runs or before the unit
- * has answered. Marked untested on a unit.
+ * has answered. Tried on a unit, 25 Dec 2026.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render } from "preact";
@@ -96,15 +96,16 @@ describe("on the Panel", () => {
     return { conn, sim: conn.sim as SimSR18 };
   }
 
-  it("reads the three layers from the unit under SYSTEM SETUP's words, untested on a unit, and writes nothing by itself", async () => {
+  it("reads the three layers from the unit under SYSTEM SETUP's words, tried on a unit, and writes nothing by itself", async () => {
     const { sim } = await panel();
     expect(root.querySelector(".layer-channels-slot .lc")).not.toBeNull();
     expect(root.querySelector(".lc")!.textContent).toContain("SYSTEM SETUP · MIDI CH");
     expect([...sel("PERC").options].map((o) => o.textContent)).toEqual(["OMNI", ...Array.from({ length: 16 }, (_, i) => String(i + 1))]);
     expect(claim("setup.layer-channel")).toBeDefined();
     expect(isTested("setup.layer-channel")).toBe(true);
-    expect(isTested("setup.layer-channel-power-off")).toBe(false);
-    expect(root.querySelector(".lc .tag")?.textContent).toBe("untested"); // the power-off sentence's
+    expect(isTested("setup.layer-channel-power-off")).toBe(true);
+    expect(root.querySelector(".lc .tag")).toBeNull(); // both claims tried on a unit
+    expect(root.querySelector(".lc-help")?.textContent).toContain("Tried on a unit: until the setup is saved on the unit");
     expect(root.querySelector(".lc")!.textContent).toContain("the page never saves the setup");
     await sleep(400);
     expect(channelPokes(sim)).toEqual([]);
