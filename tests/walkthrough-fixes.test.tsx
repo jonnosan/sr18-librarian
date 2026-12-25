@@ -186,7 +186,7 @@ describe("Firmware: going back to stock", () => {
     expect(text()).not.toContain("Your stock update file");
     await openTab(root, "Firmware");
     await until(() => text().includes("the Demo unit's made-up stock 1.02 (demo only)"));
-    expect(text()).toContain("4 edits applied");
+    await until(() => text().includes("4 edits applied")); // the build runs after the file is read: wait, don't race it
   }, 30000);
 
   it("nothing is remembered before a file is chosen, nor kept in the browser's storage", async () => {
