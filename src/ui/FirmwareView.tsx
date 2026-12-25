@@ -466,6 +466,9 @@ export function FirmwareView(props: {
       {file && !refusal && goal === "update" && (
         <>
           <h3>2. Build V2.07 (in this browser; nothing is uploaded)</h3>
+          <p class="muted small">
+            What it changes is open: <Ext href={FW_LINKS.source}>the source code of V2.07</Ext>.
+          </p>
           {(file.kind === "v207" || file.kind === "demo-v207") && (
             <p>This file is V2.07 already: nothing to build. It can be sent as it is.</p>
           )}

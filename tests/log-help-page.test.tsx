@@ -96,6 +96,10 @@ describe("the MIDI log", () => {
     expect(copied).not.toContain("Demo unit A"); // no port or unit names beyond the kind
     expect(root.querySelector(".mlog a[download]")).toBeNull(); // no download (Jonno): Copy only
     expect([...root.querySelectorAll(".mlog button")].map((b) => b.textContent)).toEqual(["Pause", "Clear", "Copy as text"]);
+    const bug = decodeURIComponent(root.querySelector(".mlog a.report")!.getAttribute("href")!);
+    expect(bug).toContain("https://github.com/jonnosan/sr18-librarian/issues/new?body=");
+    expect(bug).toContain("Firmware: Demo unit, V2.07 monitor (1,77) · Alesis SR-18\nBrowser: ");
+    expect(root.querySelector("footer a.report")!.textContent).toBe("Report a bug");
     button("Pause", true).click();
     await until(() => text().includes("Paused: new messages are not logged"));
     button("Check unit").click();
@@ -145,11 +149,12 @@ describe("Help", () => {
       "The unit runs stock firmware",
       "Another program has the port",
       "The unit is playing",
-      "Made by Jonno.",
+      "Made by Jonno Downes.",
+      "Report a bug",
       "Not made or endorsed by Alesis or Akai.",
       "trademarks of their owners",
       "MIT licence",
-      "The page sends nothing anywhere.",
+      "The page sends nothing anywhere (Report a bug opens GitHub",
       "factory-sound backup (32 MB)",
     ]) {
       expect(t, s).toContain(s);
@@ -161,7 +166,7 @@ describe("Help", () => {
     expect(t.indexOf("Another program")).toBeLessThan(t.indexOf("The unit is playing"));
     for (const c of CREDITS) expect(t).toContain(`${c.name}${c.licence}`);
     const hrefs = [...root.querySelectorAll(".help a")].map((a) => a.getAttribute("href"));
-    for (const h of [HELP_LINKS.findings, HELP_LINKS.jtxRemote, HELP_LINKS.source, HELP_LINKS.preact, HELP_LINKS.licence]) expect(hrefs).toContain(h);
+    for (const h of [HELP_LINKS.firmware, HELP_LINKS.findings, HELP_LINKS.jtxRemote, HELP_LINKS.source, HELP_LINKS.preact, HELP_LINKS.licence]) expect(hrefs).toContain(h);
     expect(asked).toBe(0); // Help asks for nothing
     // and it leads to the Demo unit
     button("Try the Demo unit now").click();

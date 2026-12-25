@@ -541,3 +541,4 @@ header.top { position: sticky; top: 0; z-index: 20; background: var(--bg); paddi
 /* M7a: the Demo unit's pad sounds (DemoPadSound.tsx). */
 .ds-note { margin: 6px 0; }
 .ds-last { color: var(--text); }
+a.report { font-weight: 600; }

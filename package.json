@@ -4,7 +4,7 @@
   "private": true,
   "description": "A sample librarian for the Alesis SR-18 in the browser, over WebMIDI and the V2.07 monitor firmware.",
   "license": "MIT",
-  "author": "Jonno",
+  "author": "Jonno Downes",
   "type": "module",
   "scripts": {
     "dev": "vite",

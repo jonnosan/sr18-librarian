@@ -13,6 +13,8 @@ import { DEMO_SOUND_HELP } from "./demoSound";
 export const HELP_LINKS = {
   me: "https://github.com/jonnosan",
   source: "https://github.com/jonnosan/sr18-librarian",
+  firmware: "https://github.com/jonnosan/sr18-librarian/tree/main/firmware",
+  issues: "https://github.com/jonnosan/sr18-librarian/issues/new",
   licence: "https://github.com/jonnosan/sr18-librarian/blob/main/LICENSE",
   install: FW_LINKS.install,
   firmwareZip: FW_LINKS.firmwareZip,
@@ -33,7 +35,7 @@ export const HELP_LINKS = {
 
 /** Every piece of other people's work the page rests on, with its licence and whether it ships in the page. */
 export const CREDITS: { name: string; href: string; licence: string; what: string }[] = [
-  { name: "jtx-remote", href: HELP_LINKS.jtxRemote, licence: "MIT", what: "the SR-18 code this page is a port of (by Jonno)" },
+  { name: "jtx-remote", href: HELP_LINKS.jtxRemote, licence: "MIT", what: "the SR-18 code this page is a port of (by Jonno Downes)" },
   { name: "Preact", href: HELP_LINKS.preact, licence: "MIT", what: "draws the page; the one library bundled into it (© 2015-present Jason Miller)" },
   { name: "Vite", href: HELP_LINKS.vite, licence: "MIT", what: "builds the page (not shipped)" },
   { name: "TypeScript", href: HELP_LINKS.typescript, licence: "Apache-2.0", what: "the language it is written in (not shipped)" },
@@ -93,7 +95,7 @@ export function TriedList() {
 const heldTried = [...LATCH_CLAIM_NAMES].filter(([c]) => LATCH_TESTED.has(c)).map(([, n]) => n);
 const heldUntested = [...LATCH_CLAIM_NAMES.keys()].some((c) => !LATCH_TESTED.has(c));
 
-export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: string) => void }) {
+export function HelpView(props: { report?: string; goDemo?: () => void; go?: (t: Tab, anchor?: string) => void }) {
   /** A tab (and a place in it) named in the text: a link when the page can go there. */
   const To = (p: { t: Tab; at?: string; children: ComponentChildren }) =>
     props.go ? (
@@ -342,6 +344,11 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
           The MIDI log (in the menu) shows every message sent (→) and what came back (←): no ← lines at all means
           nothing is reaching the page from the unit.
         </p>
+        <p>
+          Still stuck, or something is wrong? <A href={props.report ?? HELP_LINKS.issues}>Report a bug</A> on GitHub (it needs a free account
+          there). The form opens with this page's version, the firmware and your browser filled in; please add the MIDI log
+          (MIDI log, Copy as text).
+        </p>
         <h4 id="help-nothing-firmware">While sending firmware (Download Ready)</h4>
         <FirmwareTrouble heading={false} />
       </Sec>
@@ -366,6 +373,10 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
             factory sound ROM, not your own unit's backup.
           </li>
           <li>
+            The source code of V2.07, with a script that builds the same file:{" "}
+            <A href={HELP_LINKS.firmware}>firmware</A>.
+          </li>
+          <li>
             This page's source, its README and plan: <A href={HELP_LINKS.source}>sr18-librarian on GitHub</A>.
           </li>
           <li>
@@ -380,7 +391,7 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
 
       <Sec id="credits" title="Credits">
         <p>
-          Made by <A href={HELP_LINKS.me}>Jonno</A>.
+          Made by <A href={HELP_LINKS.me}>Jonno Downes</A>.
         </p>
         <table class="help-table">
           <thead>
@@ -417,7 +428,7 @@ export function HelpView(props: { goDemo?: () => void; go?: (t: Tab, anchor?: st
       <Sec id="privacy" title="Privacy">
         <ul>
           <li>
-            The page sends nothing anywhere. Once loaded it can't make network requests at all (its security policy
+            The page sends nothing anywhere (Report a bug opens GitHub, where you see what you send). Once loaded it can't make network requests at all (its security policy
             forbids them), and it has no analytics and no cookies.
           </li>
           <li>

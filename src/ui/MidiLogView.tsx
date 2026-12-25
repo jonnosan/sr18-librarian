@@ -6,12 +6,16 @@
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import { GROUP_NAMES } from "../core/midimeaning";
+import { reportUrl } from "./report";
 import { LOG_CAP_BYTES, arrow, clock, midiLog, type LogLine, type MidiLog } from "../core/midilog";
+
+/** This page and its version. */
+export const PAGE = `SR-18 Librarian ${typeof __PAGE_VERSION__ === "string" ? __PAGE_VERSION__ : "dev"}`;
 
 /** The copy's first lines: the page's version, the unit's firmware build as last checked, the browser. */
 export function reportHeader(firmware: string, nav: Navigator | undefined = globalThis.navigator): string[] {
   return [
-    `SR-18 Librarian ${typeof __PAGE_VERSION__ === "string" ? __PAGE_VERSION__ : "dev"} · MIDI log`,
+    `${PAGE} · MIDI log`,
     `Firmware: ${firmware}`,
     `Browser: ${nav?.userAgent ?? "unknown"}`,
     `Copied: ${new Date().toISOString()}`,
@@ -105,6 +109,9 @@ export function MidiLogView(props: { firmware: string; log?: MidiLog }) {
         <button type="button" class="primary" onClick={() => void copy()}>
           Copy as text
         </button>
+        <a class="report" href={reportUrl(PAGE, props.firmware)} target="_blank" rel="noopener noreferrer">
+          Report a bug
+        </a>
       </div>
       <p class="muted small">
         {every

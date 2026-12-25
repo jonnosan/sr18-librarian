@@ -12,6 +12,8 @@ damaged sound-ROM sector through the boot loader. Everything can be tried first 
 in the page, with no hardware.
 
 - **Install and going back:** [INSTALL.md](INSTALL.md), the same steps the page's Firmware tab walks through.
+- **Source code of V2.07:** [firmware/](firmware/), with the script that builds the same file as the page.
+- **Something wrong?** [Report a bug](https://github.com/jonnosan/sr18-librarian/issues/new).
 - **How to use it:** the page's own Help tab (it opens without a unit).
 - **How the SR-18 works** (the monitor, the memory map, the sound ROM, the update format):
   [jtx-undocumented-midi-details/sr18](https://github.com/jonnosan/jtx-undocumented-midi-details/tree/main/sr18).
@@ -209,7 +211,7 @@ UPDATE_README=1 npx vitest run tests/readme-claims.test.ts   # rewrite the teste
 
 ## Credits and licence
 
-By Jonno. Built on [jtx-remote](https://github.com/jonnosan/jtx-remote) (MIT). The page bundles one library,
+By Jonno Downes. Built on [jtx-remote](https://github.com/jonnosan/jtx-remote) (MIT). The page bundles one library,
 [Preact](https://preactjs.com/) (MIT); it is built with [Vite](https://vite.dev/) (MIT) and
 [TypeScript](https://www.typescriptlang.org/) (Apache-2.0) and tested with [Vitest](https://vitest.dev/) and
 [happy-dom](https://github.com/capricorn86/happy-dom) (both MIT), with types from

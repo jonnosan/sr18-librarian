@@ -11,6 +11,7 @@ import { IfUntested, Untested } from "./Untested";
 import { isTested } from "../tested";
 
 export const FW_LINKS = {
+  source: "https://github.com/jonnosan/sr18-librarian/tree/main/firmware",
   /** A copy of Alesis' own SR-18 1.02 update zip (sr18-fw-1.02.zip, 223 KB, holding ld32-app-1.02.syx). */
   firmwareZip: "https://archive.org/details/alesis-sr18-firmware-1.02",
   /** A dump of the factory sound ROM (SOUNDROM V1.06d): its .tar imports in Backup & restore. */

@@ -17,7 +17,8 @@ import { RemotePanelView } from "./RemotePanelView";
 import { PanelStrip, WholePanel } from "./PanelStrip";
 import { usePanelLive } from "./panelLive";
 import { keysFor } from "./panelKeys";
-import { MidiLogView } from "./MidiLogView";
+import { MidiLogView, PAGE } from "./MidiLogView";
+import { reportUrl } from "./report";
 import { HelpView } from "./HelpView";
 import { CaptureCard, captureName, capturing } from "./CaptureCard";
 import { HEADER_NAMES } from "../core/monitor";
@@ -35,6 +36,7 @@ const LINKS = {
   jtxRemote: "https://github.com/jonnosan/jtx-remote",
   findings: "https://github.com/jonnosan/jtx-undocumented-midi-details/tree/main/sr18",
   source: "https://github.com/jonnosan/sr18-librarian",
+  firmware: "https://github.com/jonnosan/sr18-librarian/tree/main/firmware",
 };
 
 type Check =
@@ -928,12 +930,17 @@ export function App(props: { stores?: Stores; demoSpeed?: number; watchMs?: numb
           </div>
         )}
         {where === "log" && <MidiLogView firmware={firmwareText(status, found, conn, unplugged)} />}
-        {where === "help" && <HelpView goDemo={() => wayDemo(DEMOS[0]?.id ?? source)} go={go} />}
+        {where === "help" && <HelpView report={reportUrl(PAGE, firmwareText(status, found, conn, unplugged))} goDemo={() => wayDemo(DEMOS[0]?.id ?? source)} go={go} />}
       </main>
 
       <footer>
-        by <a href={LINKS.me}>Jonno</a> · built on <a href={LINKS.jtxRemote}>jtx-remote</a> ·{" "}
-        <a href={LINKS.findings}>how the SR-18 works</a> · <a href={LINKS.source}>source</a> ·{" "}
+        <a class="report" href={reportUrl(PAGE, firmwareText(status, found, conn, unplugged))} target="_blank" rel="noopener noreferrer">
+          Report a bug
+        </a>{" "}
+        · Source code: <a href={LINKS.firmware}>the firmware</a>, <a href={LINKS.source}>this page</a> ·{" "}
+        <a href={LINKS.findings}>how the SR-18 works</a>
+        <br />
+        by <a href={LINKS.me}>Jonno Downes</a> · built on <a href={LINKS.jtxRemote}>jtx-remote</a> ·{" "}
         <button class="link" onClick={() => go("help")}>
           help and credits
         </button>

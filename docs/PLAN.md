@@ -34,7 +34,7 @@ jtx-remote's charter ("not a librarian GUI") stays as it is; the new repo credit
 **Constraints:**
 - No Alesis bytes are shipped. V2.07 is our delta, applied to the user's own file and checked by SHA-256.
 - Dumps stay in the user's browser.
-- The footer says "Jonno" only.
+- The footer says "Jonno Downes" (since 26 Dec 2026).
 - A text mockup with real numbers comes before any code.
 
 ## What gets ported
@@ -149,7 +149,7 @@ from a real dump were checked byte for byte against the CLI's, off line. V6 and 
 | U11 | **Back to stock 1.02 only over a factory sound ROM** (Jonno, 23 Dec 2026). Stock 1.02 has no monitor, so the sound ROM can't be put back after the revert. `check_factory`: each sound-ROM sector hashed on the unit (the sweep `factory_rom` uses) against embedded factory hashes, no dump needed; most sectors differing means an unknown sound ROM, not edits. The embedded set is **one unit's SOUNDROM V1.06d**; other versions untested. CLI `sr18 check-factory`, and `firmware-send` of stock refuses unless it passes (`--rom-not-factory-ok`) | `sr18_factory`, `sr18_writer.check_factory`, `sr18_cli` |
 | U10 | A `bank` builder: user WAVs → slots → re-pointed host sounds (keymaps) → one user Drum Set (24 pads) → `restore.syx` | a slim, numpy-free version of `songkit/build.py`'s kit path |
 
-Every fix follows jtx-remote's own rules (tests; public commits as "Jonno <jonnosan@gmail.com>").
+Every fix follows jtx-remote's own rules (tests; public commits as "Jonno Downes <jonnosan@gmail.com>").
 
 ## Milestones
 
