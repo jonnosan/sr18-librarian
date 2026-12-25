@@ -761,12 +761,12 @@ export function VerifyResult({ verify, again }: { verify?: Verify; again?: () =>
       </p>
     );
   }
-  const kb = Math.ceil(verify.bad.reduce((a, [, n]) => a + n, 0) / 1024);
   return (
     <div class="fw-verify-bad">
       <p class="bad">
-        ✗ {kb} KB of the firmware did not land (NOR {ranges(verify.bad)}): send V2.07 again, the whole of it (never
-        part) <Untested claim="firmware.verify" />
+        ✗ Some of the firmware did not land: bytes differ somewhere in NOR {ranges(verify.bad)} ({verify.bad.length} of{" "}
+        {Math.ceil(verify.bytes / 0x20000)} pieces of 128 KB). Send V2.07 again, the whole of it (never part){" "}
+        <Untested claim="firmware.verify" />
       </p>
       <p>
         The boot loader sometimes takes a flash erase for failed and skips the rest of that block, leaving it blank (seen

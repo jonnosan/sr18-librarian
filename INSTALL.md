@@ -50,7 +50,7 @@ The page asks you to tick that you've read this before either send.
    - The page says "the unit runs V2.07", then checks every byte of V2.07 on the unit (its flash hashed 128 KB at a
      time, a few seconds, nothing written; *untested* from the page). "Every byte of V2.07 is on the unit": done. On
      the unit, SYSTEM SETUP held at power-on shows VERSION, then V2.07.
-   - "... KB of the firmware did not land": send V2.07 again, the whole of it (Download Ready, then send). Never part
+   - "Some of the firmware did not land": send V2.07 again, the whole of it (Download Ready, then send). Never part
      of it. See F6 below.
    - Nothing, and the screen still says Download Ready: it wasn't restarted, or the send didn't finish. Send again.
    - Nothing, and the screen shows a pattern: still stock. Check the version (SYSTEM SETUP at power-on) and send again.

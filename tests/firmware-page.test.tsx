@@ -164,9 +164,9 @@ describe("step 2 with the Demo unit", () => {
     expect(sim.eraseFailures).toBe(1);
     button("Demo: power-cycle the unit").click();
     button("Check the update took", main()).click();
-    await until(() => root.textContent!.includes("of the firmware did not land"));
+    await until(() => root.textContent!.includes("Some of the firmware did not land"));
     expect(root.textContent).toContain(
-      "✗ 128 KB of the firmware did not land (NOR 0x40000-0x5ffff): send V2.07 again, the whole of it (never part)",
+      "✗ Some of the firmware did not land: bytes differ somewhere in NOR 0x40000-0x5ffff (1 of 3 pieces of 128 KB). Send V2.07 again, the whole of it (never part)",
     );
     expect(root.textContent).not.toContain("5. First use");
     expect(sim.bank).toBe(0);

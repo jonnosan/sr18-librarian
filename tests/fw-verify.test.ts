@@ -31,6 +31,16 @@ async function flashed(syx: Uint8Array, misjudge: number[] = []) {
 }
 
 describe("verifyApp", () => {
+  it("a check that could not run (the stub's E_BUSY: the sample DMA never stopped) is not called a bad flash", async () => {
+    const syx = await applyEdits(demoStockFile(), UNCHECKED_EDITS);
+    const image = updateImage(syx);
+    const { sim, d } = await flashed(syx);
+    sim.dmaStuck = true;
+    await expect(verifyApp(d, image)).rejects.toThrow(/the check did not run/);
+    sim.dmaStuck = false;
+    expect(await verifyApp(d, image)).toEqual([]);
+  });
+
   it("a whole V2.07 send verifies: three pieces, 0x20000+0x20000, 0x40000+0x20000, 0x60000+0xFFD0", async () => {
     const syx = await applyEdits(demoStockFile(), UNCHECKED_EDITS);
     const image = updateImage(syx);

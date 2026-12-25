@@ -284,13 +284,24 @@ export async function verifyApp(d: StubHost, image: Uint8Array, stub: Stub = V2)
   }
   await loadWriter(d, stub);
   const bad: AppPiece[] = [];
-  for (let o = 0; o < image.length; o += SECTOR) {
-    const piece = image.subarray(o, o + SECTOR);
-    const unit = await norHash(d, APP_AT + o, piece.length, stub);
-    const want = hash16(piece);
-    if (unit !== want) bad.push([APP_AT + o, piece.length, unit, want]);
+  try {
+    for (let o = 0; o < image.length; o += SECTOR) {
+      const piece = image.subarray(o, o + SECTOR);
+      const unit = await norHash(d, APP_AT + o, piece.length, stub);
+      const want = hash16(piece);
+      // v2 answers an error code in place of a hash (the sample DMA never stopped, a timeout): the check did not
+      // run, which is not the firmware not landing (jtx-remote verify_app)
+      if (stub === V2 && V2_ERRORS.has(unit) && unit !== want) {
+        throw new WriteError(
+          `${hx(APP_AT + o)}: the check did not run (${V2_ERRORS.get(unit)}); nothing is known about the firmware yet: ` +
+            "stop the unit, let any sound end, and check again",
+        );
+      }
+      if (unit !== want) bad.push([APP_AT + o, piece.length, unit, want]);
+    }
+  } finally {
+    if (stub === V1) await d.selectBank(0);
   }
-  if (stub === V1) await d.selectBank(0);
   return bad;
 }
 
