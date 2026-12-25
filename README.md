@@ -2,6 +2,8 @@
 
 A web page that drives an Alesis SR-18 drum machine over Web MIDI: **https://sr18.jamtronix.com**
 
+![The page's Panel connected to an SR-18 on V2.07: the unit's screen live (pattern Rock 1, tempo 130), its keys, dial and pads](docs/panel.png)
+
 It puts V2.07 on a stock SR-18 (Alesis' own 1.02 firmware with a SysEx memory monitor added, built in your browser
 from your own copy of the 1.02 update) and takes it back to stock. With V2.07 on, the page shows the unit's panel live
 and plays its keys, backs up the 32 MB factory sound ROM, lets you browse and audition every sample, sound and Drum
