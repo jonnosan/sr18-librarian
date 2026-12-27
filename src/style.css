@@ -84,3 +84,6 @@ td.acts { white-space: nowrap; } td .small { min-height: 30px; } #plan td { min-
 @media (max-width: 760px) { .padgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .padfile { min-height: 70px; } }
 .scroll { position: relative; } input[type="text"] { min-height: 44px; } .check + .pick { margin-top: 10px; }
 .steps .demo { margin-top: 12px; }
+/* on a phone the way to an answer isn't under a panel that shows nothing */
+@media (max-width: 999px) { .face .sr18.away { display: none; } }
+.card button + div, .card button + p { margin-top: 12px; }

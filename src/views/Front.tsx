@@ -60,7 +60,7 @@ export function Front({ m }: { m: Model }) {
   useModel(m);
   const d = usePhone() ? NARROW : WIDE, { face } = m, g = d.glass, share = (n: number, of: number) => `${(100 * n) / of}%`;
   return (
-    <div class={`sr18 ${d === NARROW ? "tall" : ""}`} style={{ "--w": d.w, "--h": d.h }}>
+    <div class={`sr18 ${d === NARROW ? "tall" : ""} ${m.linked || face ? "" : "away"}`} style={{ "--w": d.w, "--h": d.h }}>
       <Panel data={d.data} lights={NONE} value={() => 0} max={1} say={(c) => (c.id === "dial" ? waiting(m.keys?.state().pending ?? 0) : "")} linked={canPress(m)}
         act={actOn(d.data, () => (canPress(m) ? m.keys : null))} held={heldBy(m.keys).held} latchHint="Shift+click holds it down until the next click" />
       <Over d={d} m={m} />
