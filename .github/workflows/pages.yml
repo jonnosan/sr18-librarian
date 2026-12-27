@@ -26,7 +26,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      # A page being tried: the branch `next`, if there is one, at /next/ beside the live page. The live page is main's alone: whatever goes
+      # wrong here, it is published as it is. Started by hand: gh workflow run pages.yml
+      - id: next
+        continue-on-error: true
+        run: |
+          git fetch --depth=1 origin next || { echo "no branch next"; exit 0; }
+          git worktree add "$RUNNER_TEMP/next" FETCH_HEAD
+          cd "$RUNNER_TEMP/next"
+          npm ci && npm test && npm run build
+          rm -f dist/CNAME
+          rm -rf "$GITHUB_WORKSPACE/dist/next"
+          cp -R dist "$GITHUB_WORKSPACE/dist/next"
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -57,7 +69,7 @@ jobs:
 
   deploy:
     needs: [build, vectors]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write
