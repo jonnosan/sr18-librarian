@@ -52,8 +52,16 @@ export const importLeft = async (s: DumpStore): Promise<boolean> => (await s.lis
 export async function settleImport(s: DumpStore): Promise<void> {
   if (!(await importLeft(s))) return;
   const text = async (name: string) => ((await s.size(name)) === null ? null : new TextDecoder().decode(await s.read(name)));
-  const begun = (await s.size(BESIDE + SUMS)) === null, whole = await text(ALL_HERE);
-  if (begun && whole !== null && (await text(SUMS)) === whole) await putInPlace(s);
+  const beside = await text(BESIDE + SUMS), whole = await text(ALL_HERE), here = await text(SUMS);
+  let on = false;
+  if (whole !== null && beside === null) on = here === whole; // the sums are in place, and perhaps some banks
+  else if (whole !== null && beside === whole) {
+    // Everything is here, and no bank has moved yet. Putting the sums in place takes a browser two or three steps: the old ones
+    // are gone, or the new ones are written in part or whole. Other sums than that are a backup's that nobody has touched
+    const all = await Promise.all(Array.from({ length: NUM_BANKS }, (_, b) => s.size(BESIDE + binName(b))));
+    on = whole.startsWith(here ?? "") && all.every((n) => n === BANK_BYTES);
+  }
+  if (on) await putInPlace(s);
   await dropImport(s);
 }
 

@@ -229,6 +229,20 @@ describe("a recovery", () => {
     m.setLabel("Another");
     await expect(finished(rebuild(m.place!, 0x480000))).rejects.toThrow(/Not built: No ROM backup/);
   });
+  it("given up while the backup is looked at once more: that sector doesn't go out, and another one can't be begun over it", async () => {
+    const stores = await finished(backedUp("My SR-18", true)), c = cable(), m = await kept(answered(c, stores)), r = m.recovery;
+    const one = await finished(rebuild(m.place!, 0x80000)), two = await finished(rebuild(m.place!, 0x480000));
+    expect(r.begin(m.place!, one)).toBe(true);
+    c.sim.powerCycle("REC"); await pass(1000); c.mark();
+    const going = r.send(one, null);
+    expect(r.looking).toBe(true);
+    r.end();
+    expect([r.begin(m.place!, two), r.said]).toEqual([false, expect.stringContaining("Not now")]);
+    await finished(going); await pass(3000);
+    expect([blocks(c).length, r.looking]).toEqual([0, false]);
+    expect(r.begin(m.place!, two)).toBe(true); // and now it can
+    r.end();
+  });
   it("broken off, then whole; the unit marked as changed; nothing else sent meanwhile", async () => {
     const c = cable(), m = await kept(answered(c, await finished(backedUp("My SR-18", true)))), r = m.recovery;
     const made = await finished(rebuild(m.place!, 0x80000));

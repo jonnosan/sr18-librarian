@@ -198,6 +198,29 @@ describe("a backup that is brought in", () => {
     }
     expect([...ends].sort()).toEqual(["cut 0", "cut 1", "done 1"]);
   });
+  it.each(["move", "copy"] as const)("the same where a browser puts a file in place in steps, by %s: cut between any two, a whole backup is left", async (how) => {
+    const a = (await backedUp(OURS, "a")).open("a"), b = (await backedUp(OTHER, "b")).open("b"), from = await picked(b), sums = [await sumsText(a), await sumsText(b)], ends = new Set<number>();
+    for (let cut = 0; cut < 175; cut++) {
+      const s = MemoryStore.from("s", a.files);
+      let left = cut;
+      const step = async (f: () => Promise<unknown>) => { if (left-- <= 0) throw new Error("cut"); await f(); };
+      const slow = new Proxy(s, { get: (t, k) => {
+        if (k === "rename") return async (x: string, y: string) => {
+          if (how === "move") return await step(async () => { if ((await t.size(y)) !== null) await t.remove(y); }), step(() => t.rename(x, y));
+          const d = await t.read(x);
+          await step(() => t.put(y, new Uint8Array(0))); await step(() => t.put(y, d.slice(0, d.length >> 1))); await step(() => t.put(y, d)); await step(() => t.remove(x));
+        };
+        const f = Reflect.get(t, k);
+        return typeof f !== "function" ? f : k === "put" || k === "remove" ? async (...x: unknown[]) => { await step(() => f.apply(t, x)); } : f.bind(t);
+      } });
+      await importDump(from, slow).catch(() => undefined);
+      await settleImport(s);
+      expect((await safetyCopy(s)).ok, `${how}, cut ${cut}`).toBe(true);
+      expect((await s.list()).length, `${how}, cut ${cut}`).toBe(33);
+      ends.add(sums.indexOf(new TextDecoder().decode(await s.read(SUMS))));
+    }
+    expect([...ends].sort()).toEqual([0, 1]);
+  }, 120_000);
   it("what the page before this one put here since stays, and what it left half-way is not gone on with", async () => {
     const b = (await backedUp(OTHER, "b")).open("b"), s = MemoryStore.from("s", (await backedUp(OURS, "a")).open("a").files);
     await s.put("import-whole.txt", await b.read(SUMS));

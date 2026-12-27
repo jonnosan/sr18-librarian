@@ -80,7 +80,7 @@ export class Recovery {
   /** the unit it was begun for */
   private place: Place | null = null;
   /** from the click until the first block: the backup is looked at once more */
-  private looking = false;
+  looking = false;
 
   constructor(private readonly link: Link, private readonly speed = DEMO_SPEED) {
     this.job = new SendJob({ name: "sr18-recovery", blocks: RECOVERY_BLOCKS, firstWritten: 0, silent: true, parts: true, tell: () => this.tell() });
@@ -114,6 +114,7 @@ export class Recovery {
     // hushed: an install broke off, or a sector, and the unit still holds a part of it
     this.said = this.link.holds ? this.link.notNow(this.link.holds) : !p.demo && this.link.hushed ? `Not now: ${this.link.hushed}.`
       : b.demo !== p.demo || b.label !== p.label ? OTHER : "";
+    if (!this.said && this.looking) this.said = "Not now: the backup is being looked at. Try again in a moment.";
     if (this.said) return this.tell(), false;
     this.practice = p.demo;
     this.place = { ...p };
@@ -133,21 +134,24 @@ export class Recovery {
     if (!demo !== !this.practice || b.demo !== p.demo || b.label !== p.label) return no(OTHER);
     // the backup may be another one by now, or gone: what goes out must be what it holds
     this.looking = true;
+    this.tell();
     try {
       if ((await rebuild(p, b.sector)).sha !== b.sha) return no("Nothing was sent: the backup has changed since the sector was made. Make it again.");
     } catch (e) {
       return no(`Nothing was sent. ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       this.looking = false;
+      this.tell();
     }
     await this.hush?.still;
-    if (!this.open || this.job.running || this.mustGo) return;
+    if (!this.open || this.place !== p || this.job.running || this.mustGo) return; // given up meanwhile, or begun anew: that one has its own word to give
     let to: Stream | null = null;
     if (demo) to = demo.stream();
     else if (!(to = this.link.stream())) return void ((this.said = this.link.cantStream ?? ""), this.tell());
     this.said = "";
     this.job.reset();
     const plan = await recoveryPlan(b.syx, demo ? this.speed : 1), way = to;
+    if (this.place !== p) return;
     await this.job.run((w) => sendTimed(way, b.syx, plan, w));
     this.fresh = false;
     this.tell();

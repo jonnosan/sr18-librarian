@@ -230,8 +230,8 @@ function Recovery(v: View) {
         {!done && !running && <ol><li>Switch the SR-18 off.</li><li>Hold REC and switch it on. Keep holding REC until its screen says <b>Download Ready</b>.</li><li>Then press the button here. The page can't see that screen, so it takes your word for it.</li></ol>}
         {r.mustGo && <p class="unknown" id="sector-off"><b>Switch the unit off now, and wait ten seconds.</b> The last try broke off, and the unit still holds a part of it. <button class="small" id="sector-was-off" onClick={() => r.wasOff()}>It is off, or has been since</button></p>}
         {demo && !done && !running && <DemoBox><button id="sector-demo-rec" onClick={() => { demo.powerCycle("REC"); s.tell(); }}>Switch it off, hold REC, switch it on</button><span>Its screen: <code>{demo.sim.screen()}</code></span></DemoBox>}
-        <Sending job={job} of={RECOVERY_BLOCKS} ready={!r.mustGo && !m.link.elsewhere} label="It says Download Ready: send the sector" send={() => void r.send(built, demo)}
-          none={`${RECOVERY_BLOCKS} blocks, about ${duration(SECTOR_S / (demo ? FASTER : 1))}. The unit's own counter climbs as it writes.`}
+        <Sending job={job} of={RECOVERY_BLOCKS} ready={!r.mustGo && !r.looking && !m.link.elsewhere} label="It says Download Ready: send the sector" send={() => void r.send(built, demo)}
+          none={r.looking ? "Looking at the backup once more. Nothing has gone out yet." : `${RECOVERY_BLOCKS} blocks, about ${duration(SECTOR_S / (demo ? FASTER : 1))}. The unit's own counter climbs as it writes.`}
           running={(n, of) => `${n} of ${of} blocks, ${left(SECTOR_S, n, of, !!demo)}. Leave the unit's power on, its cable where it is, and this tab open.`}
           done={`${sectorWords(built.sector).replace(/^s/, "S")} was sent. The unit's counter should end at ${count(Math.floor((built.sector + SECTOR - 1) / 1024))}k, without "download csum!".`}
           stopMeans={(n) => `After ${n} of ${RECOVERY_BLOCKS} blocks the sector is only partly written. It must be sent again, all of it.`}

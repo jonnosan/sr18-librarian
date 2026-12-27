@@ -202,7 +202,7 @@ def long_jobs(context, url):
     h.click("#sector-begin")
     h.p.evaluate("__midi.unit.powerCycle('REC')")
     h.click("#send")
-    h.until("Number((document.querySelector('#send-state')?.innerText ?? '').split(' ')[0]) > 200", "a third of it is out", 90)
+    h.until("Number(/^(\\d+) of \\d+ blocks/.exec(document.querySelector('#send-state')?.innerText ?? '')?.[1] ?? 0) > 200", "a third of it is out", 90)
     h.shot("recovery-sends")
     h.p.evaluate("__midi.plug(false)")
     h.until("!!document.querySelector('#sector-failed')", "the cable pulled: it says so", 30)
