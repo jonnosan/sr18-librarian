@@ -1,5 +1,6 @@
 /**
- * The SR-18 boot loader's download format, and the paced stream to a unit in Download Ready (hold REC at power-on).
+ * The SR-18 boot loader's download format, and the waits of a stream to a unit in Download Ready (hold REC at power-on);
+ * src/loader/send.ts sends it.
  * Port of jtx-remote `jtxremote/devices/sr18_download.py`: the same bytes, the same checks, the same pacing.
  *
  * One SysEx per block: `F0 00 00 0E 2D 03`, the raw block packed MSB first, 7 bits a wire byte, then `F7`. A raw
@@ -16,7 +17,6 @@
  * A recovery rewrites one 128 KB sound-ROM sector from a ROM backup: 683 standard blocks, the last overlapping its
  * neighbour so that it ends on the sector boundary (rewriting the same bytes is harmless on NOR).
  */
-import { pacedSend, type TimedOutput } from "../core/port";
 import { readU32le, u32le } from "../core/wire";
 
 export const HEADER = [0x00, 0x00, 0x0e, 0x2d, 0x03] as const; // Alesis + the LD32 updater's format id
@@ -29,8 +29,6 @@ export const LINE_MARGIN = 1.3; // pacing: each message's line time x this ...
 export const MSG_GAP = 0.015; // ... plus this many seconds
 export const ERASE_WAIT = 4.0; // seconds after a block that erases a sector (a recovery's first; an update's sector starts)
 export const PAGE = 32; // the loader programs each block in 32-byte pages from its load address
-/** Messages scheduled at most this far ahead (ms), so a cancel takes effect within it. */
-export const AHEAD_MS = 1000;
 
 /** What Python raises as ValueError here: the file or the request is refused. */
 export class DownloadError extends Error {
@@ -216,35 +214,6 @@ export function gaps(msgs: ArrayLike<number>[], eraseWait: number | null = null)
   return msgs.map((m, k) => (k === 0 && eraseWait !== null ? eraseWait : messageGap(m.length)));
 }
 
-export interface StreamOptions {
-  signal?: AbortSignal;
-  /** After each message is handed to the output: (sent, total). */
-  onProgress?: (sent: number, total: number) => void;
-  /** Divide every wait by this (the Demo unit only; 1 for a real unit). */
-  speed?: number;
-  aheadMs?: number;
-  now?: () => number;
-  wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
-}
-
-/**
- * Send `msgs` with timestamps: message k at ts = max(now, the previous ts + its wait), the waits from `gaps`,
- * never scheduling more than `aheadMs` ahead. Cancel (the signal) stops the scheduling; what is already scheduled
- * still goes out where the browser cannot take it back (Chrome has no MIDIOutput.clear()).
- */
-async function stream(output: TimedOutput, msgs: Uint8Array[], waits: number[], opts: StreamOptions): Promise<number> {
-  const speed = opts.speed ?? 1;
-  await pacedSend(output, msgs, {
-    delaysMs: waits.map((s) => (s * 1000) / speed),
-    aheadMs: opts.aheadMs ?? AHEAD_MS,
-    signal: opts.signal,
-    onProgress: opts.onProgress,
-    now: opts.now,
-    wait: opts.wait,
-  });
-  return msgs.length;
-}
-
 /** (load address, image-byte length) of each update message, from its raw block (jtx-remote `block_layout`). */
 export function blockLayout(msgs: Uint8Array[]): [number, number][] {
   return msgs.map((m) => {
@@ -274,7 +243,7 @@ export function sectorStartMessages(msgs: Uint8Array[]): number[] {
 }
 
 /**
- * The delays (seconds) `streamUpdate` waits after each message of a firmware update (jtx-remote `update_gaps`):
+ * The delays (seconds) after each message of a firmware update (jtx-remote `update_gaps`):
  * `messageGap` of its length, except `eraseWait` after each `sectorStartMessages` one. During the erase the
  * loader's receive ring keeps filling with no flow control, so without the wait it drops bytes and hangs at "Csum!"
  * (seen on a unit, 25 Dec 2026).
@@ -285,28 +254,9 @@ export function updateGaps(syx: Uint8Array, eraseWait = ERASE_WAIT): number[] {
   return msgs.map((m, k) => (starts.has(k) ? eraseWait : messageGap(m.length)));
 }
 
-/** The delays (seconds) `streamDownload` waits after each block of a recovery: the erase wait first. */
+/** The delays (seconds) after each block of a recovery: the erase wait first. */
 export function recoveryGaps(syx: Uint8Array, eraseWait = ERASE_WAIT): number[] {
   return gaps(splitMessages(syx), eraseWait);
-}
-
-/**
- * Stream a recovery `.syx` (checked by `checkSectorDownload` first) to a unit in Download Ready. The first block
- * erases the sector, so ERASE_WAIT passes before the rest. Returns the number of blocks sent.
- */
-export async function streamDownload(output: TimedOutput, syx: Uint8Array, opts: StreamOptions = {}): Promise<number> {
-  checkSectorDownload(syx);
-  return stream(output, splitMessages(syx), recoveryGaps(syx), opts);
-}
-
-/**
- * Stream a firmware update to a unit in Download Ready, each message followed by its line time x 1.3 + 15 ms, and
- * ERASE_WAIT (4 s) after each message that starts a 128 KB sector (`updateGaps`). A stopped send is put right by a
- * whole resend, never a part (a part would erase a sector at its first sector-start block). The caller decides which files may be sent (`firmware.ts` `refuseToSend`,
- * which `LoaderSend` checks last).
- */
-export async function streamUpdate(output: TimedOutput, syx: Uint8Array, opts: StreamOptions = {}): Promise<number> {
-  return stream(output, splitMessages(syx), updateGaps(syx), opts);
 }
 
 /** The time a stream takes on the line (seconds). */

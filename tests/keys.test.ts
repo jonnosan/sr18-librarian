@@ -3,6 +3,7 @@
  * guard (exactly the 8 idle bytes of the key block), every path putting the bytes back, the sim's key model and its
  * host rules. The frames themselves are checked against jtx-remote in panel.test.ts (vectors/panel.json).
  */
+import { driver } from "./helpers";
 import { describe, expect, it } from "vitest";
 import { SR18, TransportRefused } from "../src/core/monitor";
 import { SimRuleBroken, SimSR18 } from "../src/sim/sim";
@@ -13,7 +14,7 @@ const BOOT = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0];
 
 function unit(opts: ConstructorParameters<typeof SimSR18>[0] = {}) {
   const sim = new SimSR18({ record: true, ...opts });
-  const d = new SR18(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200 });
+  const d = driver(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200 });
   return { sim, d, vk: new K.VirtualKeys(d, K.simClock(sim.clock)) };
 }
 const idle = (sim: SimSR18) => [...sim.ram.slice(K.IDLE, K.IDLE + 8)];
@@ -127,7 +128,7 @@ describe("the key layer", () => {
 
   it("the sim holds the host to the rules", async () => {
     const { sim, d } = unit({ strict: true });
-    const g = new SR18(sim, { now: () => sim.clock.t * 1000, guard: false, replyTimeoutMs: 200 });
+    const g = driver(sim, { now: () => sim.clock.t * 1000, guard: false, replyTimeoutMs: 200 });
     for (const a of [K.BITMAP + 5, K.REPORTED, K.RAW + 2, K.IDLE + 6]) await expect(g.poke(a, [0])).rejects.toBeInstanceOf(SimRuleBroken);
     sim.violations.length = 0;
     await d.poke(K.IDLE + 5, [0x7f]);

@@ -19,7 +19,7 @@ import {
   op,
   ramHash,
 } from "../src/write/stub";
-import { pattern, vector } from "./helpers";
+import { driver, pattern, vector } from "./helpers";
 
 const v = vector("stub.json");
 
@@ -27,7 +27,7 @@ function setup() {
   const sim = new SimSR18({ record: true });
   sim.writeNor(0x80000, pattern({ n: 0x20000, mul: 37, add: 11 }));
   sim.writeNor(0x1fe0000, pattern({ n: 0x8000, mul: 251, add: 3 }));
-  const d = new SR18(sim, { now: () => sim.clock.t * 1000 });
+  const d = driver(sim, { now: () => sim.clock.t * 1000 });
   return { sim, d };
 }
 
@@ -100,7 +100,7 @@ describe("the stub's ops match jtx-remote (vectors/stub.json)", () => {
     expect(sim.nor.read(0x80000, 4)).toEqual(new Uint8Array([0xff, 0xff, 0xff, 0xff]));
     expect(await op(d, OP_SF_WRITE, 0)).toBe(0);
     const lax = new SimSR18({ strict: false });
-    const d2 = new SR18(lax, { now: () => lax.clock.t * 1000 });
+    const d2 = driver(lax, { now: () => lax.clock.t * 1000 });
     await loadWriter(d2);
     expect(await op(d2, OP_PROGRAM_BUF, 0x1000)).toBe(0);
     expect(lax.violations[0]).toContain("below the sound ROM");

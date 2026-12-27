@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { resetTimers } from "jtx-panel-kit/core/timer";
+import { type Outcome, type TimedPlan, type Watch, sendTimed } from "jtx-panel-kit/install/send";
+import { SR18, type SR18Options } from "../src/core/monitor";
+import { RecvLine, type RecvPort } from "../src/sim/line";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -15,64 +19,29 @@ export function pattern(spec: { n: number; mul: number; add: number }): Uint8Arr
   return out;
 }
 
-/**
- * The page never picks a MIDI port: choose the in and out ports by id, as a user would. Waits for the selects to
- * offer them first.
- */
-export async function choosePorts(root: HTMLElement, inId: string, outId: string): Promise<void> {
-  const sel = (side: string) => root.querySelector(`select[aria-label='MIDI ${side}']`) as HTMLSelectElement | null;
-  const end = Date.now() + 5000;
-  while (![...(sel("in")?.options ?? [])].some((o) => o.value === inId) || ![...(sel("out")?.options ?? [])].some((o) => o.value === outId)) {
-    if (Date.now() > end) throw new Error(`no ports ${inId}/${outId} offered; page says: ${root.textContent}`);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  for (const [side, id] of [["in", inId], ["out", outId]] as const) {
-    const s = sel(side) as HTMLSelectElement;
-    s.value = id;
-    s.dispatchEvent(new Event("change", { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 0));
-  }
+/** The driver over a port that is read message by message (the simulator, a scripted one): what jtx-remote's transcripts are replayed with. */
+export function driver(port: RecvPort, o: SR18Options & { now?: () => number; signal?: AbortSignal } = {}): SR18 {
+  const { now, signal, ...rest } = o;
+  return new SR18(new RecvLine(port, now, signal), rest);
 }
 
-async function waitFor(root: HTMLElement, cond: () => boolean, ms = 8000): Promise<void> {
-  const end = Date.now() + ms;
-  while (!cond()) {
-    if (Date.now() > end) throw new Error(`timed out; page says: ${root.textContent}`);
-    await new Promise((r) => setTimeout(r, 20));
+/** Send a file as the page does (`sendTimed`), on a pretend clock that each wait moves on: what went out, when (ms), and how it ended. */
+export async function streamed(to: { send(m: Uint8Array): void; lost?(): string | null }, syx: Uint8Array, plan: TimedPlan, o: Watch & { late?(n: number): number } = {}): Promise<{ end: Outcome; at: number[]; slept: number }> {
+  let t = 0, n = 0;
+  const at: number[] = [], { late, ...watch } = o;
+  const clock = {
+    onmessage: null as ((e: { data: unknown }) => void) | null, onerror: null,
+    postMessage({ id, ms }: { id: number; ms?: number }) {
+      if (ms === undefined) return;
+      t += ms + (late?.(n++) ?? 0);
+      queueMicrotask(() => clock.onmessage?.({ data: id }));
+    },
+  };
+  resetTimers(() => clock);
+  try {
+    const end = await sendTimed({ lost: () => to.lost?.() ?? null, send: (m) => (at.push(t), to.send(m)) }, syx, plan, watch);
+    return { end, at, slept: t };
+  } finally {
+    resetTimers();
   }
-}
-
-/**
- * The start screen's demo way in: Demo unit `id` (A unless given; the others through "Other Demo units"), which is
- * checked by itself and opens the Panel tab. Waits until the check is over (`checked` false: only until the status
- * line is there).
- */
-export async function enterDemo(root: HTMLElement, id = "demo-v207", checked = true): Promise<void> {
-  await waitFor(root, () => !!root.querySelector(".start, header .status"));
-  if (!root.querySelector(".start")) {
-    (([...root.querySelectorAll("button")].find((b) => b.textContent === "Change unit")) as HTMLButtonElement).click();
-    await waitFor(root, () => !!root.querySelector(".start"));
-  }
-  const sel = root.querySelector("select[aria-label='Demo unit']") as HTMLSelectElement;
-  sel.value = id;
-  sel.dispatchEvent(new Event("change", { bubbles: true }));
-  await new Promise((r) => setTimeout(r, 0));
-  const label = id === "demo-v207" ? "Try the demo unit" : "Try this one";
-  ([...root.querySelectorAll("button")].find((b) => b.textContent === label) as HTMLButtonElement).click();
-  const letter = id === "demo-v207" ? "A" : ({ "demo-stock-thru": "B", "demo-stock": "C", "demo-xr20": "D", "demo-error": "E" } as Record<string, string>)[id];
-  await waitFor(root, () => !!root.querySelector("header .statusline")?.textContent?.includes(`Demo unit ${letter},`));
-  if (checked) await waitFor(root, () => !/checking|not checked/.test(root.querySelector("header .status")!.textContent!) && !root.querySelector(".checkres .busy"), 10000);
-}
-
-/** A tab of the one tab bar, by its label ("Panel", "Backup & restore"). */
-export function tab(root: HTMLElement, label: string): HTMLButtonElement {
-  const b = [...root.querySelectorAll("nav.tabs-bar button")].find((x) => x.textContent === label);
-  if (!b) throw new Error(`no tab "${label}" in: ${root.textContent}`);
-  return b as HTMLButtonElement;
-}
-
-/** Click a tab and let the page draw it. */
-export async function openTab(root: HTMLElement, label: string): Promise<void> {
-  tab(root, label).click();
-  await new Promise((r) => setTimeout(r, 40)); // the tab's effects run
 }

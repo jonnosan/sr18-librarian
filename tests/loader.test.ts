@@ -6,8 +6,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { fromHex, toHex } from "../src/core/wire";
+import { sha256Hex } from "../src/rom/sums";
+import { AFTER_LAST_MS, RECOVERY_BLOCKS, SLACK_MS, UPDATE_MESSAGES, recoveryPlan, updatePlan } from "../src/loader/send";
 import {
-  AHEAD_MS,
   BLOCK,
   PAGE,
   ERASE_WAIT,
@@ -27,8 +28,6 @@ import {
   sectorBaseOf,
   sectorStartMessages,
   splitMessages,
-  streamDownload,
-  streamUpdate,
   tile,
   updateGaps,
 } from "../src/loader/download";
@@ -58,7 +57,7 @@ import {
   updateImage,
   type Edit,
 } from "../src/loader/firmware";
-import { pattern, vector } from "./helpers";
+import { pattern, vector, streamed } from "./helpers";
 
 const fw = vector("firmware.json");
 const dl = vector("download.json");
@@ -342,102 +341,67 @@ describe("pacing matches jtx-remote", () => {
     expect(() => updateImage(exact)).toThrow(ui.refused[1]);
   });
 
-  /** A fake clock and a MIDIOutput that records (message, timestamp). */
-  function fake() {
-    let t = 1000;
-    const sent: [number, number][] = [];
-    const waits: number[] = [];
-    return {
-      sent,
-      waits,
-      output: { send: (d: number[] | Uint8Array, ts?: number) => sent.push([d.length, ts ?? -1]) },
-      now: () => t,
-      wait: async (ms: number) => {
-        waits.push(ms);
-        t += ms;
-      },
-      advance: (ms: number) => (t += ms),
-    };
-  }
+  const sum = async () => sha256Hex(stock);
+  const gapsOf = (at: number[]) => at.slice(1).map((t, k) => t - (at[k] as number));
+  const heard = () => { const got: Uint8Array[] = []; return { got, send: (m: Uint8Array) => void got.push(m) }; };
 
-  it("streamUpdate: timestamps at max(now, last + gap), never more than about 1 s ahead", async () => {
-    const f = fake();
-    const n = await streamUpdate(f.output, stock, { now: f.now, wait: f.wait });
-    expect(n).toBe(1707);
+  it("an update: every message in its order, each wait at least jtx-remote's, 4 s after the sector starts, and time after the last", async () => {
+    const out = heard(), { end, at, slept } = await streamed(out, stock, updatePlan(stock, await sum()));
+    expect(end).toEqual({ is: "done" });
+    expect(out.got.map(toHex)).toEqual(splitMessages(stock).map(toHex));
+    expect(out.got.length).toBe(UPDATE_MESSAGES);
     const want = updateGaps(stock);
-    let t = 1000;
-    f.sent.forEach(([, ts], k) => {
-      expect(ts).toBeCloseTo(t, 6);
-      t = ts + (want[k] as number) * 1000;
+    gapsOf(at).forEach((ms, k) => {
+      expect(ms).toBeGreaterThan((want[k] as number) * 1000 + 1);
+      expect(ms).toBeLessThan((want[k] as number) * 1000 + SLACK_MS + 1.001);
     });
-    expect(f.now()).toBeCloseTo(t, 6); // resolves once the last message's wait has passed
-    for (let k = 0; k < f.sent.length; k++) expect((f.sent[k] as [number, number])[1] - 1000).toBeGreaterThanOrEqual(0);
-    // a message is handed over at most AHEAD_MS before its time
-    const fake2 = fake();
-    const lead: number[] = [];
-    await streamUpdate({ send: (_d, ts) => lead.push((ts as number) - fake2.now()) }, stock, { now: fake2.now, wait: fake2.wait });
-    expect(Math.max(...lead)).toBeLessThanOrEqual(AHEAD_MS + 1e-6);
+    expect(gapsOf(at).flatMap((ms, k) => (ms >= 4000 ? [k] : []))).toEqual([0, 682, 1365]);
+    expect(slept - (at.at(-1) as number)).toBe(AFTER_LAST_MS);
   });
 
-  it("streamUpdate: 4 s after messages 0, 682 and 1365 (the sector starts), the line time after the rest", async () => {
-    const f = fake();
-    await streamUpdate(f.output, stock, { now: f.now, wait: f.wait });
-    const d = f.sent.slice(1).map(([, ts], k) => ts - (f.sent[k] as [number, number])[1]);
-    expect(d.flatMap((ms, k) => (Math.abs(ms - 4000) < 1e-6 ? [k] : []))).toEqual([0, 682, 1365]);
-    expect(d[1]).toBeCloseTo(messageGap(239) * 1000, 6);
+  it("a file whose sum isn't the one that was asked for isn't sent at all", async () => {
+    const out = heard(), bad = Uint8Array.from(stock);
+    bad[5000] = (bad[5000] as number) ^ 1;
+    expect((await streamed(out, bad, updatePlan(bad, await sum()))).end).toMatchObject({ is: "failed", confirmed: 0, written: false });
+    expect(out.got).toEqual([]);
   });
 
-  it("streamDownload: checks the file first, then 4 s after the erasing block", async () => {
-    const f = fake();
-    await expect(streamDownload(f.output, stock, { now: f.now, wait: f.wait })).rejects.toThrow(/not the base of a sound-ROM sector/);
-    expect(f.sent.length).toBe(0);
-    const syx = await buildSectorDownload(rampAt, dl.recovery.base);
-    await streamDownload(f.output, syx, { now: f.now, wait: f.wait });
-    expect(f.sent.length).toBe(683);
-    const [t0, t1, t2] = f.sent.map((x) => x[1]);
-    expect((t1 as number) - (t0 as number)).toBeCloseTo(4000, 6);
-    expect((t2 as number) - (t1 as number)).toBeCloseTo(messageGap(239) * 1000, 6);
-    expect(f.now() - 1000).toBeCloseTo(dl.gaps.recovery.total * 1000, 3);
+  it("a recovery: checked first to be one whole sound-ROM sector, then 4 s after the block that erases", async () => {
+    await expect(recoveryPlan(stock)).rejects.toThrow(/not the base of a sound-ROM sector/);
+    const syx = await buildSectorDownload(rampAt, dl.recovery.base), out = heard();
+    const { at, slept } = await streamed(out, syx, await recoveryPlan(syx));
+    expect(out.got.length).toBe(RECOVERY_BLOCKS);
+    const g = gapsOf(at);
+    expect(g[0]).toBeGreaterThanOrEqual(4000);
+    expect(g[1]).toBeGreaterThan(messageGap(239) * 1000);
+    expect(Math.max(...g.slice(1))).toBeLessThan(200);
+    expect(slept).toBeGreaterThan(dl.gaps.recovery.total * 1000);
   });
 
-  it("a cancel stops the scheduling within the lead", async () => {
-    const f = fake();
-    const ctl = new AbortController();
-    const out = {
-      send: (d: number[] | Uint8Array, ts?: number) => {
-        f.sent.push([d.length, ts ?? -1]);
-        if (f.sent.length === 100) ctl.abort();
-      },
-    };
-    await expect(streamUpdate(out, stock, { now: f.now, wait: f.wait, signal: ctl.signal })).rejects.toBeTruthy();
-    expect(f.sent.length).toBe(100);
-    // it settles only once the last message handed over (and its wait) is on the wire: nothing sent next can
-    // land among the tail of the cancelled stream
-    const want = updateGaps(stock);
-    const [, lastTs] = f.sent[99] as [number, number];
-    expect(f.now()).toBeGreaterThanOrEqual(lastTs + (want[99] as number) * 1000 - 1e-6);
+  it("stopped: not one message more, and what the unit holds is only a part", async () => {
+    const out = heard(), stop = new AbortController();
+    const { end } = await streamed({ send: (m) => (out.send(m), void (out.got.length === 100 && stop.abort())) }, stock, updatePlan(stock, await sum()), { signal: stop.signal });
+    expect(out.got.length).toBe(100);
+    expect(end).toMatchObject({ is: "failed", confirmed: 100, written: true, stopped: true });
   });
 
-  it("a late timer (hidden or throttled tab) never bunches messages: every gap is at least its wait", async () => {
-    const f = fake();
-    let n = 0;
+  it("the port gone for a moment: it ends there, also if the port is back at once", async () => {
+    const out = heard();
+    const { end } = await streamed({ send: out.send, lost: () => (out.got.length >= 40 ? "The MIDI port went away for a moment." : null) }, stock, updatePlan(stock, await sum()));
+    expect(out.got.length).toBe(40);
+    expect(end).toMatchObject({ is: "failed", written: true, stopped: false });
+  });
+
+  it("a late timer (a hidden or slowed tab) never bunches messages: every gap is at least its wait", async () => {
     // every 7th wait oversleeps by 5 s, every 11th by 61 s (Chrome's intensive throttling of hidden tabs)
-    const late = async (ms: number) => {
-      n++;
-      f.advance(ms + (n % 11 === 0 ? 61_000 : n % 7 === 0 ? 5_000 : 0));
-    };
-    await streamUpdate(f.output, stock, { now: f.now, wait: late });
+    const out = heard(), { at } = await streamed(out, stock, updatePlan(stock, await sum()), { late: (n) => (n % 11 === 0 ? 61_000 : n % 7 === 0 ? 5_000 : 0) });
     const want = updateGaps(stock);
-    expect(f.sent.length).toBe(1707);
-    for (let k = 1; k < f.sent.length; k++) {
-      const gap = (f.sent[k] as [number, number])[1] - (f.sent[k - 1] as [number, number])[1];
-      expect(gap).toBeGreaterThanOrEqual((want[k - 1] as number) * 1000 - 1e-6);
-    }
+    expect(out.got.length).toBe(1707);
+    gapsOf(at).forEach((ms, k) => expect(ms).toBeGreaterThanOrEqual((want[k] as number) * 1000));
   });
 
   it("the Demo unit's speed divides every wait", async () => {
-    const f = fake();
-    await streamUpdate(f.output, stock, { now: f.now, wait: f.wait, speed: 10 });
-    expect(f.now() - 1000).toBeCloseTo((dl.gaps.update.total * 1000) / 10, 3);
+    const one = await streamed(heard(), stock, updatePlan(stock, await sum())), ten = await streamed(heard(), stock, updatePlan(stock, await sum(), 10));
+    expect(ten.slept).toBeCloseTo(one.slept / 10, 3);
   });
 });

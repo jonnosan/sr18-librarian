@@ -154,7 +154,7 @@ describe("import and export", () => {
 
 describe("names the page makes", () => {
   it("keeps an export folder short enough for a tar header, and a unit name usable as a folder", async () => {
-    const { safeLabel } = await import("../src/ui/BackupView");
+    const { safeLabel } = await import("../src/rom/files");
     const long = "x".repeat(200);
     expect(folderName(long).length).toBeLessThanOrEqual(60);
     expect(() => tarHeader(`${folderName(long)}/bank_00.bin`, 0, 0)).not.toThrow();

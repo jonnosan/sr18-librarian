@@ -9,7 +9,7 @@ import { SR18, TransportRefused } from "../src/core/monitor";
 import { POKE, frame, nibbles, v7 } from "../src/core/wire";
 import { SimRuleBroken, SimSR18 } from "../src/sim/sim";
 import * as W from "../src/write/stub";
-import { vector } from "./helpers";
+import { driver, vector } from "./helpers";
 import { unit } from "./writer-helpers";
 
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -82,7 +82,7 @@ describe("the app's data block", () => {
   it("the page refuses a poke there before sending it, guard or not", async () => {
     for (const guard of [true, false]) {
       const sim = new SimSR18({ record: true });
-      const d = new SR18(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200, guard });
+      const d = driver(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200, guard });
       for (const [a, n] of [
         [0x425d3c, 4],
         [0x426000, 16],

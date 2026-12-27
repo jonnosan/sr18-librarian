@@ -8,11 +8,12 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { SR18 } from "../src/core/monitor";
 import { toHex, fromHex } from "../src/core/wire";
-import { buildSectorDownload, splitMessages, streamDownload, streamUpdate, SECTOR } from "../src/loader/download";
+import { buildSectorDownload, splitMessages, SECTOR } from "../src/loader/download";
 import { UNCHECKED_EDITS, applyEdits, demoStockFile, updateImage } from "../src/loader/firmware";
 import { V2, verifyApp } from "../src/write/stub";
 import { APP_AT, SimSR18, VERSION_AT } from "../src/sim/sim";
-import { vector } from "./helpers";
+import { recoveryPlan, updatePlan } from "../src/loader/send";
+import { driver, streamed, vector } from "./helpers";
 
 const v = vector("loader_sim.json");
 
@@ -42,15 +43,6 @@ function state(sim: SimSR18) {
   };
 }
 
-/** The sim as a timed output, on its own clock (nothing really waits). */
-function onClock(sim: SimSR18) {
-  return {
-    output: { send: (d: number[] | Uint8Array) => sim.send(d) },
-    now: () => sim.clock.t * 1000,
-    wait: async (ms: number) => sim.clock.advance(ms / 1000),
-  };
-}
-
 describe("the boot loader matches jtx-remote's simulator", () => {
   it("flashes stock, then V2.07 (the monitor answers), then stock again", async () => {
     const stock = demoStockFile();
@@ -58,7 +50,7 @@ describe("the boot loader matches jtx-remote's simulator", () => {
     expect(sha(stock)).toBe(v.update.stock_sha256);
     expect(sha(ours)).toBe(v.update.v207_sha256);
     const sim = new SimSR18({ os: "auto", record: true });
-    const d = new SR18(sim, { replyTimeoutMs: 200, now: () => sim.clock.t * 1000 });
+    const d = driver(sim, { replyTimeoutMs: 200, now: () => sim.clock.t * 1000 });
     const appLen = 1706 * 192 + 80;
     let stocks = 0;
     for (const want of v.update.steps) {
@@ -74,21 +66,15 @@ describe("the boot loader matches jtx-remote's simulator", () => {
       else {
         const file = want.op === "flash_stock" ? stock : ours;
         if (want.op === "flash_stock") stocks++;
-        const c = onClock(sim);
         const progress: [number, number][] = [];
         // jtx-remote reports after message k when k % 100 == 0 or it is the last, as (k + 1, n)
-        const onProgress = (done: number, n: number) => {
-          if ((done - 1) % 100 === 0 || done === n) progress.push([done, n]);
-        };
-        const t0 = sim.clock.t;
-        const ts: number[] = [];
-        const output = { send: (m: number[] | Uint8Array, at?: number) => (ts.push(at ?? NaN), c.output.send(m)) };
-        const sent = await streamUpdate(output, file, { now: c.now, wait: c.wait, onProgress });
-        // the waits after each message, the 4 s erase waits after messages 0, 682 and 1365 among them
-        expect(sim.clock.t - t0, want.op).toBeCloseTo(want.result.slept, 6);
-        const after = ts.map((t, k) => (k + 1 < ts.length ? (ts[k + 1] as number) - t : (t0 + want.result.slept) * 1000 - t));
-        const eraseWaits = after.flatMap((ms, k) => (Math.abs(ms - 4000) < 1e-6 ? [k] : []));
-        result = { sent, progress, slept: want.result.slept, erase_waits: eraseWaits };
+        const { end, at: began, slept } = await streamed(sim, file, updatePlan(file, sha(file)), { progress: (done, n) => void (((done - 1) % 100 === 0 || done === n) && progress.push([done, n])) });
+        expect(end, want.op).toEqual({ is: "done" });
+        // never shorter than jtx-remote's waits, and longer only by what the page adds to each and after the last
+        expect(slept / 1000, want.op).toBeGreaterThanOrEqual(want.result.slept);
+        expect(slept / 1000, want.op).toBeLessThan(want.result.slept + 1707 * 0.003 + 1);
+        const eraseWaits = began.slice(1).flatMap((t, k) => (t - (began[k] as number) >= 4000 ? [k] : []));
+        result = { sent: began.length, progress, slept: want.result.slept, erase_waits: eraseWaits };
       }
       const tr = sim.transcript.slice(at);
       expect(result, want.op).toEqual(want.result);
@@ -110,9 +96,7 @@ describe("the boot loader matches jtx-remote's simulator", () => {
     sim.writeNor(base, new Uint8Array(SECTOR).fill(0xff));
     sim.writeNor(base + 0x100, new Uint8Array(0x100));
     sim.powerCycle("REC");
-    const c = onClock(sim);
-    const sent = await streamDownload(c.output, syx, { now: c.now, wait: c.wait });
-    expect(sent).toBe(r.sent);
+    expect((await streamed(sim, syx, await recoveryPlan(syx))).at.length).toBe(r.sent);
     expect(state(sim)).toEqual(r.state);
     expect({ frames: sim.transcript.length, digest: digest(sim.transcript) }).toEqual({ frames: r.frames, digest: r.digest });
     expect(sha(sim.nor.read(base, SECTOR))).toBe(r.sector_sha256);

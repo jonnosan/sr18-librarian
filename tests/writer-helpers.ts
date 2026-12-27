@@ -10,7 +10,7 @@ import { BUF, FLASHWRITE, FLASHWRITE_V2, FW_CODE, FW_CODE_V2, FW_PARAMS, STAGE, 
 import type { UploadSet } from "../src/write/install";
 import { readTsv } from "../src/plan/bank";
 import { fromHex } from "../src/core/wire";
-import { vector } from "./helpers";
+import { driver, vector } from "./helpers";
 
 export const stubOf = (name: string): Stub => STUBS[name as "v1" | "v2"];
 
@@ -80,7 +80,7 @@ export async function bankDump(img = bankRom()): Promise<DumpReader> {
 export function unit(nor: Uint8Array | null, opts: SimOptions = {}, replyMs = 200) {
   const sim = new SimSR18({ record: true, ...opts });
   if (nor) sim.writeNor(0, nor);
-  const d = new SR18(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: replyMs });
+  const d = driver(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: replyMs });
   return { sim, d };
 }
 

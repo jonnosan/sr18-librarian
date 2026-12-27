@@ -176,46 +176,48 @@ is unconfirmed. The Demo units include an XR20.
 
 ## Develop
 
-Needs Node 22 or later. To regenerate the vectors you also need [uv](https://docs.astral.sh/uv/) and a checkout of
-jtx-remote.
+Needs Node 24. To regenerate the vectors you also need [uv](https://docs.astral.sh/uv/) and a checkout of jtx-remote.
 
 ```sh
 npm ci
-npm run dev          # http://localhost:5173 (no CSP in dev; the build adds it)
-npm test             # vitest: parity vectors, reassembler, monitor, dump, sound ROM, WAV, store, loader, writer, bank, the factory check, the MIDI log, pages (step 4, Restore, the stock check, the Remote panel's keys, latch and dial, the MIDI log and Help too)
-npm run typecheck
-npm run build        # dist/
+npm run dev          # http://localhost:5173 (no content policy in dev; the build adds it)
+npm test
+npm run build        # typecheck, then dist/
 npm run vectors      # regenerate vectors/ from ../jtx-remote (or JTX_REMOTE=/path)
 UPDATE_README=1 npx vitest run tests/readme-claims.test.ts   # rewrite the tested tables from src/tested.ts
 ```
 
+The page stands on [jtx-panel-kit](https://github.com/jonnosan/jtx-panel-kit) at one fixed commit (`package.json`, `package-lock.json` and the
+workflow name the same one, and a test holds them together): the MIDI ports, one request at a time, long jobs, one tab at a time, held keys, timers that
+go on in a hidden tab, the log, the sender of a firmware and the installer's steps are the kit's.
+
+Two kinds of test need files that are not in this repo, and are skipped without them:
+
+| ID | Variable | What it names | What it is for |
+|---|---|---|---|
+| V1 | `OLD_PAGE` | a clone of this repo at version 1.0.0 (97d90a4), with its `node_modules` | `tests/golden/`: that page, run and clicked as it is, beside this one, each on a simulated unit at the end of a cable: the same bytes in the same order, no gap shorter, also with answers lost or late; and the backups of each opened, checked, gone on with and exported by the other |
+| V2 | `SR18_UPDATE` | your own copy of Alesis' `ld32-app-1.02.syx` | the update and the way back in the same tests |
+
 | ID | Path | What it is |
 |---|---|---|
-| D1 | `src/core/wire.ts` | The monitor's wire codec (7-bit numbers, nibbles, frames) |
-| D2 | `src/core/port.ts` | The Port interface, the Web MIDI port, the reassembler and paced sending |
-| D15 | `src/core/timer.ts`, `timer-worker.ts` | Timers that keep time in a hidden tab: `sleep`, `recv`'s timeout and the paced stream's waits run on a small worker (Chrome slows a hidden page's own timers to one wake-up a second, and after five minutes hidden to one a minute), falling back to `setTimeout` without one; `yieldNow` yields without a timer while hidden. The send's hidden-tab note reports the lag it measured (`lagMeter` in `port.ts`), not an assumption |
-| D3 | `src/core/monitor.ts` | The SR18 driver: ping, peek, poke, call, bank latch, NOR reads. One request at a time, plus an address allow-list (the app's data block always refused). After any timeout the next request first pings and reads past everything before that ping's reply, so a late reply is never taken for it; a peek or poke reply for another address is skipped and counted; nothing is sent again by itself (as jtx-remote's). A real unit gets nothing but pings until one has answered as V2.07 |
-| D4 | `src/sim/` | The simulated SR-18 (the Demo unit), ported from jtx-remote's `sr18_sim` |
-| D5 | `src/write/` | Our RAM stub: its bytes and constants, `hash16`, and the ops over the monitor (load, call, NOR and RAM hashes), and `verifyApp` (after a V2.07 send, the app's flash hashed on the unit against the image sent) |
-| D6 | `src/formats/sr18file.ts`, `src/core/capture.ts` | The SEND OUT MIDI dump format and its capture |
-| D8 | `src/rom/` | The ROM backup: `dumprom.ts` (the dump with its on-unit check), `dumpstore.ts` (the CLI's folder layout, in memory or in OPFS through `opfs.ts` and its worker), `sums.ts` (SHA256SUMS, the safety-copy gate), `transfer.ts` and `tar.ts` (import, export), `soundrom.ts` (samples, sounds, kits), `buildrom.ts` (synthetic sound ROMs: the tests' and the Demo unit's) |
-| D9 | `src/formats/wav.ts` | WAV out, with the `smpl` chunk for a loop |
-| D10 | `src/loader/` | The boot loader: `firmware.ts` (the update format, the V2.07 edits and their SHA-256 gates, which files may be sent, the Demo unit's made-up firmware), `download.ts` (recovery downloads, their check, and the paced stream: 4 s after every block that starts a 128 KB flash sector, which the loader erases with no flow control) |
-| D11 | `src/plan/`, `src/formats/wavread.ts`, `keymap.ts` | The bank builder: `bank.ts` (pads, slots, hosts, the Drum Set, the build's files), `slots.ts` (best fit), `impact.ts` (what changes, for the page); WAV in (`wavread.ts`, as Python's `wave` reads it, plus an opt-in WebAudio conversion to 22050 Hz mono that is not parity-checked); keymap zones and pads |
-| D12 | `src/write/` (M4) | `stub.ts` (both stubs, their ops, `pokeImage`, `peekSector`), `sector.ts` (`rmwSector`), `install.ts` (`planInstall`, `install`, `factoryRom`, the foreign-dump guard), `restore.ts` (`restoreImage`, `restore`), `journal.ts` (the install's write-ahead journal) |
-| D13 | `src/ui/` (M4) | `BanksView.tsx` (Drum Sets: pads, plan, gate, write), `RestoreView.tsx` (user memory and factory ROM), `bankflow.ts` (pad files, builds kept in the browser, the unit check before a write), `WriteParts.tsx` (stub choice, the write guards, the Demo unit after a write), `CaptureCard.tsx` (SEND OUT MIDI capture), the Remote panel in parts a shared panel kit can take over: `panelLayout.ts` (the panel's whole description, one data file: controls, labels, positions, key codes, the refused and the latchable keys, the dial's keys), `PanelFace.tsx` (the drawing, with no MIDI in it: state in; key down, key up and dial turned by n out; its pads reused by Drum Sets), `Lcd.tsx` (the screen: its text fields, 7-segment numbers and fixed indicators), `panelPoll.ts` (the screen, lights and run-flag reads), `panelKeys.ts` (the key queue: down and up, the latch, the dial's steps, letting go), `RemotePanelView.tsx` (joins them), `playing.tsx` (the refusal of a read while the unit plays) over `src/write/panel.ts` (`Panel`, `readPanel`, `UnitPlaying`, `whileStopped`, `checkedReader`) and `src/write/display.ts` (where the screen's indicators and the lights live, and their decode: jtx-remote `sr18_display`) |
-| D14 | `src/rom/factory.ts`, `factory-v106d.ts`, `src/ui/StockCheck.tsx` | The known factory sound ROM as sector hashes (SOUNDROM V1.06d, one unit's dump; copied from jtx-remote `sr18_factory_v106d.py`), `checkFactory` (in `src/write/install.ts`), and the check before the stock send; `src/ui/romMarks.ts`, the mark a unit gets when this page writes its sound ROM or a check finds it changed |
-| D16 | `src/core/miditap.ts`, `midimeaning.ts`, `midilog.ts`, `src/ui/MidiLogView.tsx`, `HelpView.tsx` | The MIDI log: the page's one tap (every port reports to it), each message's meaning in words, the log's record (folding, the 2 KB limit, pause, the text copy) and its view; Help |
-| D17 | `src/ui/connection.ts`, `FirmwareGuide.tsx`, `panelLive.ts`, `PanelStrip.tsx`, `LayerChannels.tsx`, `demoSound.ts`, `DemoPadSound.tsx` | The known builds (`buildOf`: an answer not in the table is an unknown build, sent nothing but pings); the Firmware tab's guide (is this for me, the risks, the Nothing happens? table, the Internet Archive links); the one panel poller, shared by the Panel and the strip on every other tab; each layer's MIDI channel; the Demo unit's pad sounds from a ROM backup in the browser |
-| D7 | `vectors/` | Parity vectors made by `gen_vectors.py` from jtx-remote. `manifest.json` pins the commit; CI regenerates them and fails on any difference |
+| D1 | `src/core/` | The V2.07 monitor: `wire.ts` (its messages), `monitor.ts` (the driver: ping, peek, poke, call, the bank latch; a list of the only addresses it may write to; after a missed answer a ping first, so that a late one is never taken for the next), `line.ts` (the driver inside the kit's session), `builds.ts` (the firmware the page knows), `meaning.ts` (every message in words, for the log), `capture.ts` (SEND OUT MIDI) |
+| D2 | `src/unit.ts`, `src/model.ts` | The unit over one connection (`run`, `job`), and the page below its views: who is asked what and when, the panel's regular reading, the Demo units, the name of the backups |
+| D3 | `src/panel/` | `layout.ts` (the panel as drawn: every key, what may be held, what is never sent), `keys.ts` (the kit's held keys with this unit's way to press one) |
+| D4 | `src/jobs/` | What an owner can have done, each a function with an outcome in words: `backup.ts`, `soundrom.ts` (a Drum Set written, the factory sounds put back), `stock.ts` (the check before stock 1.02), `usermemory.ts`, `library.ts`, `channels.ts`, `cable.ts`; `builds.ts` and `marks.ts` (what is kept beside a backup) |
+| D5 | `src/install.ts`, `src/recovery.ts`, `src/loader/` | V2.07 on and stock 1.02 back over the kit's installer; one sector put back; the loader's block format, the V2.07 edits with their SHA-256 gates, the waits |
+| D6 | `src/write/` | The two small programs the page puts in the unit's RAM, and the writes with them: `stub.ts`, `sector.ts`, `install.ts`, `restore.ts`, `journal.ts`; `keys.ts`, `panel.ts` and `display.ts` (a key pressed, the screen read) |
+| D7 | `src/rom/` | The ROM backup: `dumprom.ts` (the dump with its check on the unit), `dumpstore.ts` (the CLI's folder layout), `opfs.ts` and its worker (the browser's own file system), `files.ts` (one writer at a time), `sums.ts`, `transfer.ts`, `tar.ts`, `soundrom.ts` (samples, sounds, kits), `factory.ts` (the known factory sound ROM, as hashes), `buildrom.ts` (made-up ones) |
+| D8 | `src/plan/`, `src/formats/` | The Drum Set builder, and the file formats |
+| D9 | `src/demo.ts`, `src/sim/` | The Demo units: jtx-remote's simulated SR-18, and its pads' sounds |
+| D10 | `vectors/` | Parity vectors made by `gen_vectors.py` from jtx-remote. `manifest.json` pins the commit; CI makes them again, and nothing is published if one differs |
 
 ## Credits and licence
 
 By Jonno Downes. Built on [jtx-remote](https://github.com/jonnosan/jtx-remote) (MIT). The page bundles one library,
-[Preact](https://preactjs.com/) (MIT); it is built with [Vite](https://vite.dev/) (MIT) and
+[Preact](https://preactjs.com/) (MIT), and our own jtx-panel-kit (MIT); it is built with [Vite](https://vite.dev/) (MIT) and
 [TypeScript](https://www.typescriptlang.org/) (Apache-2.0) and tested with [Vitest](https://vitest.dev/) and
 [happy-dom](https://github.com/capricorn86/happy-dom) (both MIT), with types from
 [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node) (MIT), none of which ship in it.
-Preact's licence ships with the page as [THIRD-PARTY-NOTICES.txt](public/THIRD-PARTY-NOTICES.txt). MIT licence
+The licences ship with the page as THIRD-PARTY.txt ([THIRD-PARTY.md](THIRD-PARTY.md)). MIT licence
 ([LICENSE](LICENSE)). Not made or endorsed by Alesis or Akai; Alesis, SR-18, Akai and XR20 are trademarks of their
 owners. The page's Help lists the same.

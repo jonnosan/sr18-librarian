@@ -8,10 +8,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { MonitorRefused, SR18, SR18Error } from "../src/core/monitor";
-import type { Bytes, Port } from "../src/core/port";
+import type { RecvPort as Port } from "../src/sim/line";
+import type { Bytes } from "../src/core/wire";
 import { fromHex, toHex } from "../src/core/wire";
 import { SimSR18, type SimOptions } from "../src/sim/sim";
-import { pattern, vector } from "./helpers";
+import { driver, pattern, vector } from "./helpers";
 
 interface Step {
   op: string;
@@ -129,7 +130,7 @@ describe("SR18 + sim match jtx-remote (vectors/monitor.json)", () => {
   for (const c of cases) {
     it(`${c.name}: driver and sim together`, async () => {
       const sim = makeSim(c.sim);
-      const d = new SR18(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: (c.sim.reply_timeout ?? 1) * 1000 });
+      const d = driver(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: (c.sim.reply_timeout ?? 1) * 1000 });
       for (const st of c.steps) expectStep(await runStep(d, st), st);
       expect(sim.transcript.map(([w, m]) => [w, toHex(m)])).toEqual(c.transcript);
       expect(sim.bank).toBe(c.after.bank);
@@ -146,7 +147,7 @@ describe("SR18 + sim match jtx-remote (vectors/monitor.json)", () => {
 
     it(`${c.name}: driver alone sends the Python's requests`, async () => {
       const port = new ScriptPort(c.transcript);
-      const d = new SR18(port, { now: () => port.t, replyTimeoutMs: (c.sim.reply_timeout ?? 1) * 1000 });
+      const d = driver(port, { now: () => port.t, replyTimeoutMs: (c.sim.reply_timeout ?? 1) * 1000 });
       for (const st of c.steps) expectStep(await runStep(d, st), st);
       expect(port.done()).toBe(true);
     });

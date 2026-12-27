@@ -5,9 +5,11 @@
  * 0x40000-0x4003F blank (the sim's `misjudgeErase` hook). The frames themselves are checked against jtx-remote in
  * tests/loader-sim.test.ts (vectors/loader_sim.json, steps "verify_v207").
  */
+import { driver, streamed } from "./helpers";
 import { describe, expect, it } from "vitest";
 import { SR18 } from "../src/core/monitor";
-import { streamUpdate } from "../src/loader/download";
+import { updatePlan } from "../src/loader/send";
+import { sha256Hex } from "../src/rom/sums";
 import { UNCHECKED_EDITS, applyEdits, demoStockFile, demoV207Image, updateImage } from "../src/loader/firmware";
 import { SimSR18, APP_AT } from "../src/sim/sim";
 import { hash16 } from "../src/write/hash";
@@ -18,15 +20,11 @@ const APP_LEN = 1706 * 192 + 80;
 async function flashed(syx: Uint8Array, misjudge: number[] = []) {
   const sim = new SimSR18({ os: "auto", record: true, misjudgeErase: misjudge });
   sim.powerCycle("REC");
-  const output = { send: (d: number[] | Uint8Array) => sim.send(d) };
-  await streamUpdate(output, syx, {
-    now: () => sim.clock.t * 1000,
-    wait: async (ms: number) => sim.clock.advance(ms / 1000),
-  });
+  expect((await streamed(sim, syx, updatePlan(syx, await sha256Hex(syx)))).end).toEqual({ is: "done" });
   const failures = sim.eraseFailures;
   expect(sim.downloadState).toBe("ready");
   sim.powerCycle();
-  const d = new SR18(sim, { replyTimeoutMs: 200, now: () => sim.clock.t * 1000 });
+  const d = driver(sim, { replyTimeoutMs: 200, now: () => sim.clock.t * 1000 });
   return { sim, d, failures };
 }
 
@@ -89,10 +87,7 @@ describe("verifyApp", () => {
     const { sim, d } = await flashed(syx, [0x40000]);
     expect((await verifyApp(d, image)).length).toBe(1);
     sim.powerCycle("REC");
-    await streamUpdate({ send: (m: number[] | Uint8Array) => sim.send(m) }, syx, {
-      now: () => sim.clock.t * 1000,
-      wait: async (ms: number) => sim.clock.advance(ms / 1000),
-    });
+    await streamed(sim, syx, updatePlan(syx, await sha256Hex(syx)));
     sim.powerCycle();
     expect(await verifyApp(d, image)).toEqual([]);
   });

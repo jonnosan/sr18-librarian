@@ -1,20 +1,21 @@
 {
   "name": "sr18-librarian",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "A sample librarian for the Alesis SR-18 in the browser, over WebMIDI and the V2.07 monitor firmware.",
+  "description": "The panel, backups and your own sounds for the Alesis SR-18, in the browser over Web MIDI and the V2.07 monitor firmware.",
   "license": "MIT",
   "author": "Jonno Downes",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "tsc --noEmit --preserveSymlinks -p .",
     "vectors": "uv run vectors/gen_vectors.py"
   },
   "dependencies": {
+    "jtx-panel-kit": "git+https://github.com/jonnosan/jtx-panel-kit.git#8bbcda9ac19eb27050211e9cea21af7767e9be4f",
     "preact": "11.2.0"
   },
   "devDependencies": {

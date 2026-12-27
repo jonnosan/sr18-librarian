@@ -1,3 +1,5 @@
+# Tests, builds and publishes the page: main at its address, a branch `next` at /next/. The work is the kit's (.github/workflows/panel.yml there), at the
+# commit that this page is pinned to. Nothing is published unless jtx-remote still gives the vectors that the page's code is held to.
 name: pages
 
 on:
@@ -9,28 +11,13 @@ on:
 permissions:
   contents: read
 
+# One run after the other, from its first step to its last. Without it an older commit whose tests take longer would be published over a newer one. The name
+# isn't the one that the kit's workflow uses for its last job: the two would wait for each other
 concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
   # The parity vectors must be exactly what jtx-remote's Python gives at the commit the manifest pins.
   vectors:
     runs-on: ubuntu-latest
@@ -55,16 +42,10 @@ jobs:
           git diff --exit-code -- vectors/
           test -z "$(git status --porcelain --untracked-files=all -- vectors/)"
 
-  deploy:
-    needs: [build, vectors]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+  panel:
+    needs: vectors
+    uses: jonnosan/jtx-panel-kit/.github/workflows/panel.yml@8bbcda9ac19eb27050211e9cea21af7767e9be4f
     permissions:
+      contents: read
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

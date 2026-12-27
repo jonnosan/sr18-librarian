@@ -12,7 +12,7 @@ import { MemoryStore } from "../src/rom/dumpstore";
 import { DumpError, DumpPaused, dumpRom } from "../src/rom/dumprom";
 import { SimSR18 } from "../src/sim/sim";
 import { loadWriter } from "../src/write/stub";
-import { pattern, vector } from "./helpers";
+import { driver, pattern, vector } from "./helpers";
 
 const cases = vector<any[]>("dump.json");
 
@@ -44,7 +44,7 @@ describe("dumpRom matches jtx-remote (vectors/dump.json)", () => {
       const nor = ramp(c.nor);
       const sim = new SimSR18({ record: true });
       sim.writeNor(0, nor);
-      const d = new SR18(sim, { now: () => sim.clock.t * 1000 });
+      const d = driver(sim, { now: () => sim.clock.t * 1000 });
       const store = new MemoryStore("t");
       for (const run of c.runs) {
         if (run.load_writer) await loadWriter(d);
@@ -86,7 +86,7 @@ describe("dumpRom on the page's terms", () => {
     const nor = ramp(0x200000);
     const sim = new SimSR18();
     sim.writeNor(0, nor);
-    const d = new SR18(sim, { now: () => sim.clock.t * 1000 });
+    const d = driver(sim, { now: () => sim.clock.t * 1000 });
     const store = new MemoryStore("t");
     let pieces = 0;
     await expect(
@@ -102,7 +102,7 @@ describe("dumpRom on the page's terms", () => {
     const nor = ramp(0x200000);
     const sim = new SimSR18();
     sim.writeNor(0, nor);
-    const d = new SR18(sim, { now: () => sim.clock.t * 1000 });
+    const d = driver(sim, { now: () => sim.clock.t * 1000 });
     const ref = new MemoryStore("ref");
     const bad = nor.slice(0x100000, 0x140000);
     bad[0x4001] = (bad[0x4001] as number) ^ 1;

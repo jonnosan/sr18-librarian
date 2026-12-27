@@ -4,9 +4,11 @@
  * everything before that ping's reply; a peek or poke reply for another address is a stray; nothing is ever sent
  * again by itself. Without a timeout the frames are exactly as before.
  */
+import { driver } from "./helpers";
 import { describe, expect, it } from "vitest";
 import { MonitorRefused, SR18, SR18Error } from "../src/core/monitor";
-import type { Bytes, Port } from "../src/core/port";
+import type { RecvPort as Port } from "../src/sim/line";
+import type { Bytes } from "../src/core/wire";
 import { CALL, ERROR, PEEK, PING, POKE, REPLY, frame, nibbles, parse, v7 } from "../src/core/wire";
 import { SimSR18 } from "../src/sim/sim";
 
@@ -71,7 +73,7 @@ class LatePort implements Port {
 
 function dev() {
   const port = new LatePort();
-  const d = new SR18(port, { now: () => port.t, replyTimeoutMs: 50 });
+  const d = driver(port, { now: () => port.t, replyTimeoutMs: 50 });
   return { d, port };
 }
 const late = (op: number, payload: number[]) => Uint8Array.from(frame(op, payload));

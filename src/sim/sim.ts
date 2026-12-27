@@ -1,6 +1,6 @@
 /**
- * A simulated SR-18 on the wire: a Port that answers the V2.07 monitor as the unit does. In the page it is the
- * "Demo unit"; in the tests the parity vectors replay jtx-remote's transcripts against it.
+ * A simulated SR-18 on the wire: it answers the V2.07 monitor as the unit does. In the page it is the
+ * "Demo unit" (src/demo.ts makes the kit's port of it); in the tests the parity vectors replay jtx-remote's transcripts against it.
  *
  * Port of jtx-remote `jtxremote/devices/sr18_sim.py` (SimSR18), the parts milestone M1 needs: ping, peek, poke,
  * call, the NOR bank latch (a Note On re-latches it, as playing a sample does), a stock unit's silence, MIDI THRU
@@ -46,8 +46,8 @@
  * Host rules: a poke of the raw rows, the bitmap, the reported state or idle bytes 6-7; an idle change sooner than
  * 10 ms after a key went down or 40 ms after one was let go.
  */
-import type { Bytes, Port } from "../core/port";
-import { sleep } from "../core/port";
+import { sleep } from "jtx-panel-kit/core/timer";
+import type { RecvPort } from "./line";
 import {
   CALL,
   ERROR,
@@ -61,6 +61,7 @@ import {
   nibbles,
   parse,
   v7,
+  type Bytes,
   type Product,
 } from "../core/wire";
 import {
@@ -246,7 +247,7 @@ export interface SimOptions {
   misjudgeErase?: number[];
 }
 
-export class SimSR18 implements Port {
+export class SimSR18 implements RecvPort {
   readonly label: string;
   readonly osSetting: "V2.07" | "1.02" | "auto";
   readonly product: Product;
@@ -316,7 +317,6 @@ export class SimSR18 implements Port {
   private stored: Partial<Record<Layer, number>> = {};
   private readonly factory: Record<Layer, number> = { drums: 10, perc: 10, bass: 1 };
   private listeners = new Set<(m: Bytes) => void>();
-  private sentListeners = new Set<(m: Bytes) => void>();
   private keyListeners = new Set<(code: number, down: boolean) => void>();
 
   constructor(opts: SimOptions = {}) {
@@ -409,11 +409,10 @@ export class SimSR18 implements Port {
     return readFiles(sfBlocks(this.mountedSf));
   }
 
-  // -- the Port
+  // -- the port
   send(msgIn: ArrayLike<number>): void {
     const msg = Uint8Array.from(msgIn);
     this.log("in", msg);
-    for (const fn of this.sentListeners) fn(msg);
     this.clock.advance((msg.length * 10) / BAUD);
     if (this.thru) this.emit(msg);
     if (this.wedged) return;
@@ -475,7 +474,7 @@ export class SimSR18 implements Port {
 
   /**
    * Every key event the app takes, as it takes it (after the debounce, as `keyEvents` records them), auto-repeats
-   * included; returns an unsubscribe. The Demo unit's pad sounds (src/ui/demoSound.ts) listen here. A listener that
+   * included; returns an unsubscribe. The Demo unit's pad sounds (src/sim/padsound.ts) listen here. A listener that
    * throws is ignored: the unit's key handling goes on.
    */
   onKey(fn: (code: number, down: boolean) => void): () => void {
@@ -486,12 +485,6 @@ export class SimSR18 implements Port {
   /** The layer the pads play now (Setup.Bank: 0 DRUMS, 1 PERC, 2 BASS), as DRUM, PERC and BASS select it. */
   selectedLayer(): number {
     return this.ram[SETUP_BASE] as number;
-  }
-
-  /** Every message sent to the sim, as it arrives (the page's MIDI log); returns an unsubscribe. */
-  onSent(fn: (m: Bytes) => void): () => void {
-    this.sentListeners.add(fn);
-    return () => this.sentListeners.delete(fn);
   }
 
   close(): void {

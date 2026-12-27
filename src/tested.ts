@@ -3,11 +3,11 @@
  * (through this page, or through jtx-remote whose code this page ports). The Demo unit never counts.
  *
  * Marking a claim tested here (a date and how) takes its "untested" tag off everywhere at once: every tag on the
- * page is `<Untested claim="id" />` (src/ui/Untested.tsx), and Help's "Tried on a unit" lists every claim.
+ * page is `<Untested claim="id" />` (the page's Untested tag), and Help's "Tried on a unit" lists every claim.
  * Record only what was seen on a unit: never mark a claim tested from the simulator or the firmware's code.
  *
  * Nothing here sends anything: it is labels only. `TESTED_KEYS` and `LATCH_TESTED` are derived from the claims
- * (re-exported where they always lived: src/write/stub.ts and src/ui/panelLayout.ts).
+ * (re-exported where they always lived: src/write/stub.ts and src/panel/layout.ts).
  */
 
 export interface Tried {
@@ -79,7 +79,7 @@ export const KEY_CLAIM_NAMES: ReadonlyMap<number, string> = new Map([
   [48, "MUTE"],
 ]);
 
-/** The keys that may be held from the page (src/ui/panelLayout.ts LATCHABLE), by code. */
+/** The keys that may be held from the page (src/panel/layout.ts LATCHABLE), by code. */
 export const LATCH_CLAIM_NAMES: ReadonlyMap<number, string> = new Map([
   [48, "MUTE"],
   [42, "TAP TEMPO"],

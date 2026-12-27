@@ -21,7 +21,7 @@
  * restore whose reply was lost is put back again by `releaseAll`, never forgotten; only the idle bytes are poked,
  * never the bitmap or the reported state.
  */
-import { later } from "../core/timer";
+import { later } from "jtx-panel-kit/core/timer";
 import { KEYS, KEY_NAMES, REFUSED_KEYS } from "./stub";
 
 export const RAW = 0x0042ef34;
@@ -334,6 +334,13 @@ export class VirtualKeys {
     return stuck;
   }
 
+  /** After a port went with keys down: the idle bytes read first, and only those put back that don't read as they did. */
+  async putBack(f: Flipped): Promise<void> {
+    const got = await this.d.peek(IDLE, 8);
+    const codes = f.codes.filter((c) => got[where(c)[0]] !== f.idle[where(c)[0]]);
+    if (codes.length) await this.restoreFrom({ idle: f.idle, codes });
+  }
+
   /** Put back bytes remembered from an earlier connection (`flipped()`), from that read: one poke per row. */
   async restoreFrom(f: Flipped): Promise<void> {
     const rows = [...new Set(f.codes.map((c) => where(c)[0]))].sort((a, b) => a - b);
@@ -343,11 +350,11 @@ export class VirtualKeys {
     }
   }
 
-  /** The rows to put back at once (the tab closing): [addr, byte] from the read, and nothing counted as held after. */
-  restoreFrames(): [number, number][] {
-    if (!this.idle || !this.held.size) return [];
-    const rows = [...new Set([...this.held.keys()].map((c) => where(c)[0]))].sort((a, b) => a - b);
-    return rows.map((r) => [IDLE + r, (this.idle as Uint8Array)[r] as number]);
+  /** For a page that is going: `code` counted as let go, and the one poke that does it, [address, byte]. Null: it isn't held. */
+  letGoNow(code: number): [number, number] | null {
+    if (!this.idle || !this.held.delete(code)) return null;
+    const [row] = where(code);
+    return [IDLE + row, this.rowByte(row, this.held.keys())];
   }
 
   /** The three layer mute bytes (drum, perc, bass). */

@@ -4,8 +4,8 @@
  * Port of jtx-remote `jtxremote/devices/sr18.py` (class SR18), async. The bytes on the wire are the Python's; the
  * parity vectors (vectors/monitor.json) replay its transcripts against this class. Added here, on top of the Python:
  *
- * - one request at a time: every public method runs under a promise mutex, so two parts of the page can never
- *   interleave requests and take each other's replies;
+ * - one request at a time: every public method has the line to itself (line.ts), and in the page every request is part
+ *   of a job of the kit's Session, so two parts of the page can never take each other's replies;
  * - transport limits: a poke must land inside the allow-list (the bank latch, our stub and its parameters, the
  *   staging gap, the Setup's per-layer bytes, the 8 idle key bytes); at most 6 data pokes between two calls (pokes
  *   of the stub's own code, of the latch and of the idle key bytes do not count, as in jtx-remote's simulator); the Blackfin core MMRs are refused for peeks too
@@ -16,8 +16,7 @@
  * - the app's loaded data block (`APP_DATA` and its mirror: live menu jump tables, where the old stub froze the unit)
  *   is refused for pokes always, whatever `guard` says: defence in depth on top of the allow-list.
  */
-import type { Bytes, Port } from "./port";
-import { abortError, sleep } from "./port";
+import type { Line } from "./line";
 import {
   CALL,
   ERROR,
@@ -35,6 +34,7 @@ import {
   headerOf,
   parse,
   v7,
+  type Bytes,
   type Product,
 } from "./wire";
 import { IDLE } from "../write/keys";
@@ -130,22 +130,18 @@ export type PingState =
 export interface SR18Options {
   /** How long to wait for each reply (ms); the Python's reply_timeout is 1 s. */
   replyTimeoutMs?: number;
-  /** The clock (ms) for reply deadlines; the simulator's tests pass its virtual clock. */
-  now?: () => number;
-  /** Aborts whatever request is waiting. */
-  signal?: AbortSignal;
   /** Enforce the allow-list and the 6-poke rule (default true). Off only for tests that replay the Python. */
   guard?: boolean;
   /**
-   * Send nothing but a ping until a ping has answered as V2.07 (`answered`): a real unit just connected or
-   * reconnected may not be ours, or not be an SR-18 at all. Default false (the Demo units and the tests).
+   * Send nothing but a ping until a ping has answered as V2.07 (`answered`): a unit just connected or reconnected may
+   * not be ours, or not be an SR-18 at all. Default false (the tests over a simulated unit alone).
    */
   requireAnswer?: boolean;
 }
 
 /** What a request says when `requireAnswer` holds it back. */
 export const NOT_ANSWERED =
-  "The unit hasn't answered as V2.07 since it was connected, so the page sends it nothing but a check. Press Check unit first.";
+  "The unit hasn't answered as V2.07 since it was connected, so the page sends it nothing but a question.";
 
 function hex(n: number): string {
   return "0x" + n.toString(16).padStart(8, "0");
@@ -162,8 +158,6 @@ function refuseCoreMmr(addr: number, length: number, what: string): void {
 
 export class SR18 {
   replyTimeoutMs: number;
-  readonly now: () => number;
-  signal: AbortSignal | undefined;
   readonly guard: boolean;
   readonly requireAnswer: boolean;
   /** The last ping answered as V2.07 (ok). With `requireAnswer`, nothing but a ping is sent until it has. */
@@ -179,24 +173,19 @@ export class SR18 {
   pokesSinceCall = 0;
   /** The header of the last reply taken ("sr18" / "xr20"). */
   lastHeader: Product | null = null;
-  private lock: Promise<unknown> = Promise.resolve();
 
   constructor(
-    readonly port: Port,
+    readonly line: Line,
     opts: SR18Options = {},
   ) {
     this.replyTimeoutMs = opts.replyTimeoutMs ?? 1000;
-    this.now = opts.now ?? (() => performance.now());
-    this.signal = opts.signal;
     this.guard = opts.guard ?? true;
     this.requireAnswer = opts.requireAnswer ?? false;
   }
 
   /** Run `fn` with the unit to itself: the next request waits until this one is done. */
   exclusive<T>(fn: () => Promise<T>): Promise<T> {
-    const run = this.lock.then(fn, fn);
-    this.lock = run.catch(() => undefined);
-    return run;
+    return this.line.exclusive(fn);
   }
 
   /** `exclusive`, for any request but a ping: held back (`NOT_ANSWERED`) until a ping has answered, if so asked. */
@@ -208,72 +197,66 @@ export class SR18 {
   }
 
   // -- transport
-  private send(op: number, payload: ArrayLike<number> = []): void {
-    // An ended connection (its port unplugged) sends nothing more.
-    if (this.signal?.aborted) throw abortError(this.signal);
-    this.port.send(frame(op, payload));
-  }
-
   /**
-   * The payload of the first `wantOp` reply (that `match`es, if given: another is a stray, skipped and counted)
-   * within the timeout, else null, and the driver is stale until a ping is answered. An ERROR reply throws
-   * MonitorRefused; with `errors` false only one naming the request's own op does (others are late: strays).
-   * jtx-remote `SR18._await`.
+   * Send one request and wait: the payload of the first reply to it (that `match`es, if given: another is a stray,
+   * skipped and counted) within the timeout, else null, and the driver is stale until a ping is answered. An ERROR
+   * reply throws MonitorRefused; with `errors` false only one naming the request's own op does (others are late:
+   * strays). jtx-remote `SR18._await`.
    */
-  private async awaitReply(
-    wantOp: number,
-    timeoutMs?: number,
+  private async ask(
+    op: number,
+    payload: ArrayLike<number> = [],
     match?: (payload: number[]) => boolean,
+    timeoutMs = this.replyTimeoutMs,
     errors = true,
   ): Promise<number[] | null> {
-    const end = this.now() + (timeoutMs ?? this.replyTimeoutMs);
-    for (;;) {
-      const left = end - this.now();
-      if (left <= 0) break;
-      let m: Bytes | null;
-      try {
-        if (this.signal?.aborted) throw abortError(this.signal);
-        m = await this.port.recv(left, this.signal);
-      } catch (e) {
-        this.stale = true; // what was asked may still be answered
-        throw e;
-      }
-      if (m === null) continue;
-      const p = parse(m);
-      if (p === null) continue;
-      if (p.op === ERROR) {
-        const refused = p.payload.length ? (p.payload[0] as number) : null;
-        if (!errors && refused !== wantOp - REPLY) {
-          this.strays++;
-          continue;
-        }
-        throw new MonitorRefused(
-          `monitor error for op 0x${(wantOp - REPLY).toString(16)} (refused op ${refused === null ? "?" : refused})`,
-          refused,
-        );
-      }
-      if (p.op === wantOp) {
-        if (match && !match(p.payload)) {
-          this.strays++;
-          continue;
-        }
-        this.lastHeader = headerOf(m);
-        return p.payload;
-      }
-      if (p.op & REPLY) this.strays++; // a reply to something else (an echoed request isn't counted)
+    type Got = { payload: number[] } | { refused: number | null };
+    let got: Got | null;
+    try {
+      got = await this.line.ask<Got>(
+        Uint8Array.from(frame(op, payload)),
+        (m) => {
+          const p = parse(m);
+          if (p === null) return undefined;
+          if (p.op === ERROR) {
+            const refused = p.payload.length ? (p.payload[0] as number) : null;
+            if (errors || refused === op) return { refused };
+            this.strays++;
+            return undefined;
+          }
+          if (p.op === (op | REPLY)) {
+            if (match && !match(p.payload)) {
+              this.strays++;
+              return undefined;
+            }
+            this.lastHeader = headerOf(m);
+            return { payload: p.payload };
+          }
+          if (p.op & REPLY) this.strays++; // a reply to something else (an echoed request isn't counted)
+          return undefined;
+        },
+        timeoutMs,
+      );
+    } catch (e) {
+      this.stale = true; // what was asked may still be answered
+      throw e;
     }
-    this.stale = true;
-    return null;
+    if (got === null) {
+      this.stale = true;
+      return null;
+    }
+    if ("refused" in got) {
+      throw new MonitorRefused(`monitor error for op 0x${op.toString(16)} (refused op ${got.refused === null ? "?" : got.refused})`, got.refused);
+    }
+    return got.payload;
   }
 
   /** After a timeout: one ping, and everything before its reply read past (never a request sent again). */
   private async resync(): Promise<void> {
     if (!this.stale) return;
-    this.port.drain();
-    this.send(PING);
     let p: number[] | null;
     try {
-      p = await this.awaitReply(PING | REPLY, undefined, undefined, false);
+      p = await this.ask(PING, [], undefined, undefined, false);
     } catch (e) {
       if (!(e instanceof MonitorRefused)) throw e;
       p = []; // it named our ping: in step again
@@ -285,6 +268,12 @@ export class SR18 {
     this.stale = false;
   }
 
+  /** The session has asked the unit who it is, and this is what it said (null: it is gone, or was never asked). */
+  heard(answer: PingState | null): void {
+    this.answered = answer?.state === "ok";
+    this.stale = answer === null;
+  }
+
   // -- the monitor
   /**
    * One ping, three ways: ok (the V2.07 monitor answered: version and signature), error (an ERROR reply came back,
@@ -292,13 +281,11 @@ export class SR18 {
    */
   pingState(timeoutMs: number = PING_TIMEOUT_MS): Promise<PingState> {
     return this.exclusive(async () => {
-      this.port.drain();
-      this.send(PING);
       let p: number[] | null;
       this.answered = false;
       try {
         // after a timeout an ERROR for another op is a late one: read past
-        p = await this.awaitReply(PING | REPLY, timeoutMs, undefined, !this.stale);
+        p = await this.ask(PING, [], undefined, timeoutMs, !this.stale);
       } catch (e) {
         if (e instanceof MonitorRefused) {
           this.stale = false;
@@ -408,10 +395,8 @@ export class SR18 {
       const n = Math.min(MON_MAX_PEEK, length - got);
       const a = addr + got;
       await this.resync();
-      this.port.drain();
-      this.send(PEEK, [...v7(a, 5), ...v7(n, 2)]);
       // a reply for another address or length is a stray (a late one, or a duplicate): skipped, counted
-      const p = await this.awaitReply(PEEK | REPLY, undefined, (q) => fromV7(q.slice(0, 5)) === a && fromV7(q.slice(5, 7)) === n);
+      const p = await this.ask(PEEK, [...v7(a, 5), ...v7(n, 2)], (q) => fromV7(q.slice(0, 5)) === a && fromV7(q.slice(5, 7)) === n);
       if (p === null) throw new SR18Error(`no peek reply for ${hex(a)} (+${n})`);
       const data = fromNibbles(p.slice(7)).subarray(0, n);
       if (data.length === 0) throw new SR18Error(`peek ${hex(a)}: the reply carries no data`); // else: forever
@@ -484,9 +469,7 @@ export class SR18 {
       const a = addr + done;
       await this.resync();
       if (SR18.counts(a, chunk.length)) this.pokesSinceCall++;
-      this.port.drain();
-      this.send(POKE, [...v7(a, 5), ...v7(chunk.length, 2), ...nibbles(chunk)]);
-      const p = await this.awaitReply(POKE | REPLY, undefined, (q) => fromV7(q.slice(0, 5)) === a); // another address: a stray
+      const p = await this.ask(POKE, [...v7(a, 5), ...v7(chunk.length, 2), ...nibbles(chunk)], (q) => fromV7(q.slice(0, 5)) === a); // another address: a stray
       if (p === null) throw new SR18Error(`no poke reply for ${hex(a)} (+${chunk.length})`);
       let sum = 0;
       for (const b of chunk) sum += b;
@@ -500,44 +483,19 @@ export class SR18 {
   }
 
   /**
-   * For a page that is going away (the tab closing) only: one poke of at most 48 bytes, then a call, sent at once,
-   * without the request queue and without waiting for replies no one will read. Every check a poke gets still
-   * applies (the 32-bit address, the core MMRs, the app's data block, the allow-list, the 6-poke rule), and nothing
-   * goes to a real unit that hasn't answered as V2.07 or over an ended connection. The driver is left stale, so a
-   * page that stays after all reads past those two replies before its next request. False when nothing was sent.
-   */
-  pokeAndCallAtOnce(addr: number, data: ArrayLike<number>, target: number): boolean {
-    if (this.signal?.aborted) return false;
-    if (this.requireAnswer && !this.answered) return false;
-    const bytes = Uint8Array.from(data);
-    if (bytes.length === 0 || bytes.length > MON_MAX_POKE) {
-      throw new TransportRefused(`poke ${hex(addr)} (+${bytes.length}): 1 to ${MON_MAX_POKE} bytes at once. Refused.`);
-    }
-    this.checkPoke(addr, bytes.length);
-    this.checkCount(addr, bytes.length);
-    refuseCoreMmr(target, 1, "call");
-    this.send(POKE, [...v7(addr, 5), ...v7(bytes.length, 2), ...nibbles(bytes)]);
-    this.send(CALL, v7(target, 5));
-    this.pokesSinceCall = 0;
-    this.stale = true;
-    return true;
-  }
-
-  /**
    * For a page that is going away (the tab closing) only: pokes of one byte each into the idle key bytes, sent at
    * once, without the request queue and without waiting for replies no one will read (the keys a page let go of as
    * it closed). Every check a poke gets still applies, and nothing goes to a real unit that hasn't answered as V2.07
-   * or over an ended connection. The driver is left stale. False when nothing was sent.
+   * The driver is left stale. False when nothing was sent.
    */
   pokesAtOnce(writes: ReadonlyArray<readonly [number, number]>): boolean {
-    if (this.signal?.aborted) return false;
     if (this.requireAnswer && !this.answered) return false;
     if (!writes.length) return false;
     for (const [addr] of writes) {
       if (!(addr >= IDLE && addr < IDLE + 8)) throw new TransportRefused(`poke ${hex(addr)} at once: only the idle key bytes. Refused.`);
       this.checkPoke(addr, 1);
     }
-    for (const [addr, b] of writes) this.send(POKE, [...v7(addr, 5), ...v7(1, 2), ...nibbles([b & 0xff])]);
+    for (const [addr, b] of writes) this.line.sendNow(Uint8Array.from(frame(POKE, [...v7(addr, 5), ...v7(1, 2), ...nibbles([b & 0xff])])));
     this.stale = true;
     return true;
   }
@@ -545,10 +503,8 @@ export class SR18 {
   /** Its reply carries no address, so after any timeout `resync` runs first; a call is never sent again by itself. */
   private async callNow(target: number): Promise<number> {
     await this.resync();
-    this.port.drain();
-    this.send(CALL, v7(target, 5));
     this.pokesSinceCall = 0;
-    const p = await this.awaitReply(CALL | REPLY);
+    const p = await this.ask(CALL, v7(target, 5));
     if (p === null) throw new SR18Error(`no call reply from ${hex(target)}`);
     return fromV7(p.slice(0, 5));
   }
@@ -592,35 +548,5 @@ export class SR18 {
       if (restore && cur !== null && cur !== 0) await this.selectBankNow(0);
     }
     return out;
-  }
-}
-
-// ---- after power-on ---------------------------------------------------------------------------------------------
-export const MONITOR_WARMUP_MS = 60_000; // pings before giving up (a unit just power-cycled can take a while)
-export const PING_INTERVAL_MS = 3_000;
-
-export interface WaitOptions {
-  warmupMs?: number;
-  intervalMs?: number;
-  signal?: AbortSignal;
-  now?: () => number;
-  wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
-  /** After each ping: its result and the seconds left. */
-  onTry?: (state: PingState, leftMs: number) => void;
-}
-
-/**
- * Ping until the V2.07 monitor answers or `warmupMs` pass, `intervalMs` apart: the step after a firmware update,
- * to show V2.07 took (jtx-remote `sr18_writer.wait_for_monitor`). Returns the last ping's state.
- */
-export async function waitForMonitor(unit: SR18, opts: WaitOptions = {}): Promise<PingState> {
-  const now = opts.now ?? (() => performance.now());
-  const wait = opts.wait ?? sleep;
-  const end = now() + (opts.warmupMs ?? MONITOR_WARMUP_MS);
-  for (;;) {
-    const state = await unit.pingState();
-    opts.onTry?.(state, Math.max(0, end - now()));
-    if (state.state === "ok" || now() > end) return state;
-    await wait(opts.intervalMs ?? PING_INTERVAL_MS, opts.signal);
   }
 }

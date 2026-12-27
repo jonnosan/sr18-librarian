@@ -15,7 +15,7 @@ import {
 } from "../src/core/monitor";
 import { CALL, ERROR, MON_MAX_PEEK, MON_MAX_POKE, PEEK, PING, PING_TIMEOUT_MS, POKE, REPLY } from "../src/core/wire";
 import { MON_SIG, MON_VER } from "../src/sim/sim";
-import { cableTest } from "../src/core/selftest";
+import { cableTest } from "../src/jobs/cable";
 import { SimSR18 } from "../src/sim/sim";
 import {
   APP_DATA,
@@ -45,7 +45,7 @@ import {
   STAGE,
 } from "../src/write/stub";
 import { createHash } from "node:crypto";
-import { vector } from "./helpers";
+import { driver, vector } from "./helpers";
 import { PIECE_READ, READ_TRIES } from "../src/rom/dumprom";
 import { NUM_BANKS } from "../src/rom/dumpstore";
 import { HDR, MULTISAMPLES, PATTERNS, PROGRAMS, REC, SAMPLES, SONGS, TOC_AT } from "../src/rom/soundrom";
@@ -53,7 +53,7 @@ import { BANK, DESC, FF_PAGE_AT, FW_CODE_V2, NOR_END, OP_NOR_HASH, OP_VERSION, V
 
 function unit(opts: ConstructorParameters<typeof SimSR18>[0] = {}) {
   const sim = new SimSR18({ record: true, ...opts });
-  const d = new SR18(sim, { now: () => sim.clock.t * 1000 });
+  const d = driver(sim, { now: () => sim.clock.t * 1000 });
   return { sim, d };
 }
 
@@ -119,13 +119,13 @@ describe("transport limits", () => {
         else send(m);
       },
     });
-    const d = new SR18(port, { now: () => sim.clock.t * 1000 });
+    const d = driver(port, { now: () => sim.clock.t * 1000 });
     await expect(d.peek(0x1f4000, 4)).rejects.toThrow(/no data/);
   });
 
   it("guard off: the sim records the broken rule instead", async () => {
     const sim = new SimSR18({ strict: false });
-    const d = new SR18(sim, { now: () => sim.clock.t * 1000, guard: false, replyTimeoutMs: 50 });
+    const d = driver(sim, { now: () => sim.clock.t * 1000, guard: false, replyTimeoutMs: 50 });
     for (let i = 0; i < 6; i++) await d.poke(0x1f4000, [i]);
     await d.poke(0x1f4000, [9]); // stored and answered, as the unit does
     expect(sim.violations).toHaveLength(1);
@@ -155,7 +155,7 @@ describe("one request at a time", () => {
       listen: sim.listen.bind(sim),
       close: () => {},
     };
-    const d = new SR18(watched, { now: () => sim.clock.t * 1000 });
+    const d = driver(watched, { now: () => sim.clock.t * 1000 });
     const [a, b, c, e] = await Promise.all([
       d.peek(channelAddr("drums"), 1),
       d.pingState(),
@@ -231,28 +231,25 @@ describe("the Demo unit", () => {
   });
 });
 
-describe("cable self-test against the Demo unit", () => {
-  const now = async () => {};
+describe("cable test against a simulated unit", () => {
+  const port = (sim: SimSR18, twice = false) => ({ name: "sim", send: (m: Uint8Array) => (sim.send(m), void (twice && sim.send(m))), listen: (f: (m: Uint8Array) => void) => sim.listen(f), close: () => undefined });
   it("THRU off: no echo", async () => {
-    expect((await cableTest(new SimSR18({ os: "1.02" }), { wait: now })).verdict).toBe("none");
+    expect((await cableTest(port(new SimSR18({ os: "1.02" })), { waitMs: 1 })).verdict).toBe("none");
   });
   it("THRU on: one echo", async () => {
-    const r = await cableTest(new SimSR18({ os: "1.02", thru: true }), { wait: now });
-    expect(r).toMatchObject({ verdict: "one", echoes: 1, others: 0 });
+    expect(await cableTest(port(new SimSR18({ os: "1.02", thru: true })), { waitMs: 1 })).toMatchObject({ verdict: "one", echoes: 1, others: 0 });
   });
   it("a loop: more than one", async () => {
-    const sim = new SimSR18({ os: "1.02", thru: true });
-    const loop = { ...sim, label: "loop", send: (m: ArrayLike<number>) => { sim.send(m); sim.send(m); }, recv: sim.recv.bind(sim), drain: sim.drain.bind(sim), listen: sim.listen.bind(sim), close: () => {} };
-    expect((await cableTest(loop, { wait: now })).verdict).toBe("loop");
+    expect((await cableTest(port(new SimSR18({ os: "1.02", thru: true }), true), { waitMs: 1 })).verdict).toBe("loop");
   });
 });
 
 describe("a real unit's connection: pings only until it answers, nothing after it ends", () => {
   it("requireAnswer: every request but a ping is held back until a ping answers as V2.07", async () => {
     const sim = new SimSR18({ record: true });
-    const d = new SR18(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200, requireAnswer: true });
+    const d = driver(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200, requireAnswer: true });
     await expect(d.peek(SCREEN, 4)).rejects.toThrow(TransportRefused);
-    await expect(d.poke(BUF, [1])).rejects.toThrow(/Press Check unit first/);
+    await expect(d.poke(BUF, [1])).rejects.toThrow(/nothing but a question/);
     await expect(d.call(FW_CODE)).rejects.toThrow(TransportRefused);
     await expect(d.identify()).rejects.toThrow(TransportRefused);
     await expect(d.readFlash(0, 4)).rejects.toThrow(TransportRefused);
@@ -264,7 +261,7 @@ describe("a real unit's connection: pings only until it answers, nothing after i
 
   it("a ping that isn't answered closes the gate again", async () => {
     const sim = new SimSR18({ os: "1.02" });
-    const d = new SR18(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200, requireAnswer: true });
+    const d = driver(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200, requireAnswer: true });
     expect((await d.pingState()).state).toBe("silent");
     expect(d.answered).toBe(false);
     await expect(d.peek(SCREEN, 4)).rejects.toThrow(TransportRefused);
@@ -273,7 +270,7 @@ describe("a real unit's connection: pings only until it answers, nothing after i
   it("an ended connection (its signal aborted) sends nothing more", async () => {
     const sim = new SimSR18({ record: true });
     const ctl = new AbortController();
-    const d = new SR18(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200, signal: ctl.signal });
+    const d = driver(sim, { now: () => sim.clock.t * 1000, replyTimeoutMs: 200, signal: ctl.signal });
     await d.peek(SCREEN, 4);
     const n = sim.transcript.length;
     ctl.abort(new Error("the MIDI port was unplugged"));
