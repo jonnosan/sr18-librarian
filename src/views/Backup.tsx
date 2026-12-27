@@ -5,8 +5,8 @@ import { FilePick } from "jtx-panel-kit/app/FilePick";
 import { PortPicker } from "jtx-panel-kit/view/PortPicker";
 import { saveFile } from "jtx-panel-kit/files/save";
 import { dumpSyx } from "../core/capture";
-import { demoDump } from "../demo";
-import { DEMO_SPEEDUP, UNIT_RATE } from "../jobs/backup";
+import { DEMO_LABEL, demoDump } from "../demo";
+import { BROKEN_IMPORT, DEMO_SPEEDUP, UNIT_RATE } from "../jobs/backup";
 import { putBackWord } from "../jobs/soundrom";
 import { MIN_PER_SECTOR } from "../plan/slots";
 import { BANK_BYTES, type DumpStatus, NUM_BANKS } from "../rom/dumpstore";
@@ -54,10 +54,16 @@ function Banks({ status, now }: { status: DumpStatus; now: number }) {
   );
 }
 function RomBackup({ t, go }: View) {
-  const { m, files, backup: b, asking } = t, folder = useRef<HTMLInputElement>(null), s = b.running && b.progress ? b.progress.status : files.status, whole = files.status?.done === NUM_BANKS, demo = m.mode === "demo";
-  const p = b.running ? b.progress : null, some = b.stored > 0 || !!files.status?.sums, off = b.running || !!b.busy, e = b.end;
+  const { m, files, backup: b, asking } = t, folder = useRef<HTMLInputElement>(null), s = b.running && b.progress ? b.progress.status : files.status, whole = files.status?.done === NUM_BANKS, torn = files.torn && !b.running, holds = !b.running && !b.busy ? m.link.holds : null, demo = m.mode === "demo";
+  const p = b.running ? b.progress : null, some = b.stored > 0 || !!files.status?.sums, off = b.running || !!b.busy, shut = off || !!holds, e = b.end, kept = files.kept, { label } = m;
   const remove = async () => {
-    if (await asking.ask({ lines: [`Delete the ROM backup “${m.label}” from this browser?`, "It took about 8 hours to make, and it is the only way back after a write. Save it as a file first if you may want it again."], yes: "Delete it", no: "Keep it" })) void b.remove();
+    const beside = [kept.dumps.length && "the patterns, songs and Drum Sets that you saved", kept.drumsets && "the Drum Sets that were written", kept.notes && "the notes of the writes"].filter(Boolean).join(", ");
+    if (await asking.ask({ lines: [`Delete the ROM backup “${label}” from this browser?`, "It took about 8 hours to make, and it is the only way back after a write. Save it as a file first if you may want it again.", ...(beside ? [`Only the ROM backup goes. What else lies here under this name stays: ${beside}.`] : [])], yes: "Delete it", no: "Keep it" })) void b.remove(label);
+  };
+  const removeAll = async () => {
+    const what = [some && "the ROM backup (about 8 hours to make, and the only way back after a write)", ...kept.dumps.map((n) => `your patterns, songs and Drum Sets, saved as ${n}`),
+      kept.drumsets && `${kept.drumsets} Drum Set${kept.drumsets === 1 ? "" : "s"} that ${kept.drumsets === 1 ? "was" : "were"} written, with your samples in ${kept.drumsets === 1 ? "it" : "them"}`, kept.notes && "the notes of how far a write got"].filter(Boolean);
+    if (await asking.ask({ lines: [`Delete everything that this browser keeps for “${label}”?`, `These go: ${what.join("; ")}.`, "Save as files what you may want again. The .tar file of the ROM backup holds only the ROM backup."], yes: "Delete all of it", no: "Keep it" })) void b.remove(label, "all");
   };
   const pickFolder = () => {
     const pick = folderPicker();
@@ -77,30 +83,33 @@ function RomBackup({ t, go }: View) {
       <p class="mute">One backup for each unit: banks differ between units and firmware. If you have more than one SR-18, give each its own name.</p>
       {s && <Banks status={s} now={p?.bank ?? -1} />}
       <p id="backup-state" role="status">{p && p.ms > 2000 && `${((p.got * 1000) / p.ms / 1024).toFixed(2)} KB/s · `}{mb(b.stored)} of 32 MB{!whole && ` · ${b.running ? "" : "about "}${b.left} left`}{p && ` · ${p.checked} sector${p.checked === 1 ? "" : "s"} checked against the unit's own sum${p.rereads ? `, ${p.rereads} read again` : ""}`}</p>
-      {b.running && <p><b>Don't play the unit, and send it no other MIDI.</b> Leave this tab open: the page keeps the computer awake. If it stops, it goes on from there next time.</p>}
+      {b.running && <p><b>Don't play the unit, and send it no other MIDI.</b> Keep this tab in front. {b.awake ? "While it is in front, the page keeps the computer awake." : <span id="may-sleep">This browser doesn't let the page keep the computer awake just now, so turn off sleep in the computer's settings.</span>} If it stops, it goes on from there next time.</p>}
       <div class="row">
-        {b.running ? <button id="backup-pause" onClick={() => b.pause()}>Pause</button> : !whole && <button class="main" id="backup-start" disabled={off || !!whyNot(m)} onClick={() => void b.start()}>{b.stored ? "Go on with the backup" : "Start the backup"}</button>}
+        {b.running ? <button id="backup-pause" onClick={() => b.pause()}>Pause</button> : !whole && !torn && <button class="main" id="backup-start" disabled={off || !!whyNot(m)} onClick={() => void b.start()}>{b.stored ? "Go on with the backup" : "Start the backup"}</button>}
         {whole && <button id="backup-tar" class={files.ok ? "main" : ""} disabled={off} onClick={() => void b.giveTar()}>Save as a .tar file</button>}
         {whole && folderPicker() && <button id="backup-folder" disabled={off} onClick={() => void b.giveFolder()}>Save as a folder</button>}
       </div>
-      {!whole && !b.running && <Waits m={m} />}
+      {torn && <p class="bad" id="backup-torn">{BROKEN_IMPORT}</p>}
+      {!whole && !torn && !b.running && <Waits m={m} />}
       {e?.end === "paused" && <p id="backup-end">Paused. It goes on where it stopped, also another day.</p>}
       {e?.end === "stopped" && (e.playing ? <Playing t={t} what="Stopped." retry={() => void b.start()} /> : <p class="bad" id="backup-end" role="alert">{e.why}</p>)}
       {b.busy && <p class="busy" role="status">{b.busy}</p>}
       <Line said={b.said} id="backup-said" />
       {whole && !b.running && <div id="backup-whole">
         <p class={files.ok ? "good" : "bad"}>{files.ok ? "✓ Whole and checked: all 32 banks match their sums." : files.safety ? safetyText(files.safety) : "All 32 banks are in. They are being checked…"}</p>
-        {!files.status?.sums && <button id="backup-sums" disabled={off} onClick={() => void b.sums()}>Write the file with the sums (SHA256SUMS)</button>}
+        {!files.status?.sums && <button id="backup-sums" disabled={shut} onClick={() => void b.sums()}>Write the file with the sums (SHA256SUMS)</button>}
         {files.ok && <p>Next: <LinkTo onClick={() => go("backup", "usermem")}>save your patterns, songs and Drum Sets</LinkTo>, and then your own samples in <LinkTo onClick={() => go("drumsets")}>Drum Sets</LinkTo>.</p>}
       </div>}
       {!b.running && <Fold id="backup-files" name="Bring in a backup, or delete this one">
         <p>One that was saved from this page, or made by jtx-remote. Every bank is checked first. It then takes the place of this browser's backup of “{m.label}”.</p>
         <div class="row">
-          <button id="import-folder" disabled={off} onClick={pickFolder}>Bring in a folder</button>
-          <FilePick id="import-tar" accept=".tar,application/x-tar" off={off} take={(f) => void b.takeTar(f)}>Bring in a .tar file</FilePick>
+          <button id="import-folder" disabled={shut} onClick={pickFolder}>Bring in a folder</button>
+          <FilePick id="import-tar" accept=".tar,application/x-tar" off={shut} take={(f) => void b.takeTar(f)}>Bring in a .tar file</FilePick>
           <input ref={folder} id="import-files" class="hide" type="file" tabIndex={-1} aria-hidden="true" {...({ webkitdirectory: "" } as object)} onChange={(ev) => { const f = ev.currentTarget.files; if (f?.length) { const got = fromFileList(f); void b.takeFolder(() => got); } ev.currentTarget.value = ""; }} />
-          {some && <button id="backup-remove" disabled={off} onClick={() => void remove()}>Delete this backup from the browser…</button>}
+          {some && <button id="backup-remove" disabled={shut} onClick={() => void remove()}>Delete this backup from the browser…</button>}
+          {files.labels.includes(label) && (kept.dumps.length > 0 || kept.drumsets > 0 || kept.notes) && <button id="remove-all" disabled={shut} onClick={() => void removeAll()}>Delete everything kept for “{label}”…</button>}
         </div>
+        {holds && <p class="mute waits" id="files-wait">Waits: {holds}. The backup stays as it is meanwhile.</p>}
         <p id="factory-dump">No backup of your own? A dump of the factory sound ROM (SOUNDROM V1.06d) is kept at the <Out to={LINKS.soundRom}>Internet Archive</Out>. Bring in its .tar here. It is the factory sound ROM, not your own unit's: if your unit shows another SOUNDROM version (SYSTEM SETUP held at power-on), it isn't the same.</p>
       </Fold>}
     </section>
@@ -110,7 +119,7 @@ function RomBackup({ t, go }: View) {
 /** Saving the patterns, songs and Drum Sets. `bare`: inside another part of the page. */
 export function SaveMine({ t, bare }: { t: Tasks; bare?: boolean }) {
   const { m, capture: c } = t, d = c.last?.dump, elsewhere = !!m.link.holds && !c.listening, none = m.mode === "none" || !!m.link.elsewhere || !!m.link.hushed;
-  useTasks(c);
+  useTasks(c, t.files);
   return (
     <div class="save-mine">
       {!bare && <p>The SR-18 can send all its patterns, songs and Drum Sets out of its MIDI OUT. This page listens and keeps them as a .syx file. Nothing is sent to the unit, and it works on the original firmware too. <Tag of="capture.send-out" /></p>}
@@ -123,16 +132,22 @@ export function SaveMine({ t, bare }: { t: Tasks; bare?: boolean }) {
       {c.why && <p class="bad" role="alert">{c.why}</p>}
       {c.last && d && <div id="captured">
         <p class={d.complete ? "good" : "bad"}>{d.complete ? `✓ Captured ${d.at.toLocaleString()}: ${d.packets} packets, as many as the unit says it sent.` : `Not whole: ${d.packets} packets came, the unit says ${d.endCount}${d.badPackets ? `, and ${d.badPackets} were damaged` : ""}. Do it again.`}</p>
-        {d.complete && c.last.kept !== null && <p>{c.last.kept ? "It is kept in this browser too." : <><b>This browser didn't keep it.</b> Save the file now.</>}</p>}
-        {d.versions.length > 0 && <p class="mute">Its header names {d.versions.join(" and ")}: the firmware, then the sound ROM.{m.mode === "demo" && " The demo unit's is made up and always names V1.02."}</p>}
+        {c.last.label !== m.label && <p class="unknown" id="captured-of">It is from “{c.last.label}”, not from “{m.label}”. The page doesn't write it to this one.</p>}
+        {d.complete && c.last.kept !== null && (!c.last.kept || t.files.dumps.includes(captureName(d))) && <p>{c.last.kept ? "It is kept in this browser too." : <><b>This browser didn't keep it.</b> Save the file now.</>}</p>}
+        {d.versions.length > 0 && <p class="mute">Its header names {d.versions.join(" and ")}: the firmware, then the sound ROM.{c.last.label === DEMO_LABEL && " The demo unit's is made up and always names V1.02."}</p>}
         <button id="save-syx" onClick={() => saveFile(captureName(d), dumpSyx(d))}>Save the .syx file</button>
       </div>}
     </div>
   );
 }
 function Mine({ t }: View) {
-  const { m, files, capture, restore: r } = t, got = capture.whole, off = !!r.writing, c = r.checked, at = r.source;
+  const { m, files, capture, restore: r, backup, asking } = t, got = capture.whole, off = !!r.writing, c = r.checked, at = r.source;
   useTasks(r);
+  const drop = async (name: string) => {
+    const { label } = m;
+    if (await asking.ask({ lines: [`Delete ${name} from this browser?`, "It holds the patterns, songs and Drum Sets as they were on that day. Save it as a file first if you may want it again."], yes: "Delete it", no: "Keep it" })) (void backup.remove(label, { dump: name }), at?.from === "kept" && at.name === name && r.set({ source: null, checked: null }));
+  };
+  const save = async (name: string) => saveFile(name, await m.stores.open(m.label).read(name));
   const one = (id: string, on: boolean, choose: () => void, text: ComponentChildren) => <label class="opt" key={id}><input type="radio" name="mine" id={id} checked={on} disabled={off} onChange={choose} /> {text}</label>;
   return (
     <section class="card" id="usermem">
@@ -142,7 +157,8 @@ function Mine({ t }: View) {
       <h3 id="restore">Write them back <Tag of="restore.user-memory" /></h3>
       <p>Writes a saved copy into the unit in place of every pattern, song and Drum Set there, and reads it back. The unit takes it up the next time it is switched on.</p>
       {got && one("mine-captured", at?.from === "captured", () => void r.choose({ from: "captured" }), <>The one from this visit ({got.dump.at.toLocaleString()}, {got.dump.packets} packets)</>)}
-      {files.dumps.map((n) => one(`mine-${n}`, at?.from === "kept" && at.name === n, () => void r.choose({ from: "kept", name: n }), <>Kept in this browser: <code>{n}</code></>))}
+      {files.dumps.map((n) => <div class="row kept" key={n}>{one(`mine-${n}`, at?.from === "kept" && at.name === n, () => void r.choose({ from: "kept", name: n }), <>Kept in this browser: <code>{n}</code></>)}
+        <button class="small" aria-label={`Save ${n} as a file`} onClick={() => void save(n)}>Save</button><button class="small" aria-label={`Delete ${n}`} disabled={off || !!backup.busy || !!m.link.holds} onClick={() => void drop(n)}>Delete…</button></div>)}
       <FilePick id="mine-file" accept=".syx,application/octet-stream" off={off} take={(f) => void f.arrayBuffer().then((b) => r.choose({ from: "file", name: f.name, bytes: new Uint8Array(b) }))}>{got || files.dumps.length ? "Or choose a .syx file" : "Choose a .syx file"}</FilePick>
       {c && "refused" in c && <p class="bad" id="mine-refused" title={c.detail} role="alert">{c.refused}</p>}
       {c && !("refused" in c) && <>

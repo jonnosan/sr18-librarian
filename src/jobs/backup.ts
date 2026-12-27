@@ -6,15 +6,16 @@
  */
 import { NoAnswer, Refused } from "jtx-panel-kit/core/session";
 import { sleep } from "jtx-panel-kit/core/timer";
-import { BANK_BYTES, type DumpStatus, NUM_BANKS, SUMS, dumpStatus } from "../rom/dumpstore";
+import { BANK_BYTES, type DumpStatus, NUM_BANKS, SUMS, dumpStatus, isBankBin, isBankPart } from "../rom/dumpstore";
 import { DumpError, DumpPaused, type DumpProgress, dumpRom } from "../rom/dumprom";
 import { letGoOf, persistStorage, withFiles } from "../rom/files";
 import { sumsText } from "../rom/sums";
-import { type ImportResult, type PickedFile, importDump } from "../rom/transfer";
+import { ImportCut, type ImportResult, type PickedFile, importDump, importLeft, settleImport } from "../rom/transfer";
 import { UnitPlaying, refuseIfPlaying } from "../write/panel";
 import { running } from "../write/stub";
 import { errorText } from "../unit";
 import { buildOf } from "../core/builds";
+import type { DumpStore } from "../rom/dumpstore";
 import { type Place, breathe, storeOf } from "./job";
 
 export const TOTAL = NUM_BANKS * BANK_BYTES;
@@ -41,7 +42,11 @@ export type BackupEnd =
   /** `playing`: the unit was playing, so nothing read since the last check counts */
   | { end: "stopped"; why: string; playing?: boolean };
 
-export const BUSY_FILES = "Another tab of this page is using the unit or its backup. Close it, or finish there.";
+export const BUSY_FILES = "Another tab of this page is using the unit or its backup. Disconnect there, or close that tab.";
+/** SHA256SUMS is written last by a backup and first by version 1's import, so sums without all the banks are what is left of such an import: banks of
+ *  another unit, perhaps. A backup that went on from there would be a mix, with sums of its own that fit. */
+export const brokenImport = (s: DumpStatus): boolean => s.sums && s.done < NUM_BANKS;
+export const BROKEN_IMPORT = "What lies here is a part of a backup that was brought in, and not one that was read from this unit. So the page doesn't go on with it: bring that backup in again, or delete this part and make a backup from the beginning.";
 
 /** Seconds left for what isn't in yet: at the rate of this run once it is known. */
 export function secondsLeft(p: BackupProgress | null, stored: number, demo: boolean): number {
@@ -61,7 +66,10 @@ export async function backUp(p: Place, o: { progress(b: BackupProgress): void; s
       // after each sector's hash. A stop leaves the sector in the .part; going on checks it on the unit again.
       await refuseIfPlaying(d);
       await persistStorage();
-      const s = await dumpStatus(store), t = { checked: 0, rereads: 0 };
+      await settleImport(store);
+      const s = await dumpStatus(store);
+      if (brokenImport(s)) return { end: "stopped", why: BROKEN_IMPORT };
+      const t = { checked: 0, rereads: 0 };
       let painted = 0;
       const progress = async (q: DumpProgress) => {
         const e = q.event;
@@ -114,28 +122,72 @@ export async function backUp(p: Place, o: { progress(b: BackupProgress): void; s
   }
 }
 
-/** Run `fn`, which writes the backup's files, with other tabs kept out. `held`: this tab has the unit, and with it the files. */
-async function filing<T>(p: Pick<Place, "stores" | "label">, held: boolean, fn: () => Promise<T>): Promise<T | "busy"> {
+/** Whose files, and who may touch them: the page's model. */
+export interface FilesPlace extends Pick<Place, "stores" | "label"> {
+  /** this tab has the unit, and with it the files */
+  holdsFiles: boolean;
+  /** what has the unit just now, in words, or null: it may be reading the backup, or have its notes beside it */
+  holds: string | null;
+  /** From now until the returned function is called no job begins, and no other unit is connected */
+  keepFiles(why: string): () => void;
+}
+export const waitFor = (job: string) => `${job}. Wait until that has ended, or stop it first.`;
+/** Not done, and why. */
+export class FilesBusy extends Error {}
+
+/** Run `fn`, which writes the backup's files, with everybody else kept out: other tabs, and this one's own jobs. */
+async function filing<T>(p: FilesPlace, why: string, fn: (store: DumpStore) => Promise<T>): Promise<T> {
+  if (p.holds) throw new FilesBusy(waitFor(p.holds));
+  const store = p.stores.open(p.label), run = () => fn(store), free = p.keepFiles(why);
   try {
-    return held ? await fn() : await withFiles(fn);
+    const r = p.holdsFiles ? await run() : await withFiles(run);
+    if (r === "busy") throw new FilesBusy("another tab of this page is using the unit or its backup. Disconnect there, or close that tab.");
+    return r;
   } finally {
-    await letGoOf(p.stores.open(p.label));
+    await letGoOf(store);
+    free();
   }
 }
 
-/** Take a backup made elsewhere in place of this browser's, once all of it is checked. */
-export async function importBackup(p: Pick<Place, "stores" | "label">, held: boolean, files: PickedFile[], progress?: (done: number, total: number) => void): Promise<ImportResult> {
-  const r = await filing(p, held, () => importDump(files, p.stores.open(p.label), progress));
-  if (r === "busy") return { ok: false, why: BUSY_FILES };
-  await persistStorage();
-  return r.ok ? r : { ...r, why: r.why.replace(/ Carry on in Backup & restore: it resumes where it stopped\./, " Choose a folder with all 32 banks, or make the backup here.") };
+/** Take a backup made elsewhere in place of this browser's, once all of it is checked and copied. */
+export async function importBackup(p: FilesPlace, files: PickedFile[], progress?: (done: number, total: number) => void): Promise<ImportResult> {
+  const before = (await dumpStatus(p.stores.open(p.label))).bytes > 0;
+  try {
+    const r = await filing(p, "a backup is being brought in", (store) => importDump(files, store, progress));
+    await persistStorage();
+    return r.ok ? r : { ...r, why: r.why.replace(/ Carry on in Backup & restore: it resumes where it stopped\./, " Choose a folder with all 32 banks, or make the backup here.") };
+  } catch (e) {
+    if (e instanceof FilesBusy) return { ok: false, why: e.message };
+    const why = /space|quota/i.test(errorText(e)) ? "This browser has no room left for it: 32 MB more are needed, also where it takes another backup's place." : errorText(e).replace(/\.?$/, ".");
+    return { ok: false, why: !(e instanceof ImportCut) ? `${why} ${before ? "The backup that was here is as it was." : "Nothing of it is kept here."}`
+      : `${why} The copy in this browser is whole, but it isn't all in its place yet. The page goes on with that by itself: look below what is here now.` };
+  }
+}
+/** What a cut-off import left, put right, if nobody else has the files. Whether nothing is left of it. */
+export async function tidyImport(p: FilesPlace): Promise<boolean> {
+  if (!(await importLeft(p.stores.open(p.label)))) return true;
+  return filing(p, "a backup is being put in its place", settleImport).then(() => true, () => false);
 }
 /** All 32 banks are in but SHA256SUMS is not (the tab closed between the last bank and the sums): write it. */
-export async function writeSums(p: Pick<Place, "stores" | "label">, held: boolean): Promise<true | "busy"> {
-  const store = p.stores.open(p.label);
-  return filing(p, held, async () => (await store.put(SUMS, new TextEncoder().encode(await sumsText(store))), true as const));
+export const writeSums = (p: FilesPlace): Promise<void> =>
+  filing(p, "the sums are being written", async (store) => store.put(SUMS, new TextEncoder().encode(await sumsText(store))));
+
+/** What lies in this browser under the unit's name beside its ROM backup. */
+export interface Kept { dumps: string[]; drumsets: number; notes: boolean }
+export async function keptBeside(p: Pick<Place, "stores" | "label">): Promise<Kept> {
+  const names = await p.stores.open(p.label).list();
+  return { dumps: names.filter((n) => /^sr18-user-memory-.*\.syx$/.test(n)), drumsets: names.filter((n) => /^bank-build-.*\.tar$/.test(n)).length, notes: names.some((n) => n.endsWith("-journal.json")) };
 }
-/** Delete a backup from this browser. The page asks first. */
-export async function removeBackup(p: Pick<Place, "stores" | "label">, held: boolean): Promise<true | "busy"> {
-  return filing(p, held, async () => (await p.stores.removeLabel(p.label), true as const));
-}
+/** Delete the ROM backup from this browser, and nothing else that lies beside it: the saved patterns, the Drum Sets, the notes of a write. The page asks first. */
+export const removeBackup = (p: FilesPlace): Promise<void> =>
+  filing(p, "the backup is being deleted", async (store) => {
+    await settleImport(store);
+    // the sums last: whatever a cut leaves with them is never gone on with (`brokenImport`)
+    for (const name of await store.list()) if (isBankBin(name) || isBankPart(name)) await store.remove(name);
+    if ((await store.size(SUMS)) !== null) await store.remove(SUMS);
+    if (!(await store.list()).length) await p.stores.removeLabel(store.label);
+  });
+/** One saved copy of the patterns, songs and Drum Sets. */
+export const removeDump = (p: FilesPlace, name: string): Promise<void> => filing(p, "a saved copy is being deleted", (store) => store.remove(name));
+/** Everything under this name. */
+export const removeAll = (p: FilesPlace): Promise<void> => filing(p, "everything under this name is being deleted", () => p.stores.removeLabel(p.label));

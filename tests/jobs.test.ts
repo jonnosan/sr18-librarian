@@ -17,7 +17,7 @@ import { buildBank } from "../src/plan/bank";
 import { BANK_BYTES, DumpReader, MemoryStores, SUMS, binName } from "../src/rom/dumpstore";
 import { sumsText } from "../src/rom/sums";
 import { type Cable, breath, finished, pass, pretendTime, until } from "./cable";
-import { answered, page, browser, cable } from "./pages";
+import { answered, page, browser, cable, files } from "./pages";
 
 let open: Model[] = [];
 beforeEach(() => { pretendTime(); browser(); resetDemos(); open = []; unitWasOff(null); });
@@ -33,7 +33,7 @@ async function demo() {
     bank.set(rom.subarray(b * BANK_BYTES, (b + 1) * BANK_BYTES));
     await s.put(binName(b), bank);
   }
-  await finished(writeSums({ stores, label: "Demo unit" }, false));
+  await finished(writeSums(files(stores, "Demo unit")));
   expect(new TextDecoder().decode(await s.read(SUMS))).toBe(await sumsText(s));
   const m = new Model({ stores });
   open.push(m);
@@ -202,7 +202,7 @@ describe("the lists of sounds", () => {
   });
   it("a wrong folder is refused, and what is there stays", async () => {
     const { stores, s } = await demo(), was = await s.read(SUMS);
-    const r = await finished(importBackup({ stores, label: "Demo unit" }, false, [{ name: "bank_00.bin", bytes: async () => new Uint8Array(BANK_BYTES) }]));
+    const r = await finished(importBackup(files(stores, "Demo unit"), [{ name: "bank_00.bin", bytes: async () => new Uint8Array(BANK_BYTES) }]));
     expect(r).toMatchObject({ ok: false, why: expect.stringContaining("Choose a folder with all 32 banks") });
     expect(await s.read(SUMS)).toEqual(was);
   });

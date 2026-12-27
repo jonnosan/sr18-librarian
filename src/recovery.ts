@@ -39,6 +39,9 @@ export interface Rebuilt {
   sector: number;
   syx: Uint8Array;
   sha: string;
+  /** whose backup it is from */
+  label: string;
+  demo: boolean;
 }
 /** Rejects in words: no complete backup, or the Demo unit's for a real unit. */
 export async function rebuild(p: Place, sector: number): Promise<Rebuilt> {
@@ -55,12 +58,13 @@ export async function rebuild(p: Place, sector: number): Promise<Rebuilt> {
     }
     const syx = await buildSectorDownload(read, sector);
     checkSectorDownload(syx);
-    return { sector, syx, sha: await sha256(syx) };
+    return { sector, syx, sha: await sha256(syx), label: p.label, demo: p.demo };
   } finally {
     await letGoOf(store);
   }
 }
 
+const OTHER = "This sector was made for another unit, or under another name. Make it again.";
 export class Recovery {
   readonly job: SendJob;
   /** the unit is kept for it: its owner puts it in Download Ready, or sends, or has to switch it off */
@@ -69,10 +73,14 @@ export class Recovery {
   said = "";
   private readonly topics = new Topics<"state">();
   private hold: (() => void) | null = null;
-  private hush: { end(): void; still: Promise<void> } | null = null;
+  private hush: { is: string; end(): void; still: Promise<void> } | null = null;
   private powerOn = false;
   private fresh = false;
   private practice = false;
+  /** the unit it was begun for */
+  private place: Place | null = null;
+  /** from the click until the first block: the backup is looked at once more */
+  private looking = false;
 
   constructor(private readonly link: Link, private readonly speed = DEMO_SPEED) {
     this.job = new SendJob({ name: "sr18-recovery", blocks: RECOVERY_BLOCKS, firstWritten: 0, silent: true, parts: true, tell: () => this.tell() });
@@ -85,9 +93,14 @@ export class Recovery {
     this.settle();
     this.topics.tell("state");
   }
-  /** A recovery broke off, and the unit hasn't been off since: nothing may be sent to it, not even a question. */
+  /** A recovery broke off, and the real unit hasn't been off since: nothing may be sent to it, not even a question. Also while this tab
+   *  practises on the demo unit: that changes nothing in the real one. */
   get needsOff(): boolean {
-    return !this.practice && this.job.begun && !this.job.running && !this.fresh;
+    return this.job.begun && !this.fresh && !(this.job.running && !this.practice);
+  }
+  /** The same, of the unit that this is about just now. */
+  get mustGo(): boolean {
+    return !this.practice && this.needsOff;
   }
   /** Its owner says that the unit was switched off since. */
   wasOff(): void {
@@ -97,11 +110,13 @@ export class Recovery {
   }
 
   /** Keep the unit for it. False: something else has it (`said`). */
-  begin(p: Place): boolean {
+  begin(p: Place, b: Rebuilt): boolean {
     // hushed: an install broke off, or a sector, and the unit still holds a part of it
-    this.said = this.link.holds ? this.link.notNow(this.link.holds) : !p.demo && this.link.hushed ? `Not now: ${this.link.hushed}.` : "";
+    this.said = this.link.holds ? this.link.notNow(this.link.holds) : !p.demo && this.link.hushed ? `Not now: ${this.link.hushed}.`
+      : b.demo !== p.demo || b.label !== p.label ? OTHER : "";
     if (this.said) return this.tell(), false;
     this.practice = p.demo;
+    this.place = { ...p };
     this.job.use(!p.demo);
     this.job.reset();
     // A recovery rewrites a sound-ROM sector: going back to stock waits for a check that finds it all factory.
@@ -112,9 +127,21 @@ export class Recovery {
   }
   /** The unit's screen says Download Ready, by its owner's word: send. `demo`: into that unit, in place of the page's MIDI ports. */
   async send(b: Rebuilt, demo: DemoUnit | null): Promise<void> {
-    if (!this.open || this.job.running || this.needsOff) return;
-    if (!demo !== !this.practice) return void ((this.said = "Another unit was chosen: begin again."), this.tell());
+    const p = this.place;
+    if (!this.open || !p || this.job.running || this.looking || this.mustGo) return;
+    const no = (why: string) => void ((this.said = why), this.tell());
+    if (!demo !== !this.practice || b.demo !== p.demo || b.label !== p.label) return no(OTHER);
+    // the backup may be another one by now, or gone: what goes out must be what it holds
+    this.looking = true;
+    try {
+      if ((await rebuild(p, b.sector)).sha !== b.sha) return no("Nothing was sent: the backup has changed since the sector was made. Make it again.");
+    } catch (e) {
+      return no(`Nothing was sent. ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      this.looking = false;
+    }
     await this.hush?.still;
+    if (!this.open || this.job.running || this.mustGo) return;
     let to: Stream | null = null;
     if (demo) to = demo.stream();
     else if (!(to = this.link.stream())) return void ((this.said = this.link.cantStream ?? ""), this.tell());
@@ -129,13 +156,16 @@ export class Recovery {
   end(): void {
     if (this.job.running) return;
     this.open = false;
+    this.place = null;
     this.job.reset();
+    if (this.practice) (this.practice = false), this.job.use(true); // from now on it is the real unit's again
     this.tell();
   }
 
   /** What the rest of the page may do just now. */
   private settle() {
     const { running } = this.job, real = !this.practice;
+    if (this.job.elsewhere || !this.job.begun) this.fresh = false; // what breaks off from now on, in another tab too, needs a word of its own
     const hold = this.open || running, power = running && real;
     if (hold !== !!this.hold || (hold && power !== this.powerOn)) {
       const was = this.hold;
@@ -143,12 +173,11 @@ export class Recovery {
       this.powerOn = power;
       was?.();
     }
-    const hush = real && (this.open || running || this.needsOff);
-    if (hush && !this.hush) this.hush = this.link.hush(this.needsOff && !this.open ? "a recovery broke off, and the unit has to be switched off first" : "the unit is in Download Ready, or about to be");
-    else if (!hush && this.hush) {
+    const hush = real && (this.open || running) ? "the unit is in Download Ready, or about to be" : this.needsOff ? "a recovery broke off, and the unit has to be switched off first" : "";
+    if (hush !== (this.hush?.is ?? "")) {
       const was = this.hush;
-      this.hush = null;
-      was.end();
+      this.hush = hush ? { is: hush, ...this.link.hush(hush) } : null; // the new one before the old one goes: no gap
+      was?.end();
     }
   }
 }

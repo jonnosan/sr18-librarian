@@ -256,14 +256,14 @@ describe("two tabs", () => {
     const c = cable(), stores = new MemoryStores(), m = await kept(page(c, stores));
     await pass(5000);
     expect(hex(c)).toEqual([]); // it backs up, perhaps
-    expect(await finished(removeBackup({ stores, label: "My SR-18" }, m.holdsFiles))).toBe("busy");
+    await expect(finished(removeBackup(m))).rejects.toThrow(/another tab/);
     end();
     await until(() => m.linked, "the lock");
     let got: unknown = "";
     await navigator.locks.request("sr18-unit", { ifAvailable: true }, async (l) => void (got = l));
     expect(got).toBeNull(); // the old page would say "busy" now
     expect(await finished(withFiles(async () => 1))).toBe("busy");
-    expect(await finished(removeBackup({ stores, label: "My SR-18" }, m.holdsFiles))).toBe(true);
+    await finished(removeBackup(m));
   });
 });
 

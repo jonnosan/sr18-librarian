@@ -53,7 +53,7 @@ export function Help({ t, go, page, report }: View & { page: string; report: () 
 
       <h2 id="help-start">Start</h2>
       <ul>
-        <li><b>No SR-18 at hand?</b> Start the demo unit. Everything on the page can be tried on it, and nothing goes to any MIDI port. {DEMO_SOUND_HELP} Its pads play the factory sounds from a ROM backup in this browser, if there is one.</li>
+        <li id="help-demo"><b>No SR-18 at hand?</b> Start the demo unit. Everything on the page can be tried on it, and nothing goes to any MIDI port. {DEMO_SOUND_HELP} Its pads play the factory sounds from a ROM backup in this browser, if there is one.</li>
         <li><b>With your SR-18:</b> you need a MIDI interface for your computer, with an IN and an OUT. Connect the SR-18's MIDI OUT to the interface's IN, and the interface's OUT to the SR-18's MIDI IN. Turn the volume down. Press "Connect", allow MIDI, and choose both ports if the page asks. Next time it uses the same two.</li>
         <li><b>Browser:</b> Chrome or Edge on a computer. Firefox needs a site permission for MIDI <Tag of="midi.permission" />. Safari, iPhone and iPad have no MIDI: there only the demo unit works.</li>
         <li><b>First things to do:</b><ol>
@@ -113,7 +113,7 @@ export function Help({ t, go, page, report }: View & { page: string; report: () 
         <p>The likely causes, most likely first:</p>
         <Causes go={go} />
         <ul><li><b>"The unit is playing":</b> its sounds can't be read or written while it plays. Press STOP.</li></ul>
-        <h3>While it takes a firmware</h3>
+        <h3 id="help-nothing-firmware">While it takes a firmware</h3>
         <div class="scroll"><table><thead><tr><th>What you see</th><th>Try</th></tr></thead><tbody>{TROUBLES.map(([see, attempt]) => <tr key={see}><td>{see}</td><td>{attempt}</td></tr>)}</tbody></table></div>
       </>}
       <p>The {to("log", "MIDI log")} shows every message that was sent (→) and what came back (←). No ← lines at all mean that nothing reaches the page from the unit.</p>
@@ -140,9 +140,9 @@ export function Help({ t, go, page, report }: View & { page: string; report: () 
         <li><b>The page sends nothing anywhere.</b> Once it is loaded it can't: its own security policy forbids it. No cookies, and nobody counts visits. "Report a bug" opens a form on GitHub, where you see what you send before you send it.</li>
         <li><b>Files that you choose</b> (the firmware update, your WAVs, a backup) are read in this tab and never uploaded. The firmware file isn't kept.</li>
         <li><b>What it keeps in this browser, for each unit name:</b> the ROM backup (32 MB), the patterns, songs and Drum Sets that you saved, each Drum Set that you wrote, with your samples in it, and how far a write got.</li>
-        <li><b>And small notes:</b> the names of the two MIDI ports that you used last; under a port's name, how many MIDI channel changes the page made; under a unit's name, when its sounds were changed; and, if an install or a recovery broke off or was not checked, that it did.</li>
+        <li><b>And small notes:</b> the names of the two MIDI ports that you used last; under a port's name, how many MIDI channel changes the page made; under a unit's name, when its sounds were changed; and, if an install or a recovery broke off, that it did, and whether the last install was looked at and found whole.</li>
         <li><b>For this tab only,</b> until you close it: which install step you had reached and what you had ticked, and the MIDI log.</li>
-        <li><b>To remove it:</b> delete a backup in {to("backup", "Backup & restore")}, or clear this site's data in the browser. That deletes everything here, the backup too: save it as a file first.</li>
+        <li><b>To remove it:</b> in {to("backup", "Backup & restore")} you can delete the ROM backup alone, one saved copy of your patterns, or everything kept for a unit name. The small notes go when you clear this site's data in the browser. That deletes everything here, the backups too: save them as files first.</li>
       </ul>
     </div>
   );

@@ -9,6 +9,8 @@
  * - PLAY (PAUSE): the run flag is read just before, since on a playing unit it pauses; after PLAY and STOP the page
  *   reads the panel once more and says whether the unit followed (`recent`).
  * - A key the unit's idle bytes already hold (left by another program): nothing is sent, and `letGoStuck` puts them back.
+ * - A dial step whose answers were lost may leave INC or DEC held, and the kit doesn't know of it: it is put back before
+ *   anything else of any job, and a job for it alone goes out as soon as the unit answers (`loose`).
  * - Closing the tab: every byte put back at once, a dial step's too, and nothing is flipped any more by what was on its
  *   way. A port that goes with keys held: `takeFlipped` gives what the next connection must put back first.
  */
@@ -53,6 +55,9 @@ export class PanelKeys extends Keys {
   private playedFrom: boolean | null = null;
   private following: (() => void) | null = null;
   private insisting: (() => void) | null = null;
+  /** the key whose up is being sent just now */
+  private goingUp: number | null = null;
+  private readonly off: () => void;
 
   constructor(
     private readonly unit: Unit,
@@ -68,17 +73,38 @@ export class PanelKeys extends Keys {
         else await layer.keyDown(code);
         this.remember(code);
       }),
-      up: (x, code) => this.within(x, code, async () => {
-        if (!layer.held.has(code)) return;
-        await layer.keyUp(code);
-        if (code === KEYS.PLAY || code === KEYS.STOP) this.follow(code);
-      }),
+      up: (x, code) => {
+        this.goingUp = code;
+        return this.within(x, code, async () => {
+          if (!layer.held.has(code)) return;
+          await layer.keyUp(code);
+          if (code === KEYS.PLAY || code === KEYS.STOP) this.follow(code);
+        }).finally(() => (this.goingUp = null));
+      },
       step: (x, code) => this.within(x, code, () => layer.press(code)),
       upAtOnce: (code) => this.letGoNow(code),
       name: keyName,
     };
     super(unit.session, sender, RULES);
     this.layer = layer;
+    unit.first = async () => {
+      for (const c of this.loose) if (c !== this.goingUp) await layer.keyUp(c);
+    };
+    let phase = unit.session.status.phase;
+    this.off = unit.session.subscribe((s) => {
+      if (s.phase === "ready" && s.phase !== phase) this.tidy();
+      phase = s.phase;
+    });
+  }
+
+  /** Keys whose bytes are flipped in the unit though nobody holds them: the kit has no up to send for them, or has it still to send. */
+  private get loose(): number[] {
+    const { down, latched } = this.state();
+    return [...this.layer.held.keys()].filter((c) => !down.has(c) && !latched.has(c));
+  }
+  /** A job that does nothing but what every job does first. */
+  private tidy(): void {
+    if (this.loose.length) void this.unit.run(async () => undefined).catch(() => undefined);
   }
 
   /** What the key layer could not put back is still held, whatever went wrong: the kit then sends the up again. */
@@ -91,8 +117,10 @@ export class PanelKeys extends Keys {
         const who = e.keys.map(keyName).join(", ");
         throw new Error(`the unit's key bytes say that ${who} ${e.keys.length === 1 ? "is" : "are"} held already, left so by another program. "Let go of everything" puts that right.`);
       }
+      if (!this.loose.length && !this.layer.held.has(code)) throw e;
+      if (this.unit.session.status.phase === "ready") this.tidy();
+      else this.insist();
       if (!this.layer.held.has(code)) throw e;
-      this.insist();
       throw e instanceof NoAnswer ? e : new NoAnswer();
     }
   }
@@ -145,11 +173,17 @@ export class PanelKeys extends Keys {
     super.forget();
   }
   override dispose(): void {
+    this.off();
+    this.unit.first = null;
     this.following?.();
     this.insisting?.();
     super.dispose();
   }
 
+  override releaseAll(why: string | null = null): void {
+    super.releaseAll(why);
+    this.tidy();
+  }
   /** "Let go of everything": every key held from here, and what another program left held. */
   async letGoOfEverything(): Promise<void> {
     this.releaseAll(null);

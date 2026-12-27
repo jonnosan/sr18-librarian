@@ -36,7 +36,7 @@ export class Tasks {
     this.sounds = new Sounds(m).listen();
     this.stock = new StockSounds(this.files);
     this.took = new Took(m);
-    this.sector = new Sector(m);
+    this.sector = new Sector(this.files);
     this.asking = new Asking(() => m.tell());
     this.demoSound = new DemoSound(m.stores);
     void m.ready.then(() => void (this.demoSound = new DemoSound(m.stores)));

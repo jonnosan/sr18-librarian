@@ -3,13 +3,15 @@
  *
  * - Import: a folder `jtx-remote sr18 dump-rom` made (bank_00.bin … bank_31.bin and SHA256SUMS), picked with
  *   showDirectoryPicker or <input webkitdirectory>. It is checked as a safety copy (SHA256SUMS passes and covers all
- *   32 banks, each 1 MB) before a byte goes into the browser's store, which it then replaces.
+ *   32 banks, each 1 MB) before a byte goes into the browser's store. There it is first written beside the backup that
+ *   it replaces, under other names, and read back; only then is it put in that one's place. So a full disk, a closed
+ *   tab or a crash leaves the old backup whole, or the new one, and never a part of each (`settleImport`).
  * - Import from a .tar: the layout the page exports (one folder holding the bank files and SHA256SUMS), which is
  *   also the one-folder tar most people will have of a dump. The archive's files go through the same check.
  * - Export: into a folder the user picks (showDirectoryPicker), or as one .tar download.
  */
 import { BANK_BYTES, MemoryStore, NUM_BANKS, SUMS, binName, isBankBin, isBankPart, type DumpStore } from "./dumpstore";
-import { safetyCopy, safetyText, type Safety } from "./sums";
+import { safetyCopy, safetyText, sha256Hex, type Safety } from "./sums";
 import { readTar, tarParts } from "./tar";
 
 export interface PickedFile {
@@ -23,7 +25,39 @@ export type ImportResult = { ok: true; note: string } | { ok: false; why: string
 
 const WANTED = new Set([SUMS, ...Array.from({ length: NUM_BANKS }, (_, b) => binName(b))]);
 
-/** Check a picked dump folder, then copy it into `dest` (replacing what is there). */
+/** An import's files until they are put in place, and the word that they are all there: its SHA256SUMS. Neither page takes such a name for a bank's. */
+const BESIDE = "import-", ALL_HERE = "import-whole.txt";
+const isBeside = (name: string) => name.startsWith(BESIDE);
+/** The import is whole here, but not all in its place: `settleImport` goes on with it. Whatever else goes wrong leaves the backup that was here. */
+export class ImportCut extends Error {}
+
+async function dropImport(s: DumpStore): Promise<void> {
+  // the word that it is whole goes first
+  for (const name of (await s.list()).filter(isBeside).sort((a, b) => Number(b === ALL_HERE) - Number(a === ALL_HERE))) await s.remove(name);
+}
+/** Its sums first: from then on nothing takes what lies here for a whole backup before every bank is in. */
+async function putInPlace(s: DumpStore): Promise<void> {
+  if ((await s.size(BESIDE + SUMS)) !== null) await s.rename(BESIDE + SUMS, SUMS);
+  for (const name of await s.list()) if (isBankPart(name)) await s.remove(name);
+  for (let b = 0; b < NUM_BANKS; b++) if ((await s.size(BESIDE + binName(b))) !== null) await s.rename(BESIDE + binName(b), binName(b));
+  await s.remove(ALL_HERE);
+}
+/** Did an import leave something here (or is one under way in another tab)? */
+export const importLeft = async (s: DumpStore): Promise<boolean> => (await s.list()).some(isBeside);
+/**
+ * After an import that was cut off (a closed tab, a crash): put in place what had begun to be, or drop what had not. To be
+ * called only by who has the files. Where the sums that lie here aren't the import's, they are the old backup's, or the
+ * page before version 2 has put another one here since: that one stays.
+ */
+export async function settleImport(s: DumpStore): Promise<void> {
+  if (!(await importLeft(s))) return;
+  const text = async (name: string) => ((await s.size(name)) === null ? null : new TextDecoder().decode(await s.read(name)));
+  const begun = (await s.size(BESIDE + SUMS)) === null, whole = await text(ALL_HERE);
+  if (begun && whole !== null && (await text(SUMS)) === whole) await putInPlace(s);
+  await dropImport(s);
+}
+
+/** Check a picked dump folder, then copy it into `dest` (replacing what is there). Rejects where the copy couldn't be made (what was here is as it was), and with `ImportCut`. */
 export async function importDump(
   picked: PickedFile[],
   dest: DumpStore,
@@ -49,11 +83,20 @@ export async function importDump(
     const n = (await mem.size(binName(b))) ?? 0;
     if (n !== BANK_BYTES) return { ok: false, why: `${binName(b)} is ${n} bytes, not 1 MB: not an SR-18 sound-ROM dump.` };
   }
-  for (const name of await dest.list()) if (isBankBin(name) || isBankPart(name) || name === SUMS) await dest.remove(name);
-  for (const name of await mem.list()) {
-    await dest.put(name, await mem.read(name));
-    progress?.(++k, files.length * 2);
+  try {
+    await dropImport(dest);
+    for (const name of await mem.list()) {
+      const data = await mem.read(name);
+      await dest.put(BESIDE + name, data);
+      if ((await sha256Hex(await dest.read(BESIDE + name))) !== (await sha256Hex(data))) throw new Error(`${name} doesn't read back as it was written`);
+      progress?.(++k, files.length * 2);
+    }
+    await dest.put(ALL_HERE, await mem.read(SUMS));
+  } catch (e) {
+    await dropImport(dest).catch(() => undefined);
+    throw e;
   }
+  await putInPlace(dest).catch((e: unknown) => { throw new ImportCut(e instanceof Error ? e.message : String(e)); });
   return { ok: true, note: safety.note };
 }
 

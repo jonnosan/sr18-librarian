@@ -351,7 +351,7 @@ describe.skipIf(!OLD)("the sound ROM", () => {
     b.sim.writeNor(0x1c0010, [0x00]);
     b.mark();
     expect(await finished(putBack(place, [0x1c0000], { tell: nothing, stop: never() }))).toMatchObject({ end: "refused", sectors: [0x1c0000], stock: [] });
-    same(a, b);
+    same(a, b, "refused", true); // the old page's status strip may still ask for the run flag in between
     expect(alike(b.sim.nor.read(0x1c0000, 0x20000), a.sim.nor.read(0x1c0000, 0x20000))).toBe(true);
     m.stop();
   }, 120_000);
@@ -457,7 +457,7 @@ describe.skipIf(!OLD)("Download Ready", () => {
 
     const b = cable(), bs = await backedUp(), { m, place } = await newPage(b, bs);
     const made = await finished(rebuild(place, 0x480000));
-    expect(m.recovery.begin(place)).toBe(true);
+    expect(m.recovery.begin(place, made)).toBe(true);
     b.sim.powerCycle("REC");
     await pass(3000);
     b.mark();

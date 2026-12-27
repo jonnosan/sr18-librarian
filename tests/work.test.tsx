@@ -398,7 +398,7 @@ describe("recovery", () => {
     await p.click("#sector-build");
     await p.has("#sector-built");
     expect(enabled(p, "#sector-begin")).toBe(false);
-    expect(p.m.recovery.begin(p.m.place!)).toBe(false);
+    expect(p.m.recovery.begin(p.m.place!, p.t.sector.built!)).toBe(false);
     await pass(10_000);
     expect(c.sent).toEqual([]);
   });

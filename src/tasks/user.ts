@@ -53,12 +53,21 @@ export class RestoreUser extends Task<RestoreUser> {
   writing: { done: number; total: number } | null = null;
   end: UserEnd | null = null;
 
+  /** the name of the unit that the chosen copy is from. A file that its owner chose is from whatever he says */
+  private of = "";
+
   constructor(private readonly capture: Capture) {
     super(capture.m);
-    new Connection(this.m, () => this.set({ replace: false, alone: false, end: null })); // said of the unit before
+    new Connection(this.m, () => this.set({ replace: false, alone: false, end: null, ...this.foreign })); // said of the unit before
+    for (const topic of ["state", "files"] as const) this.m.on(topic, () => this.foreign && this.set({ replace: false, end: null, ...this.foreign }));
+  }
+  /** The chosen copy is another unit's, the demo unit's above all: it isn't chosen any more. */
+  private get foreign() {
+    return this.source && this.source.from !== "file" && this.of !== this.m.label && !this.writing ? { source: null, checked: null } : null;
   }
   async choose(source: Source): Promise<void> {
     if (this.writing) return;
+    this.of = this.m.label;
     this.set({ source, checked: null, replace: false, end: null });
     let checked: RestoreUser["checked"] = null;
     try {
@@ -76,7 +85,7 @@ export class RestoreUser extends Task<RestoreUser> {
   }
   async write(): Promise<void> {
     const p = this.m.place, b = this.checked;
-    if (!p || !this.can || !b || "refused" in b) return;
+    if (!p || !this.can || !b || "refused" in b || this.foreign) return;
     this.set({ writing: { done: 0, total: 1 }, end: null });
     const end = await restoreUser(p, b, (done, total) => this.set({ writing: { done, total } }));
     this.set({ writing: null, end, replace: false });

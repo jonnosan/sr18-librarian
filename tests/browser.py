@@ -277,6 +277,70 @@ def firmware(context, url):
     h.p.close()
 
 
+# a ROM backup as either page keeps it; `fill`: another unit's
+SEED = """async ([label, fill, banks]) => { const u = window.__newUnit(), n = u.sim.nor.read(0, 0x2000000); const r = await navigator.storage.getDirectory(); const d = await (await r.getDirectoryHandle('sr18-rom', { create: true })).getDirectoryHandle(label, { create: true });
+const put = async (name, b) => { const w = await (await d.getFileHandle(name, { create: true })).createWritable(); await w.write(b); await w.close(); }; let t = '';
+for (let b = 0; b < 32; b++) { const x = n.slice(b * 0x100000, (b + 1) * 0x100000), name = `bank_${String(b).padStart(2, '0')}.bin`; if (fill) x[0x90000] = fill; if (b < banks) await put(name, x); t += [...new Uint8Array(await crypto.subtle.digest('SHA-256', x))].map((v) => v.toString(16).padStart(2, '0')).join('') + '  ' + name + '\\n'; }
+await put('SHA256SUMS', t); }"""
+HAS = "(async () => { const o = {}; const r = await (await navigator.storage.getDirectory()).getDirectoryHandle('sr18-rom'); for await (const [l, d] of r.entries()) { o[l] = {}; for await (const [n, f] of d.entries()) { const x = await f.getFile(); o[l][n] = [x.size, new Uint8Array(await x.slice(0x90000, 0x90001).arrayBuffer())[0]]; } } return o; })()"
+
+
+def backups(context, url):
+    """One backup in another's place, in the browser's own files: with no room for it, cut off, and as it should be."""
+    h = Hand(context, url, "the files")
+    h.p.on("dialog", lambda d: d.accept())
+    h.p.evaluate(SEED, ["My SR-18", 0, 32])
+    h.p.evaluate(SEED, ["Other", 0x77, 32])
+    h.p.reload()
+    h.tab("backup")
+    h.p.fill("#unit-name", "Other")
+    h.p.press("#unit-name", "Tab")
+    h.says("#backup-whole", "Whole and checked")
+    with h.p.expect_download() as got:
+        h.click("#backup-tar")
+    tar = got.value.path()
+    h.p.fill("#unit-name", "My SR-18")
+    h.p.press("#unit-name", "Tab")
+    h.says("#backup-whole", "Whole and checked")
+    h.click("#backup-files > summary")
+    before = h.p.evaluate(HAS)["My SR-18"]
+    cdp = context.new_cdp_session(h.p)
+    origin = h.p.evaluate("location.origin")
+    used = h.p.evaluate("navigator.storage.estimate().then((e) => e.usage)")
+    cdp.send("Storage.overrideQuotaForOrigin", {"origin": origin, "quotaSize": used + (12 << 20)})
+    h.p.set_input_files("#import-tar", tar)
+    h.says("#backup-said", "no room left")
+    check(h.p.evaluate(HAS)["My SR-18"] == before, "no room: the backup that was there is as it was, and nothing is left of the other")
+    h.says("#backup-whole", "Whole and checked")
+    h.shot("backup-no-room")
+    cdp.send("Storage.overrideQuotaForOrigin", {"origin": origin})
+    # cut off in the middle, by loading the page again
+    h.p.set_input_files("#import-tar", tar)
+    h.until("[...document.querySelectorAll('#rom-backup .busy')].some((x) => /[6-8]\\d%/.test(x.textContent))", "it is being copied", 30)
+    h.p.reload()
+    h.says("#backup-whole", "Whole and checked")
+    now = h.p.evaluate(HAS)["My SR-18"]
+    check(set(now) == set(before) and len({v[1] == 0x77 for k, v in now.items() if k.endswith(".bin")}) == 1, "cut off: one of the two, whole, and nothing beside it")
+    h.click("#backup-files > summary")
+    h.p.set_input_files("#import-tar", tar)
+    h.says("#backup-said", "Imported")
+    h.says("#backup-whole", "Whole and checked")
+    check(all(v == [0x100000, 0x77] for k, v in h.p.evaluate(HAS)["My SR-18"].items() if k.endswith(".bin")), "brought in: every bank is the new one's")
+    # what version 1's import leaves when it is cut off
+    h.p.evaluate(SEED, ["Half", 0x77, 12])
+    h.p.reload()
+    h.p.fill("#unit-name", "Half")
+    h.p.press("#unit-name", "Tab")
+    h.says("#backup-torn", "doesn't go on with it")
+    h.shot("backup-torn")
+    h.click("#backup-files > summary")
+    h.click("#backup-remove")
+    h.click("#answer-yes")
+    h.says("#backup-said", "Deleted")
+    check("Half" not in h.p.evaluate(HAS), "deleted")
+    h.p.close()
+
+
 def both(context, base):
     """A backup that version 1 began, gone on with by this page, and taken for whole by version 1."""
     a = Hand(context, base, "version 1")
@@ -329,6 +393,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}/"
     jobs = [("jobs", lambda c: long_jobs(c, base + "next/"))]
+    jobs += [("backups", lambda c: backups(c, base + "next/"))]
     jobs += [("install", lambda c: firmware(c, base + "next/"))] if UPDATE else []
     jobs += [("both", lambda c: both(c, base))] if with_old else []
     print(f"skipped: {', '.join(n for n, on in (('the install (SR18_UPDATE)', UPDATE), ('beside version 1 (OLD_PAGE)', with_old)) if not on) or 'nothing'}")

@@ -11,10 +11,12 @@
  * - A send that broke off is put right by a whole new one after a power cycle; the loader itself is never written, so
  *   its power need not be guarded, and Download Ready is always there again.
  * - V2.07's answer doesn't say that every byte landed: the loader can skip a block after misjudging an erase (seen on
- *   a unit, 25 Dec 2026). `landed` has the unit hash its own app; only then is what broke off before forgotten.
+ *   a unit, 25 Dec 2026). `landed` has the unit hash its own app, and until that found every byte the browser keeps a
+ *   note of its own (`landedNote`): nobody has looked, or bytes were missing. An answer alone ends the kit's marks, not it.
  * - Before stock 1.02 the sound ROM is checked (jobs/stock.ts): the extra step `sounds`, which `gate` opens.
  */
 import { type Link, noMidi } from "jtx-panel-kit/core/link";
+import { keep, kept } from "jtx-panel-kit/core/store";
 import { sha256 } from "jtx-panel-kit/files/bytes";
 import { type Image, type Images, Installer, type Route, type Way } from "jtx-panel-kit/install/installer";
 import { type Stream, sendTimed } from "jtx-panel-kit/install/send";
@@ -98,6 +100,18 @@ const route = (n: InstallNeeds, self: () => Installer<Stream> | null): Route<Str
   },
 });
 
+/** "unchecked": V2.07 was sent to the end, and nobody has looked whether every byte landed. "torn": somebody has, and bytes were missing. "stock": Alesis'
+ *  own firmware was sent last, so V2.07 shouldn't answer. */
+export type LandedNote = "unchecked" | "torn" | "stock";
+const NOTE = "sr18-firmware:landed";
+let unkept: LandedNote | null = null;
+export function landedNote(): LandedNote | null {
+  const k = kept(NOTE) ?? unkept;
+  return k === "unchecked" || k === "torn" || k === "stock" ? k : null;
+}
+export function noteLanded(is: LandedNote | null): void {
+  unkept = keep(NOTE, is) ? null : is; // refused: for this tab
+}
 export type Landed = { is: "whole"; bytes: number } | { is: "torn"; bad: AppPiece[] } | { is: "unknown"; why: string };
 /** After V2.07 answers: did every byte of it land? The unit hashes its own app, 128 KB at a time (about a second). `torn`: send the whole update again. */
 export async function landed(unit: Unit, sent: Uint8Array): Promise<Landed> {

@@ -2,6 +2,7 @@
 import { Model } from "../src/model";
 import { demoRom } from "../src/demo";
 import { MemoryStores, type Stores } from "../src/rom/dumpstore";
+import type { FilesPlace } from "../src/jobs/backup";
 import type { SimOptions } from "../src/sim/sim";
 import { Cable, finished, until } from "./cable";
 
@@ -51,3 +52,5 @@ export async function answered(c: Cable, stores?: Stores): Promise<Model> {
   return m;
 }
 export const PING = "f000000e2d0800f7";
+/** The backup's files under a name, with no unit connected. */
+export const files = (stores: Stores, label: string, o: Partial<FilesPlace> = {}): FilesPlace => ({ stores, label, holdsFiles: false, holds: null, keepFiles: () => () => undefined, ...o });

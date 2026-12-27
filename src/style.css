@@ -87,3 +87,4 @@ td.acts { white-space: nowrap; } td .small { min-height: 30px; } #plan td { min-
 /* on a phone the way to an answer isn't under a panel that shows nothing */
 @media (max-width: 999px) { .face .sr18.away { display: none; } }
 .card button + div, .card button + p { margin-top: 12px; }
+.row.kept { margin: 6px 0; } .row.kept .opt { margin: 0; }

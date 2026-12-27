@@ -233,7 +233,7 @@ describe("a recovery", () => {
     const c = cable(), m = await kept(answered(c, await finished(backedUp("My SR-18", true)))), r = m.recovery;
     const made = await finished(rebuild(m.place!, 0x80000));
     c.sim.writeNor(0x80000, new Uint8Array(SECTOR).fill(0xff));
-    expect(r.begin(m.place!)).toBe(true);
+    expect(r.begin(m.place!, made)).toBe(true);
     expect(m.install.find).toBeTypeOf("function");
     expect(soundsChangedAt({ label: "My SR-18" })).toBeTruthy();
     await pass(1000);

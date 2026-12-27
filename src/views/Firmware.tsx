@@ -157,6 +157,8 @@ function Took({ t, go }: View) {
       {answers && <p id="fw-answer" class="good" role="status">✓ The unit runs {m.firmware}.</p>}
       {here && m.strange && <p id="fw-answer" class="bad" role="status">It answers, but not as V2.07: {m.firmware}.</p>}
       {answers && <Landed t={t} />}
+      {answers && !took.landed && took.is === "none" && <div id="not-looked"><p class="unknown"><b>Nobody has looked yet whether every byte of it is there.</b> An answer alone doesn't show that.</p>
+        {f.images?.on.bytes.length ? <button id="look-now" class="main" disabled={!!whyNot(m)} onClick={() => void took.check()}>Look at every byte</button> : <p>To find out, go back to the first step, and choose Alesis' file: the page then knows every byte.</p>}</div>}
       {torn && again}
       {answers && took.landed?.is === "whole" && <><p><b>First use:</b> turn the volume down a little, open the <LinkTo id="to-panel" onClick={() => go("panel")}>Panel</LinkTo>, and press a pad there. The SR-18 plays it, and its screen shows on the page.</p><p>Then make the <LinkTo onClick={() => go("backup", "rom-backup")}>ROM backup</LinkTo> (about 8 hours), before you write samples of your own.</p></>}
       {took.silent && !answers && <div id="fw-answer"><p class="bad">Nothing answered in a minute. What does the SR-18's screen show?</p>
@@ -169,11 +171,17 @@ function Took({ t, go }: View) {
       <ol><li>Switch the SR-18 off. Hold SYSTEM SETUP and switch it on: the screen must show VERSION, and then V1.02.</li><li>If you like, let the page ask it. The original firmware answers nothing, so silence is right.</li></ol>
       {ask}
       {took.is === "asking" && !answers && <p class="busy" role="status">Asking the unit for up to a minute…</p>}
-      {took.silent && <p id="fw-answer" class="good" role="status">✓ Nothing answered, as it should be on the original firmware.</p>}
+      {took.silent && !answers && <p id="fw-answer" class="good" role="status">✓ Nothing answered, as it should be on the original firmware.</p>}
       {answers && <div id="fw-answer"><p class="bad">The unit still answers as {m.firmware}: it did not take the original firmware. Was it in Download Ready?</p>{again}</div>}
     </div>
   );
 }
+/** What the browser kept of the last install (install.ts `landedNote`), in words: here and at the top of the other tabs. */
+export const NOTES = {
+  unchecked: "V2.07 answers, but nobody has looked yet whether every byte of the last install landed.",
+  torn: "The page looked at the last install of V2.07, and some of its bytes were missing on the unit. Send all of V2.07 again.",
+  stock: "Alesis' own 1.02 was sent last, but the unit still answers as V2.07. If you haven't put V2.07 on it since, it didn't take 1.02: send that again.",
+} as const;
 /** V2.07 answers, but the page that sent it was closed before it looked at every byte; or its owner wants to know now. */
 function LookAgain({ t }: { t: Tasks }) {
   const { m, took } = t, f = m.install, can = m.mode === "unit" && m.linked, sum = !!f.images?.on.bytes.length && !f.practice;
@@ -182,7 +190,7 @@ function LookAgain({ t }: { t: Tasks }) {
   return (
     <section class="card" id="look-again">
       <h2>Is every byte of V2.07 on my unit?</h2>
-      {took.unchecked && !took.landed && <p class="unknown">The last install was sent to the end and the unit answers, but nobody has looked yet whether every byte landed.</p>}
+      {!took.landed && took.note && <p class="unknown" id="look-note">{NOTES[took.note]}</p>}
       <p>{sum ? "Your unit makes sums of its firmware, and the page compares them with the V2.07 that was made from your file. Nothing is written." : "To find out, choose Alesis' file in the steps above (\"The maker's file\"): the page then knows every byte. Nothing is written."}</p>
       <button id="landed-check" disabled={!sum || took.is !== "none" || !!whyNot(m)} onClick={() => void took.check()}>Look at every byte</button>
       <Landed t={t} />
@@ -211,7 +219,7 @@ function Recovery(v: View) {
       <Line said={s.said} id="sector-said" />
       {built && <p class="good" id="sector-built">✓ {sectorWords(built.sector).replace(/^s/, "S")} is made and checked ({Math.round(built.syx.length / 1024)} KB).</p>}
       {built && !holding && <div class="row">
-        <button class="main" id="sector-begin" disabled={!m.place || !!m.link.holds || !!m.link.hushed} onClick={() => m.place && r.begin(m.place)}>Go on: bring the unit to Download Ready</button>
+        <button class="main" id="sector-begin" disabled={!m.place || !!m.link.holds || !!m.link.hushed} onClick={() => m.place && r.begin(m.place, built)}>Go on: bring the unit to Download Ready</button>
         <button id="sector-save" onClick={() => saveFile(`sr18-recovery-${hex7(built.sector).toLowerCase()}.syx`, built.syx)}>Save it as a file</button>
         {demo && <button id="sector-blank" onClick={() => s.blank(demo)}>On the demo unit: blank this sector</button>}
       </div>}
@@ -220,9 +228,9 @@ function Recovery(v: View) {
       {built && !holding && midi && m.link.ports && m.link.ports.link !== "open" && <PortPicker ports={m.link.ports} />}
       {holding && built && <>
         {!done && !running && <ol><li>Switch the SR-18 off.</li><li>Hold REC and switch it on. Keep holding REC until its screen says <b>Download Ready</b>.</li><li>Then press the button here. The page can't see that screen, so it takes your word for it.</li></ol>}
-        {r.needsOff && <p class="unknown" id="sector-off"><b>Switch the unit off now, and wait ten seconds.</b> The last try broke off, and the unit still holds a part of it. <button class="small" id="sector-was-off" onClick={() => r.wasOff()}>It is off, or has been since</button></p>}
+        {r.mustGo && <p class="unknown" id="sector-off"><b>Switch the unit off now, and wait ten seconds.</b> The last try broke off, and the unit still holds a part of it. <button class="small" id="sector-was-off" onClick={() => r.wasOff()}>It is off, or has been since</button></p>}
         {demo && !done && !running && <DemoBox><button id="sector-demo-rec" onClick={() => { demo.powerCycle("REC"); s.tell(); }}>Switch it off, hold REC, switch it on</button><span>Its screen: <code>{demo.sim.screen()}</code></span></DemoBox>}
-        <Sending job={job} of={RECOVERY_BLOCKS} ready={!r.needsOff && !m.link.elsewhere} label="It says Download Ready: send the sector" send={() => void r.send(built, demo)}
+        <Sending job={job} of={RECOVERY_BLOCKS} ready={!r.mustGo && !m.link.elsewhere} label="It says Download Ready: send the sector" send={() => void r.send(built, demo)}
           none={`${RECOVERY_BLOCKS} blocks, about ${duration(SECTOR_S / (demo ? FASTER : 1))}. The unit's own counter climbs as it writes.`}
           running={(n, of) => `${n} of ${of} blocks, ${left(SECTOR_S, n, of, !!demo)}. Leave the unit's power on, its cable where it is, and this tab open.`}
           done={`${sectorWords(built.sector).replace(/^s/, "S")} was sent. The unit's counter should end at ${count(Math.floor((built.sector + SECTOR - 1) / 1024))}k, without "download csum!".`}

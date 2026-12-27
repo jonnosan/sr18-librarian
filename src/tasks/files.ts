@@ -3,6 +3,7 @@
 import type { JournalState } from "../write/journal";
 import { DumpReader, type DumpStatus, dumpStatus } from "../rom/dumpstore";
 import type { Safety } from "../rom/sums";
+import { type Kept, brokenImport, keptBeside, tidyImport } from "../jobs/backup";
 import { type SavedBuild, savedBuilds } from "../jobs/builds";
 import { backupSafety, unfinished } from "../jobs/soundrom";
 import { savedDumps } from "../jobs/usermemory";
@@ -37,6 +38,8 @@ export class Files extends Task<Files> {
   dumps: string[] = [];
   /** a Drum Set whose write stopped, with its files if this browser still has them */
   drumset: (Stopped & { build: DrumSetBuild | null }) | null = null;
+  /** what else lies under this name */
+  kept: Kept = { dumps: [], drumsets: 0, notes: false };
   /** the factory sounds, being put back */
   factory: Stopped | null = null;
   /** counts the backups: another one here, and what was found out with the one before doesn't stand any more */
@@ -55,25 +58,33 @@ export class Files extends Task<Files> {
   /** The backup itself was changed: made, imported, deleted. */
   changed(): void {
     this.version++;
+    this.safety = null; // being looked at: what was found out with the one before says nothing of this one
+    this.tell();
     void this.look();
   }
   /** The backup is whole and passes its sums. */
   get ok() {
     return this.safety?.ok === true;
   }
+  /** Only a part of a backup that was brought in lies here: nothing goes on from it. */
+  get torn() {
+    return !!this.status && brokenImport(this.status);
+  }
   async look(): Promise<void> {
     const p = { stores: this.m.stores, label: this.m.label }, turn = ++this.turn;
-    if (p.label !== this.label) Object.assign(this, { label: p.label, safety: null, status: null, dumps: [], drumset: null, factory: null, version: this.version + 1 });
+    if (p.label !== this.label) Object.assign(this, { label: p.label, safety: null, status: null, dumps: [], kept: { dumps: [], drumsets: 0, notes: false }, drumset: null, factory: null, version: this.version + 1 }), this.tell();
     if ((this.due = !!this.m.link.holds)) return this.tell(); // the job says how it goes, and this is looked at when it has ended
+    if (!(await tidyImport(this.m).catch(() => true)) && this.m.link.holds) return void (this.due = true);
+    if (turn !== this.turn) return;
     const store = p.stores.open(p.label), none = () => null;
-    const [status, labels, dumps, safety, factory, stopped] = await Promise.all([
-      dumpStatus(store).catch(none), p.stores.labels().catch(() => []), savedDumps(p).catch(() => []), backupSafety(p), unfinished(p, "factory").catch(none), unfinished(p).catch(none),
+    const [status, labels, dumps, safety, factory, stopped, beside] = await Promise.all([
+      dumpStatus(store).catch(none), p.stores.labels().catch(() => []), savedDumps(p).catch(() => []), backupSafety(p), unfinished(p, "factory").catch(none), unfinished(p).catch(none), keptBeside(p).catch(none),
     ]);
     let drumset: Files["drumset"] = null;
     if (stopped) {
       const builds = await DumpReader.open(store).then((r) => savedBuilds(store, r.read)).catch(() => []), b = builds.find((x) => x.sha === stopped.journal.build);
       drumset = { ...stopped, build: b ? buildOfSaved(b) : null };
     }
-    if (turn === this.turn) this.set({ status, labels, dumps, safety, factory, drumset });
+    if (turn === this.turn) this.set({ status, labels, dumps, safety, factory, drumset, ...(beside ? { kept: beside } : {}) });
   }
 }

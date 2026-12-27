@@ -17,7 +17,7 @@ import type { CableResult } from "./jobs/cable";
 import type { Tasks } from "./tasks";
 import { Backup } from "./views/Backup";
 import { DrumSets } from "./views/DrumSets";
-import { Firmware } from "./views/Firmware";
+import { Firmware, NOTES } from "./views/Firmware";
 import { Front, Picture, Transport } from "./views/Front";
 import { Causes, Help } from "./views/Help";
 import { LET_GO, PanelTab, Words, brief } from "./views/PanelTab";
@@ -114,7 +114,7 @@ export function Page({ t }: { t: Tasks }) {
   const runs = m.linked ? `${productText(m.found) ?? "SR-18"} on ${m.firmware}` : mode === "demo" && m.stock ? "original firmware" : m.strange ? "a firmware that this page doesn't know" : "";
   const now = !on ? "no unit connected" : `${m.firmware ?? "no answer (original firmware?)"}${m.linked && m.found?.ok ? `, ${m.found.id.product}` : ""}${mode === "demo" ? ", demo unit" : ""}`;
   const report = (): Report => ({ repo: LINKS.repo, page: PAGE, firmware: now });
-  const v: View = { t, go }, inUse = <button class="main" id="in-use" onClick={() => go("panel")}>In use now: show it</button>, writing = f.job.running || r.job.running;
+  const v: View = { t, go }, inUse = <button class="main" id="in-use" onClick={() => go("panel")}>In use now: show it</button>, writing = f.job.running || r.job.running, note = t.took.note;
   const panel = () =>
     !on ? <><h1>Panel</h1><p>This part needs a unit, or the demo unit.</p><div class="row"><button class="main" id="play-demo" disabled={!!why} title={why || undefined} onClick={() => demo()}>Start the demo unit</button><button id="play-mine" disabled={shut} title={why || undefined} onClick={mine}>Connect my SR-18</button></div></>
     : m.strange ? <Strange {...v} />
@@ -134,10 +134,10 @@ export function Page({ t }: { t: Tasks }) {
           {link.message && <Notice id="message">{link.message}</Notice>}
           {(f.job.elsewhere || r.job.elsewhere) && <Notice alert id="other-tab"><b>Another tab of this page is writing to an SR-18.</b> Don't touch its power or its cable, and go on in that tab.</Notice>}
           {writing && tab !== "firmware" && <Notice id="busy-flash">{f.job.running ? "Installing" : "A sector is being put back"}. Don't touch the unit's power or cable, and leave this tab open. <button class="small" onClick={() => go("firmware")}>Show it</button></Notice>}
-          {!f.practice && f.job.broke && tab !== "firmware" && <Notice alert id="hurt">An install on an SR-18 broke off on this computer, and hasn't been finished since: the unit may not start until it is. <button class="small" id="mend" onClick={() => { f.finish(); go("firmware"); }}>Finish it</button> <button class="small" id="mended" onClick={() => void f.job.runs()}>It was finished since, some other way</button></Notice>}
-          {r.needsOff && !(tab === "firmware" && r.open) && <Notice alert id="recovery-broke"><b>A Recovery broke off.</b> Switch the unit off and wait ten seconds. Until then the page sends it nothing, since it still holds a part of the sector. <button class="small" id="recovery-was-off" onClick={() => r.wasOff()}>It is off, or has been since</button> <button class="small" onClick={() => go("firmware", "recovery")}>Show Recovery</button></Notice>}
+          {!f.practice && f.job.broke && tab !== "firmware" && <Notice alert id="hurt">An install on an SR-18 broke off on this computer, and hasn't been finished since: the unit may not start until it is. <button class="small" id="mend" onClick={() => { f.finish(); go("firmware"); }}>Finish it</button> <button class="small" id="mended" onClick={() => { t.took.forget(); void f.job.runs(); }}>It was finished since, some other way</button></Notice>}
+          {r.needsOff && !(tab === "firmware" && r.open && r.mustGo) && <Notice alert id="recovery-broke"><b>A Recovery broke off.</b> Switch the unit off and wait ten seconds. Until then the page sends it nothing, since it still holds a part of the sector. <button class="small" id="recovery-was-off" onClick={() => r.wasOff()}>It is off, or has been since</button> <button class="small" onClick={() => go("firmware", "recovery")}>Show Recovery</button></Notice>}
           {!f.practice && f.job.unasked && f.job.state.is === "none" && tab !== "firmware" && <Notice id="unasked">Our last install on an SR-18 was sent to the end, but the unit hasn't been asked since. <button class="small" onClick={() => { f.ask(); if (on) (m.expect(), go("panel")); else mine(); }}>Ask it now</button> <button class="small" id="unasked-starts" onClick={() => { f.ask(); void f.job.runs(); }}>It starts as it should</button></Notice>}
-          {t.took.unchecked && !f.job.running && tab !== "firmware" && <Notice id="unchecked">V2.07 answers, but nobody has looked yet whether every byte of the last install landed. <button class="small" onClick={() => go("firmware", "look-again")}>How to look</button></Notice>}
+          {note && mode === "unit" && m.linked && !f.practice && !f.busy && !f.job.broke && tab !== "firmware" && <Notice alert={note === "torn"} id="unchecked">{NOTES[note]} <button class="small" onClick={() => go("firmware", note === "unchecked" ? "look-again" : undefined)}>{note === "unchecked" ? "How to look" : "Show the Firmware tab"}</button> <button class="small" id="unchecked-ok" onClick={() => t.took.forget()}>It is all right</button></Notice>}
           {on && away && !link.powerOn && !["panel", "start", "firmware"].includes(tab) && <Notice id="trouble-away">{link.words}. <button class="small" onClick={() => go("panel")}>What to do</button></Notice>}
           <Jobs {...v} tab={tab} />
         </>}

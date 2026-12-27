@@ -50,6 +50,8 @@ export class Unit {
   found: Found | null = null;
   private readonly line: SessionLine<Answer>;
   private greeted = false;
+  /** what every job does first, whatever it is for (panel/keys.ts: a key that a step left held). Sends nothing as a rule */
+  first: ((d: SR18) => Promise<void>) | null = null;
 
   constructor(port: Port, private readonly o: UnitOptions = {}) {
     this.session = new Session<Answer>(port, { message: Uint8Array.from(frame(PING)), match: pingAnswer }, REPLY_MS, undefined, {
@@ -88,6 +90,7 @@ export class Unit {
         }
       }
       try {
+        await this.first?.(this.driver);
         return await fn(this.driver);
       } catch (e) {
         // the port went between two of the driver's questions, and it refused the next one for want of an answer

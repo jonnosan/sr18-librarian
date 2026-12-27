@@ -106,12 +106,12 @@ export class Model extends UnitModel<Topic> {
     });
     this.unit = unit;
     this.stockOk = false;
+    this.until = 0; // here and not in `begin`: another tab may let go of the unit later than `expect` is called
     return unit.session as unknown as Session;
   }
   protected override begin(s: Session): () => void {
     const unit = this.unit as Unit, real = this.mode !== "demo";
     const keys = (this.keys = new PanelKeys(unit, (r) => this.saw(r)));
-    this.until = 0;
     const offs = [
       keys.subscribe(() => this.tell()),
       s.port.listen((m) => {
@@ -272,7 +272,16 @@ export class Model extends UnitModel<Topic> {
   get place(): Place | null {
     return this.unit && this.keys ? { unit: this.unit, demo: this.mode === "demo", sim: this.demoNow?.sim, stores: this.stores, label: this.label } : null;
   }
-  /** This tab has the real unit, and with it the files (jobs/backup.ts `held`). */
+  /** What has the unit just now (jobs/backup.ts): neither its backup nor what lies beside it may be changed. */
+  get holds(): string | null {
+    return this.link.holds;
+  }
+  keepFiles(why: string): () => void {
+    // the link: no other unit is connected; the session: no job begins, and the tab asks before it closes
+    const link = this.link.hold(why), session = this.unit?.session.busy.begin(why, { controls: false, polls: false, job: true });
+    return () => (session?.(), link());
+  }
+  /** This tab has the real unit, and with it the files (jobs/backup.ts). */
   get holdsFiles(): boolean {
     return this.mode === "unit" && !!this.keys;
   }
