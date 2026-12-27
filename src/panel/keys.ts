@@ -15,7 +15,7 @@
 import { Keys, type KeySender, keyRules } from "jtx-panel-kit/core/keys";
 import { type Exchange, NoAnswer } from "jtx-panel-kit/core/session";
 import { later } from "jtx-panel-kit/core/timer";
-import { isTested } from "../tested";
+import { isTested } from "../claims";
 import type { Unit } from "../unit";
 import { AUTO_REPEAT, type Flipped, StuckKey, VirtualKeys } from "../write/keys";
 import { readPanel } from "../write/panel";

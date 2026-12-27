@@ -1,0 +1,19 @@
+{
+ "unit": "src/demo.ts#DemoUnit",
+ "port": "SR-18",
+ "hold": [
+  {
+   "tab": "panel",
+   "press": ".panel [data-code='35']",
+   "down": "^f000000e2d0802405e0b020001000f0bf7",
+   "up": "^f000000e2d0802405e0b020001000f0ff7"
+  },
+  {
+   "tab": "panel",
+   "press": ".panel [data-code='48']",
+   "shift": true,
+   "down": "^f000000e2d0802415e0b02000100070ff7",
+   "up": "^f000000e2d0802415e0b020001000f0ff7"
+  }
+ ]
+}

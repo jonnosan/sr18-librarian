@@ -13,7 +13,7 @@ import type { Port } from "jtx-panel-kit/core/port";
 import { type Exchange, NoAnswer, PortBack, Refused, type RunOptions, Session } from "jtx-panel-kit/core/session";
 import { buildOf, type Build, type Found } from "./core/builds";
 import { SessionLine } from "./core/line";
-import { SR18, type PingState } from "./core/monitor";
+import { NOT_ANSWERED, SR18, type PingState } from "./core/monitor";
 import { ERROR, PING, REPLY, frame, parse } from "./core/wire";
 
 /** What a ping brought back. */
@@ -37,6 +37,8 @@ export interface UnitOptions {
   refused?: ReadonlyMap<number, string>;
   /** the ping was answered (or its answer is gone: null) */
   heard?(a: Answer | null): void;
+  /** `found` is known now */
+  known?(): void;
   /** the first job after an answer does this first; never throws but when the connection ends */
   greet?(d: SR18): Promise<void>;
 }
@@ -85,7 +87,13 @@ export class Unit {
           throw e;
         }
       }
-      return fn(this.driver);
+      try {
+        return await fn(this.driver);
+      } catch (e) {
+        // the port went between two of the driver's questions, and it refused the next one for want of an answer
+        const { phase } = this.session.status;
+        throw e instanceof Error && e.message === NOT_ANSWERED && (phase === "unplugged" || phase === "closed") ? new NoAnswer() : e;
+      }
     });
   }
   private async greet() {
@@ -96,6 +104,7 @@ export class Unit {
       if (e instanceof NoAnswer) throw e; // the port went
       this.found = { ok: false, message: e instanceof Error ? e.message : String(e) };
     }
+    this.o.known?.();
   }
 
   /** A short job, in its turn. With a `key`, undefined when a newer job with that key took its place. */
@@ -106,9 +115,19 @@ export class Unit {
   job<T>(why: string, fn: (d: SR18) => Promise<T>): Promise<T> {
     return this.session.job(why, (x) => this.on(x, fn));
   }
-  /** A long job that sends nothing: the page listens. */
-  listenJob<T>(why: string, fn: (port: Port) => Promise<T>): Promise<T> {
-    return this.session.job(why, () => fn(this.session.port));
+  /** A long job that sends nothing: the page listens. Also to a unit that answers nothing, without a ping (stock firmware sends SEND OUT MIDI too). */
+  async listenJob<T>(why: string, fn: (port: Port) => Promise<T>): Promise<T> {
+    const { busy, port, status } = this.session, other = busy.why;
+    if (status.phase === "ready") return this.session.job(why, () => fn(port)); // keys that were held are let go of first
+    if (status.phase === "unplugged" || status.phase === "closed") throw new NoAnswer();
+    if (other) throw new Refused(other);
+    const end = busy.begin(why, { job: true, all: true });
+    try {
+      await this.session.idle();
+      return await fn(port);
+    } finally {
+      end();
+    }
   }
   /** Who is there now: one question, now. */
   async ask(): Promise<Answer | null> {

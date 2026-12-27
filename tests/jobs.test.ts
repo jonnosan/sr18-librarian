@@ -17,7 +17,7 @@ import { buildBank } from "../src/plan/bank";
 import { BANK_BYTES, DumpReader, MemoryStores, SUMS, binName } from "../src/rom/dumpstore";
 import { sumsText } from "../src/rom/sums";
 import { type Cable, breath, finished, pass, pretendTime, until } from "./cable";
-import { answered, browser, cable } from "./pages";
+import { answered, page, browser, cable } from "./pages";
 
 let open: Model[] = [];
 beforeEach(() => { pretendTime(); browser(); resetDemos(); open = []; unitWasOff(null); });
@@ -160,6 +160,20 @@ describe("the user memory", () => {
     expect(m.link.holds).toMatch(/listening/);
     stop.abort();
     expect(await finished(again)).toBeNull();
+    expect(m.link.holds).toBeNull();
+  });
+  it("a unit on stock firmware sends its dump too: the page listens, and sends it nothing, not even a ping", async () => {
+    const c = cable({ os: "1.02" }), m = await page(c);
+    open.push(m);
+    await until(() => m.gaveUp, "it says nothing");
+    c.mark();
+    const got = capture(m.unit!, never());
+    await pass(2000);
+    expect(m.link.holds).toMatch(/listening/);
+    c.sim.sendOutMidi(demoDump());
+    expect(await finished(got)).toMatchObject({ complete: true });
+    await pass(20_000);
+    expect(c.sent).toEqual([]);
     expect(m.link.holds).toBeNull();
   });
   it("a playing unit isn't written to", async () => {

@@ -4,6 +4,10 @@ A sample librarian for the Alesis SR-18, as a static web page at sr18.jamtronix.
 Web MIDI. This is the design it is built to, kept as written when it was agreed (22 Dec 2026), with progress
 marked. The page's own README says what works today.
 
+**Version 2 (28 Dec 2026)** moved the page onto the shared kit [jtx-panel-kit](https://github.com/jonnosan/jtx-panel-kit): new views and a new layer
+between them and the device code, which stayed. The module names of the page's own side below (`ui/...`, `core/port.ts`) are version 1's; the README's table
+has what is there now.
+
 ## Context
 
 jtx-remote (public, Python CLI) can already drive an Alesis SR-18 running our V2.07 monitor firmware:

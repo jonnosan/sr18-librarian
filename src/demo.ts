@@ -58,7 +58,7 @@ export const resetDemos = () => units.clear();
 export class DemoUnit implements DemoPort {
   readonly name: string;
   readonly sim: SimSR18;
-  constructor(readonly kind: DemoKind) {
+  constructor(readonly kind: DemoKind = DEMOS[0] as DemoKind) {
     this.name = kind.name;
     this.sim = new SimSR18({ ...kind.opts, strict: false, realtime: true, label: kind.name });
     this.sim.writeNor(0, demoRom());
@@ -114,3 +114,5 @@ export class DemoUnit implements DemoPort {
 export function demoDump(): Uint8Array[] {
   return restoreMessages(allocate(new Map([[fileKey(SETUP, 0), setupFile(null)]])));
 }
+/** The byte that "change one of its sounds" changes: in the sector with the Demo unit's first samples. */
+export const DEMO_EDIT_AT = 0x90000 + 0x40;

@@ -41,7 +41,7 @@ async function upToFind(m: Model, way: "on" | "off", practice: boolean) {
   if (practice) await finished(f.choose(null));
   else f.images = await finished(f.route.pretendImages());
   f.next();
-  if (way === "on" || practice) f.next(); // the sound ROM's check stands open: nothing to do there
+  if (way === "off" && practice) f.next(); // the sound ROM's check stands open: nothing to do there
   return f;
 }
 const blocks = (c: Cable) => c.sent.filter((s) => s.hex.startsWith("f000000e2d03"));

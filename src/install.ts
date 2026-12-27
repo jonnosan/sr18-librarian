@@ -12,9 +12,9 @@
  *   its power need not be guarded, and Download Ready is always there again.
  * - V2.07's answer doesn't say that every byte landed: the loader can skip a block after misjudging an erase (seen on
  *   a unit, 25 Dec 2026). `landed` has the unit hash its own app; only then is what broke off before forgotten.
- * - Before stock 1.02 the sound ROM is checked (jobs/stock.ts): the extra step `sounds`, open until `gate` says yes.
+ * - Before stock 1.02 the sound ROM is checked (jobs/stock.ts): the extra step `sounds`, which `gate` opens.
  */
-import type { Link } from "jtx-panel-kit/core/link";
+import { type Link, noMidi } from "jtx-panel-kit/core/link";
 import { sha256 } from "jtx-panel-kit/files/bytes";
 import { type Image, type Images, Installer, type Route, type Way } from "jtx-panel-kit/install/installer";
 import { type Stream, sendTimed } from "jtx-panel-kit/install/send";
@@ -47,6 +47,8 @@ export interface InstallNeeds {
   demo(): DemoUnit;
   /** the sound ROM was checked, or its owner overrode it (jobs/stock.ts `stockGate`), and the page has kept the unit since */
   gate(): boolean;
+  /** a Recovery broke off, and the unit still holds a part of the sector: it has to be switched off first */
+  partHeld(): boolean;
   demoSpeed?: number;
 }
 export class FirmwareInstaller extends Installer<Stream> {
@@ -65,8 +67,11 @@ const route = (n: InstallNeeds, self: () => Installer<Stream> | null): Route<Str
   mostBytes: 1 << 20,
   images: (file) => imagesOf("your file", file),
   pretendImages,
-  cant: () => null, // a browser without Web MIDI practises: the Start screen says so (link.noMidi)
-  open: async () => n.link().stream(),
+  cant: () => noMidi(), // it practises then
+  open: async () => {
+    if (n.partHeld()) throw new Error("A Recovery broke off, and the unit still holds a part of the sector: switch it off, and say so in the line at the top.");
+    return n.link().stream();
+  },
   pretend: (way, pull) => {
     const d = n.demo();
     d.powerCycle("REC");
@@ -80,15 +85,17 @@ const route = (n: InstallNeeds, self: () => Installer<Stream> | null): Route<Str
   },
   close: () => undefined,
   again: "Switch it off, hold REC and switch it on: keep REC held until the screen says Download Ready.",
-  more: [{
-    before: "find",
-    step: { id: "sounds" },
-    lacks: () => {
-      const i = self();
-      if (i?.way === "on" || i?.practice) return [];
-      return i?.images && !i.images.off.bytes.length ? ["choose Alesis' own 1.02 file"] : n.gate() ? [] : ["check the sound ROM"];
-    },
-  }],
+  // read each time the steps are made: on the way to V2.07 there is nothing to check
+  get more() {
+    return self()?.way !== "off" ? [] : [{
+      before: "find" as const,
+      step: { id: "sounds" },
+      lacks: () => {
+        const i = self();
+        return i?.practice ? [] : i?.images && !i.images.off.bytes.length ? ["choose Alesis' own 1.02 file"] : n.gate() ? [] : ["check the sound ROM"];
+      },
+    }];
+  },
 });
 
 export type Landed = { is: "whole"; bytes: number } | { is: "torn"; bad: AppPiece[] } | { is: "unknown"; why: string };

@@ -45,6 +45,7 @@ jobs:
   panel:
     needs: vectors
     uses: jonnosan/jtx-panel-kit/.github/workflows/panel.yml@8bbcda9ac19eb27050211e9cea21af7767e9be4f
+    with: { walk: true }
     permissions:
       contents: read
       pages: write

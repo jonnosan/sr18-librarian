@@ -98,7 +98,8 @@ export class Recovery {
 
   /** Keep the unit for it. False: something else has it (`said`). */
   begin(p: Place): boolean {
-    this.said = this.link.holds ? this.link.notNow(this.link.holds) : "";
+    // hushed: an install broke off, or a sector, and the unit still holds a part of it
+    this.said = this.link.holds ? this.link.notNow(this.link.holds) : !p.demo && this.link.hushed ? `Not now: ${this.link.hushed}.` : "";
     if (this.said) return this.tell(), false;
     this.practice = p.demo;
     this.job.use(!p.demo);

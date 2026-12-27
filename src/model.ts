@@ -61,6 +61,8 @@ export class Model extends UnitModel<Topic> {
   private following = true;
   private demoId = (DEMOS[0] as (typeof DEMOS)[number]).id;
   private demoOn: DemoUnit | null = null;
+  /** the Demo unit that an install was last practised on */
+  practised: DemoUnit | null = null;
   private realLabel = "My SR-18";
   /** bytes left flipped in a unit whose port went, and whether it was a real one */
   private orphan: { real: boolean; flipped: Flipped } | null = null;
@@ -75,7 +77,8 @@ export class Model extends UnitModel<Topic> {
     this.ready = o.stores ? ((this.stores = o.stores), Promise.resolve()) : openStores().then((s) => ((this.stores = s), this.tell("files")));
     const needs: InstallNeeds = {
       link: () => this.link,
-      demo: () => this.demoOn ?? demoUnit("demo-stock"),
+      demo: () => (this.practised = this.demoOn ?? demoUnit("demo-stock")),
+      partHeld: () => this.recovery.needsOff,
       gate: () => this.stockOk && !soundsChangedAt({ label: this.realLabel }), // a write after the check marks the unit
       ...(o.demoSpeed ? { demoSpeed: o.demoSpeed } : {}),
     };
@@ -98,6 +101,7 @@ export class Model extends UnitModel<Topic> {
         else (this.face = null), (this.stockOk = false);
         this.tell();
       },
+      known: () => this.tell(),
       greet: (d) => this.putBack(d, real),
     });
     this.unit = unit;

@@ -16,6 +16,8 @@ factory sound ROM:
 The example bank in screen 4 is 21 cuts from one song: 1.8 MB of 44.1 kHz mono. Timings are the
 CLI's measured rates.
 
+Version 2 of the page (28 Dec 2026) has another frame and other tabs: these are kept as the plan of version 1.
+
 ---
 
 ## Top bar (every screen)

@@ -15,6 +15,7 @@ import { demoStockFile } from "../../src/loader/firmware";
 import { PanelKeys } from "../../src/panel/keys";
 import { readPanel } from "../../src/write/panel";
 import { checkFactory, soundRomHashes } from "../../src/write/install";
+import { selfTestMessage } from "../../src/jobs/cable";
 import { KEYS, V1, V2, verifyApp } from "../../src/write/stub";
 import type { SR18 } from "../../src/core/monitor";
 import { DIAL_KEYS } from "../../src/panel/layout";
@@ -213,6 +214,13 @@ describe.skipIf(!OLD)("keys, pads and the dial, beside the old page's", () => {
       // a closing page can't wait between two keys' let-goes, and never did
       expect(b.c.sim.violations.length, `${wait} ms`).toBeLessThanOrEqual(a.c.sim.violations.length);
     }
+  });
+});
+
+describe.skipIf(!OLD)("the cable test, beside the old page's", () => {
+  it("the same message", async () => {
+    const { selfTestMessage: was } = await old("core/selftest.ts");
+    for (const n of [0, 1, 0x7f, 0x80, 0x1ffffe]) expect(selfTestMessage(n)).toEqual(was(n));
   });
 });
 

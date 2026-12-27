@@ -25,6 +25,7 @@ import { landed } from "../../src/install";
 import { rebuild } from "../../src/recovery";
 import { Model } from "../../src/model";
 import { InstallJournal } from "../../src/write/journal";
+import { type Stub, V1, V2 } from "../../src/write/stub";
 import { Cable, type Fault, breath, finished, isRegular, pass, pretendTime, until } from "../cable";
 import { OLD, UPDATE, old, updateFile } from "./old";
 
@@ -245,7 +246,7 @@ const wav = (name: string, frames: number, seed = 0) => {
   return { name, bytes: wavBytes(pcm, 22050, 1, 16) };
 };
 /** The write of one kick on pad 1, then the factory sounds put back, on both pages; `faults` in the write. */
-async function drumSet(faults: Record<number, Fault>) {
+async function drumSet(faults: Record<number, Fault>, v2: boolean) {
   const kick = wav("a_kick.wav", 3000), a = cable(), as = await backedUp(), p = await oldPage(a, as);
   await p.click("Check unit");
   await p.says("SR-18 on V2.07");
@@ -254,6 +255,7 @@ async function drumSet(faults: Record<number, Fault>) {
   await p.file("Add WAVs", kick.name, kick.bytes);
   await p.says("1 sample,");
   await p.tick("Skip: I don't need");
+  if (v2) await p.tick(", absolute offsets");
   a.mark();
   await p.click("Check the unit is ready to write");
   await p.says("✓ V2.07, stopped");
@@ -277,18 +279,18 @@ const snapshot = (c: Cable) => ({ sent: [...c.sent] }) as Cable;
 
 describe.skipIf(!OLD)("the sound ROM", () => {
   it("a Drum Set: the look at the unit, the write, the factory sounds compared and put back", async () => {
-    for (const faults of [{}, { 700: "lost" }, { 1800: "late" }] as Record<number, Fault>[]) {
-      const say = `drum set ${JSON.stringify(faults)}`, fine = !Object.keys(faults).length;
-      const { a, as, p, looked, wasWrite, kick } = await drumSet(faults);
+    for (const [faults, stub] of [[{}, V1], [{}, V2], [{ 700: "lost" }, V1], [{ 1800: "late" }, V1]] as [Record<number, Fault>, Stub][]) {
+      const say = `drum set, writer v${stub.version} ${JSON.stringify(faults)}`, fine = !Object.keys(faults).length;
+      const { a, as, p, looked, wasWrite, kick } = await drumSet(faults, stub === V2);
       const b = cable(), bs = await backedUp(), { m, place } = await newPage(b, bs);
       const read = (await DumpReader.open(bs.open(LABEL))).read;
       const build = await finished(buildBank(read, new Map([[1, { source: `pads/${kick.name}`, bytes: kick.bytes }]]), { kit: 0, name: "BANK", override: new Map() }, "bank"));
       const job = { label: "bank", files: build.files };
       b.mark();
-      expect(await finished(lookAtUnit(place, job)), say).toMatchObject({ ok: true, toc: "factory" });
+      expect(await finished(lookAtUnit(place, job, stub)), say).toMatchObject({ ok: true, toc: "factory" });
       same(looked, b, say, true);
       b.mark(faults);
-      const end = await finished(writeDrumSet(place, job, { tell: nothing, stop: never() }));
+      const end = await finished(writeDrumSet(place, job, { tell: nothing, stop: never(), stub }));
       expect(end.end, say).toBe(fine ? "done" : "failed");
       same(wasWrite.c, b, say);
       expect(alike(b.sim.nor.read(0x80000, 0x200000), wasWrite.nor), say).toBe(true);
@@ -300,6 +302,7 @@ describe.skipIf(!OLD)("the sound ROM", () => {
         // the factory sounds back
         await p.tab("Backup & restore");
         await p.says("Compare with my backup");
+        if (stub === V2) await p.tick(", absolute offsets");
         a.mark();
         await p.click("Compare with my backup");
         await p.says(/\d+ sectors? differs? from your backup/);
@@ -309,11 +312,11 @@ describe.skipIf(!OLD)("the sound ROM", () => {
         await p.click("Put back the factory sectors");
         await p.says("put back. Power-cycle");
         b.mark();
-        const report = await finished(compare(place, { tell: nothing, stop: never() }));
+        const report = await finished(compare(place, { tell: nothing, stop: never(), stub }));
         if (report.end !== "report") throw new Error(JSON.stringify(report));
         same(compared, b, "the comparison", true);
         b.mark();
-        expect(await finished(putBack(place, report.bad, { tell: nothing, stop: never() }))).toMatchObject({ end: "done", written: report.bad.length });
+        expect(await finished(putBack(place, report.bad, { tell: nothing, stop: never(), stub }))).toMatchObject({ end: "done", written: report.bad.length });
         same(a, b, "putting back", true);
         expect(alike(b.sim.nor.read(0x80000, 0x200000), factory(0x80000, 0x200000))).toBe(true);
         expect(alike(a.sim.nor.read(0x80000, 0x200000), factory(0x80000, 0x200000))).toBe(true);
@@ -321,7 +324,7 @@ describe.skipIf(!OLD)("the sound ROM", () => {
         // run again: from the journal, to the end
         a.mark();
         b.mark();
-        expect(await finished(writeDrumSet(place, job, { tell: nothing, stop: never() })), say).toMatchObject({ end: "done" });
+        expect(await finished(writeDrumSet(place, job, { tell: nothing, stop: never(), stub })), say).toMatchObject({ end: "done" });
         expect(b.sim.violations, say).toEqual([]);
         expect((await new InstallJournal(bs.open(LABEL)).load())?.restored, say).toBeTruthy();
       }

@@ -8,7 +8,7 @@
  * (`APP_DATA`, 0x425270-0x42E6E2, and its mirror 2 MB up): that is assert text but also the menu pages' `switch` jump
  * tables. Until 23 Dec 2026 v1 sat at 0x425D00 and its params at 0x426000, in that block, so opening a menu page
  * (RECORD SETUP, most of SYSTEM SETUP) with v1 loaded jumped into the stub's bytes and froze the unit (read from the
- * code; the hang matched; the stubs' current place is untested on a unit: claim `stub.gap-place` in src/tested.ts). Nothing of ours is poked into APP_DATA.
+ * code; the hang matched; the stubs' current place is untested on a unit: claim `stub.gap-place` in src/claims.ts). Nothing of ours is poked into APP_DATA.
  *
  * - **FLASHWRITE (v1)**, 656 bytes at 0x1FD000, the default: it has written every sector so far. Its NOR offsets are
  *   relative to the bank the host latched just before the call. Playing a sample re-latches the bank, so a note
@@ -148,7 +148,7 @@ export const CONTINUE = 0x0001534e;
  * loader's key table names them: on a unit (24 Dec 2026) 19 pressed while playing pauses it and pressed again resumes
  * where it paused; on a stopped unit it starts a pattern, or a song from its top (step 000); 20 stops it, and the next
  * PLAY starts the song from its top again (claim `play.song-from-top`). Only TESTED_KEYS have been seen to work on a
- * unit (each key's claim is in src/tested.ts); RECSET (9, RECORD SETUP) is refused.
+ * unit (each key's claim is in src/claims.ts); RECSET (9, RECORD SETUP) is refused.
  */
 export const KEYS: Readonly<Record<string, number>> = {
   PRESET: 1, SONG: 2, NUM1: 3, NUM2: 4, NUM3: 5, NUM4: 6, NUM5: 7, DEC: 8, RECSET: 9, DRUMSET: 10,
@@ -159,8 +159,8 @@ export const KEYS: Readonly<Record<string, number>> = {
   REC: 41, TAP: 42, DRUM: 43, PERC: 44, BASS: 45, PATPLAY: 46, ROLL: 47, MUTE: 48,
 };
 export const KEY_NAMES: ReadonlyMap<number, string> = new Map(Object.entries(KEYS).map(([k, v]) => [v, k]));
-/** Keys tried on a unit: derived from the `key:N` claims in src/tested.ts (mark them tested there). */
-export { TESTED_KEYS } from "../tested";
+/** Keys tried on a unit: derived from the `key:N` claims in src/claims.ts (mark them tested there). */
+export { TESTED_KEYS } from "../claims";
 
 // -- the stub's ops over the monitor (jtx-remote sr18_writer.py: load_writer, op, nor_hash, ram_hash, ensure_writer)
 export const BANK = 0x100000; // one NOR bank, as the writer names it
