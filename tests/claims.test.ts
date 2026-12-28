@@ -24,11 +24,11 @@ describe("the claims", () => {
   it("every one that counts as tried says when, and with which version of the page; the others don't claim it", () => {
     for (const [id, c] of Object.entries({ ...(CLAIMS as Claims), ...KEY_CLAIMS })) {
       expect(c.part.length, id).toBeGreaterThan(5);
-      if (c.unit) expect(c.how, id).toMatch(/^Version 1, \d+ Dec 2026: ./);
+      if (c.unit) expect(c.how, id).toMatch(/^Version [12], \d+ Dec 2026: ./);
       expect(c.part + c.how, id).not.toContain("|"); // it would end a cell of the README's table
     }
     // what version 2 does in a way of its own begins again
-    expect(Object.entries(CLAIMS as Claims).filter(([, c]) => !c.unit).map(([id]) => id).sort()).toEqual(["firmware.from-1.01", "keys.lost-answer", "link.watch", "midi.permission", "page.version-2", "soundrom.other-versions", "xr20"]);
+    expect(Object.entries(CLAIMS as Claims).filter(([, c]) => !c.unit).map(([id]) => id).sort()).toEqual(["firmware.from-1.01", "keys.lost-answer", "link.cable", "link.watch", "midi.permission", "soundrom.other-versions", "xr20"]);
   });
   it("each that the code names is there", () => {
     let n = 0;

@@ -62,6 +62,7 @@ describe("a Drum Set", () => {
     await sayUpTo(p);
     await p.click("#write");
     await p.says("#written", "choose user Drum Set U07 (PUTJ)");
+    await p.says("#written", "until USER is lit, then 007 (three digits)");
     expect(p.$("#before")).toBeNull();
     await p.says("#demo-heard", "the factory sample");
     expect(p.text("#demo-heard")).not.toContain("your sample");

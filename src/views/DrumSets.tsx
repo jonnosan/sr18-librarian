@@ -185,7 +185,7 @@ export function DrumSets(v: View) {
           {d.step && <Writing step={d.step} user stop={() => d.stop()} />}
           {end?.end === "done" && d.done && <div id="written">
             <p class="good">✓ Done{end.written === 0 ? " (there was nothing left to write in the sound ROM)" : ""}. Switch the SR-18 off and on, and then choose user Drum Set {kitLabel(d.done.kit)} ({d.done.name}).</p>
-            <p>The new samples only sound after it was switched off and on. <Tag of="bank.plays-after-power-cycle" /> User pattern {String(d.done.kit).padStart(2, "0")} and user song {String(d.done.kit).padStart(2, "0")} (empty, one bar) choose the Drum Set too.</p>
+            <p>The new samples only sound after it was switched off and on. <Tag of="bank.plays-after-power-cycle" /> To choose it on the unit: press DRUM SET, then PRESET/USER until USER is lit, then {String(d.done.kit).padStart(3, "0")} (three digits). No pattern chooses it by itself: an empty user pattern shows a factory pattern, with that one's Drum Set. <Tag of="bank.choose" /></p>
             <p>The patterns, songs and Drum Sets that were on the unit are gone from it. {got ? <><LinkTo onClick={() => go("backup", "restore")}>Write yours back</LinkTo> from the copy that you saved. That replaces this Drum Set as well, so save the Drum Set first if you want both.</> : "No copy of them was saved in this visit."}</p>
             <button id="another" onClick={() => d.another()}>Make another Drum Set</button>
             <OnTheDemo t={t} b={d.done} />

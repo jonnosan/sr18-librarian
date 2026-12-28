@@ -15,7 +15,8 @@
  *    level 0 (silent). A user Drum Set is a drum-kit file and a bass-program file with the same number.
  * 4. **The restore image** (`restore.syx`): the factory setup, the Drum Set and, unless `pattern` is false, a 1-bar
  *    empty pattern and a one-step song with the same number that select it. **It replaces every user pattern, song
- *    and Drum Set.** (`pattern: false`, the minimal image, tried on a unit 24 Dec 2026: claim `bank.minimal-image`.)
+ *    and Drum Set.** On a unit (28 Dec 2026) that empty pattern doesn't choose the Drum Set: an empty user slot shows a factory
+ *    pattern (00: World 2), with its own Drum Set. The image stays as jtx-remote makes it. (`pattern: false`, the minimal image, tried on a unit 24 Dec 2026: claim `bank.minimal-image`.)
  *
  * Tried on a unit (24 Dec 2026): another rate (11025 Hz mono) plays at its own pitch; a stereo WAV written this way does
  * not (half pitch, channels mixed; the factory ROM's stereo samples must be marked by something not yet known), so

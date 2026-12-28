@@ -303,6 +303,8 @@ def backups(context, url):
     h.p.press("#unit-name", "Tab")
     h.says("#backup-whole", "Whole and checked")
     h.click("#backup-files > summary")
+    h.p.wait_for_selector("#import-files", state="attached")
+    check(h.p.evaluate("document.querySelector('#import-files').webkitdirectory") is True, "a browser without a folder window of its own is asked for a folder")
     before = h.p.evaluate(HAS)["My SR-18"]
     cdp = context.new_cdp_session(h.p)
     origin = h.p.evaluate("location.origin")

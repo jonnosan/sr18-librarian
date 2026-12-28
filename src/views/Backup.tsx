@@ -105,7 +105,7 @@ function RomBackup({ t, go }: View) {
         <div class="row">
           <button id="import-folder" disabled={shut} onClick={pickFolder}>Bring in a folder</button>
           <FilePick id="import-tar" accept=".tar,application/x-tar" off={shut} take={(f) => void b.takeTar(f)}>Bring in a .tar file</FilePick>
-          <input ref={folder} id="import-files" class="hide" type="file" tabIndex={-1} aria-hidden="true" {...({ webkitdirectory: "" } as object)} onChange={(ev) => { const f = ev.currentTarget.files; if (f?.length) { const got = fromFileList(f); void b.takeFolder(() => got); } ev.currentTarget.value = ""; }} />
+          <input ref={folder} id="import-files" class="hide" type="file" tabIndex={-1} aria-hidden="true" {...({ webkitdirectory: true } as object)} onChange={(ev) => { const f = ev.currentTarget.files; if (f?.length) { const got = fromFileList(f); void b.takeFolder(() => got); } ev.currentTarget.value = ""; }} />
           {some && <button id="backup-remove" disabled={shut} onClick={() => void remove()}>Delete this backup from the browser…</button>}
           {files.labels.includes(label) && (kept.dumps.length > 0 || kept.drumsets > 0 || kept.notes) && <button id="remove-all" disabled={shut} onClick={() => void removeAll()}>Delete everything kept for “{label}”…</button>}
         </div>
