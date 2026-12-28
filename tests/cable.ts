@@ -105,9 +105,11 @@ export function pretendTime() {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date"], now: new Date(2026, 11, 28, 12) });
 }
 /** The clock goes on, from timer to timer, until `done`. */
-export async function until(done: () => boolean, what = "", most = 4_000_000): Promise<void> {
+export async function until(done: () => boolean, what: string | (() => string) = "", most = 4_000_000): Promise<void> {
+  const began = process.hrtime.bigint();
   for (let i = 0; !done(); i++) {
-    if (i > most) throw new Error(`it never came: ${what}`);
+    // steps of the pretend clock say nothing of the real work (sums of whole images) that is still going on: a slow machine gets its time
+    if (i > most && process.hrtime.bigint() - began > 45_000_000_000n) throw new Error(`it never came: ${typeof what === "string" ? what : what()}`);
     await vi.advanceTimersToNextTimerAsync();
     if (i % 16 === 0 || vi.getTimerCount() === 0) await breath();
   }

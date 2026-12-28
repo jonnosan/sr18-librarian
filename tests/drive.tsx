@@ -49,10 +49,10 @@ export function open(o: { stores?: MemoryStores; cable?: Cable; speed?: number; 
   const $ = <E extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as unknown as E | null;
   const text = (sel = "main") => $(sel)?.textContent ?? "";
   const where = () => ` | the page: ${text("nav [aria-selected=true]")}: ${text(".notice")} ${text().slice(0, 1500)}`;
-  const has = (sel: string, what = sel) => until(() => !!$(sel), `${what}${where()}`, 400_000);
-  const says = (sel: string, words: string | RegExp) => until(() => (typeof words === "string" ? text(sel).includes(words) : words.test(text(sel))), `${sel}: ${words}${where()}`, 400_000);
+  const has = (sel: string, what = sel) => until(() => !!$(sel), () => `${what}${where()}`, 400_000);
+  const says = (sel: string, words: string | RegExp) => until(() => (typeof words === "string" ? text(sel).includes(words) : words.test(text(sel))), () => `${sel}: ${words}${where()}`, 400_000);
   const click = async (sel: string) => {
-    await until(() => { const b = $<HTMLButtonElement>(sel); return !!b && !b.disabled; }, `${sel} to click${where()}`, 400_000);
+    await until(() => { const b = $<HTMLButtonElement>(sel); return !!b && !b.disabled; }, () => `${sel} to click${where()}`, 400_000);
     $(sel)!.click();
     await pass(30);
   };
@@ -80,7 +80,7 @@ export function open(o: { stores?: MemoryStores; cable?: Cable; speed?: number; 
     await type("#port-output", "out1", "change");
     await type("#port-input", "in1", "change");
   };
-  const mine = async () => { await connect(); await until(() => !!m.face, `the unit${where()}`); await pass(50); };
+  const mine = async () => { await connect(); await until(() => !!m.face, () => `the unit${where()}`); await pass(50); };
   return { m, t, root, end, $, text, has, says, click, type, files, tab, key, pointer, press, demo, connect, mine };
 }
 export type Hand = ReturnType<typeof open>;
