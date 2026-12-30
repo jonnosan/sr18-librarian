@@ -80,7 +80,7 @@ export const Xr20 = ({ found, children }: { found: Found | null; children?: Comp
 
 export const LINKS = {
   repo: "jonnosan/sr18-librarian",
-  notes: "https://github.com/jonnosan/jtx-undocumented-midi-details/tree/main/sr18",
+  notes: "https://wiki.jamtronix.com/sr18/",
   install: "https://github.com/jonnosan/sr18-librarian/blob/main/INSTALL.md",
   licence: "https://github.com/jonnosan/sr18-librarian/blob/main/LICENSE",
   jtxRemote: "https://github.com/jonnosan/jtx-remote",
